@@ -148,6 +148,7 @@ function buildLayersSection(input: RcReportInput): Record<string, unknown> {
     const lambdaStr = layerResult.lambda !== null ? layerResult.lambda.toFixed(3) : "\u2014";
     const thicknessStr = layerResult.thickness > 0 ? String(layerResult.thickness) : "\u2014";
     let nameStr = layerResult.name;
+    if (layerResult.excluded) nameStr += " (buiten berekening)";
     if (layerResult.studFraction !== undefined) {
       nameStr += ` (inhomogeen, f_stijl=${(layerResult.studFraction * 100).toFixed(1)}%)`;
     }

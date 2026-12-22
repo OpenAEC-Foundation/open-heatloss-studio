@@ -5,18 +5,10 @@
  * om condensatierisico te beoordelen.
  */
 
+import { constructionBoundary } from "./constructionBoundary";
 import type { VerticalPosition } from "../types";
 
 import { getMaterialById, type MaterialCategory } from "./materialsDatabase";
-
-// ---------- Oppervlakteweerstanden ----------
-
-const R_SI: Record<VerticalPosition, number> = {
-  wall: 0.13,
-  ceiling: 0.10,
-  floor: 0.17,
-};
-const R_SE = 0.04;
 
 // ---------- Standaard klimaatcondities ----------
 
@@ -120,13 +112,12 @@ interface LayerData {
 const CURVE_SUBDIVISIONS = 8;
 
 export function calculateGlaser(input: GlaserInput): GlaserResult {
-  const { layers: layerInputs, position, thetaI, thetaE, rhI, rhE } = input;
+  const { position, thetaI, thetaE, rhI, rhE } = input;
 
-  const rSi = R_SI[position];
-  const rSe = R_SE;
+  const { activeLayers, rSi, rSe } = constructionBoundary(input.layers, position);
 
   // Bepaal of er inhomogene lagen zijn
-  const hasInhomogeneous = layerInputs.some((li) => li.stud);
+  const hasInhomogeneous = activeLayers.some((li) => li.stud);
 
   // Bouw laagdata op
   // Bij inhomogene lagen: gebruik isolatiemateriaal (worst case voor condensatie)
@@ -134,7 +125,7 @@ export function calculateGlaser(input: GlaserInput): GlaserResult {
   const layerHatchPatterns: (string | undefined)[] = [];
   const layerStuds: (LayerStudInfo | undefined)[] = [];
 
-  for (const li of layerInputs) {
+  for (const li of activeLayers) {
     const mat = getMaterialById(li.materialId);
     if (!mat) continue;
 

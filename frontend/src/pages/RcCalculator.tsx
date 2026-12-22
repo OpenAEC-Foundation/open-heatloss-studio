@@ -847,7 +847,9 @@ export function RcCalculator() {
 
                         {/* R-waarde */}
                         <td className="py-1 text-right tabular-nums text-on-surface-secondary">
-                          {layerResult ? layerResult.r.toFixed(3) : "\u2014"}
+                          {layerResult?.excluded ? (
+                          <span title="Vanaf de sterk geventileerde spouw buiten de berekening">—</span>
+                        ) : layerResult ? layerResult.r.toFixed(3) : "\u2014"}
                           {layerResult?.rEffective !== undefined && (
                             <span className="block text-[10px] text-[var(--theme-accent)]" title="Effectieve R (incl. stijlcorrectie)">
                               eff.

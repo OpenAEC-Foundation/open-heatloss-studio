@@ -5,21 +5,10 @@
  * Pure functies — geen side-effects, geen state.
  */
 
+import { constructionBoundary } from "./constructionBoundary";
 import type { VerticalPosition } from "../types";
 
 import { getMaterialById, type Material } from "./materialsDatabase";
-
-// ---------- Oppervlakteweerstanden (NEN-EN-ISO 6946) ----------
-
-/** Binnenoppervlakteweerstand Rsi [m²·K/W] per constructiepositie. */
-const R_SI: Record<VerticalPosition, number> = {
-  wall: 0.13,
-  ceiling: 0.10,
-  floor: 0.17,
-};
-
-/** Buitenoppervlakteweerstand Rse [m²·K/W]. */
-const R_SE = 0.04;
 
 /** Aantal decimalen waarop U-waarden in de UI en opslag worden afgerond. */
 const UVALUE_DECIMALS = 3;
@@ -77,6 +66,8 @@ export interface LayerInput {
 }
 
 export interface LayerResult {
+  /** Op of buiten de sterk geventileerde spouw. */
+  excluded?: boolean;
   name: string;
   thickness: number;
   lambda: number | null;
@@ -165,14 +156,23 @@ export function calculateRc(
   layers: LayerInput[],
   position: VerticalPosition,
 ): RcResult {
-  const rSi = R_SI[position];
-  const rSe = R_SE;
+  const { activeLayers, rSi, rSe } = constructionBoundary(layers, position);
 
-  const hasInhomogeneous = layers.some((l) => l.stud);
+  const hasInhomogeneous = activeLayers.some((l) => l.stud);
 
   // Bouw per-laag resultaten op
-  const layerResults: LayerResult[] = layers.map((input) => {
+  const layerResults: LayerResult[] = layers.map((input, index) => {
     const material = getMaterialById(input.materialId);
+    // Bewaar de rij-index voor de editor en het rapport.
+    if (index >= activeLayers.length) {
+      return {
+        name: material?.name ?? "Onbekend materiaal",
+        thickness: input.thickness,
+        lambda: input.lambdaOverride ?? material?.lambda ?? null,
+        r: 0,
+        excluded: true,
+      };
+    }
     if (!material) {
       // Geen database-match: gebruik de lambdaOverride wanneer die beschikbaar
       // is (bijv. uit een Revit thermal export). Zonder override is R=0 en
@@ -231,7 +231,7 @@ export function calculateRc(
 
   // Als er inhomogene lagen zijn → combined method
   if (hasInhomogeneous) {
-    return calculateCombined(layers, layerResults, rSi, rSe);
+    return calculateCombined(activeLayers, layerResults, rSi, rSe);
   }
 
   // Standaard homogene berekening

@@ -6,6 +6,7 @@
  * en signaleert schimmelrisico bij > 90 dagen vocht.
  */
 
+import { constructionBoundary } from "./constructionBoundary";
 import type { VerticalPosition } from "../types";
 
 import { saturationPressure } from "./glaserCalculation";
@@ -39,13 +40,6 @@ export const MONTHLY_CLIMATE_NL: MonthlyClimate[] = [
 
 /** Dampdoorlatendheid van stilstaande lucht [kg/(m·s·Pa)]. */
 const DELTA_0 = 2.0e-10;
-
-const R_SI: Record<VerticalPosition, number> = {
-  wall: 0.13,
-  ceiling: 0.10,
-  floor: 0.17,
-};
-const R_SE = 0.04;
 
 // ---------- Types ----------
 
@@ -107,8 +101,7 @@ export function calculateYearlyMoisture(
   rhI: number,
   climate?: MonthlyClimate[],
 ): YearlyMoistureResult | null {
-  const rSi = R_SI[position];
-  const rSe = R_SE;
+  const { activeLayers, rSi, rSe } = constructionBoundary(layers, position);
 
   // Maandklimaat: gekozen KNMI-data (station + selectie) of de forfaitaire
   // De Bilt 1991–2020-normaal als fallback. Een ongeldige/lege array valt
@@ -118,7 +111,7 @@ export function calculateYearlyMoisture(
 
   // Bouw laagdata op
   const layerData: LayerData[] = [];
-  for (const li of layers) {
+  for (const li of activeLayers) {
     const mat = getMaterialById(li.materialId);
     if (!mat) continue;
 
@@ -220,8 +213,11 @@ export function calculateYearlyMoisture(
     monthlyGc.push(gc);
   }
 
-  // Start bij de maand met hoogste condensatie (ISO 13788)
-  const startMonth = monthlyGc.indexOf(Math.max(...monthlyGc));
+  // Begin bij de overgang van droging naar condensatie. Zonder overgang
+  // (het hele jaar droog of nat) is elke startmaand gelijkwaardig.
+  const startMonth = Math.max(0, monthlyGc.findIndex(
+    (gc, m) => gc > 0 && monthlyGc[(m + 11) % 12]! <= 0,
+  ));
 
   // Itereer 2× door het jaar (24 maanden) zodat het stabiliseert
   let ma = 0;
@@ -280,8 +276,9 @@ export function calculateYearlyMoisture(
   const maxMa = Math.max(...months.map((r) => r.ma), 0);
   const wetMonths = months.filter((r) => r.ma > 0.1).length;
   const wetDays = wetMonths * 30;
-  const driesOut = months[months.length - 1]!.ma < 0.1
-    || months.every((r) => r.ma < 0.1);
+  // Een nieuwe winter kan al in november beginnen. Controleer de hele
+  // tweede cyclus op volledige uitdroging, ongeacht de kalendergrens.
+  const driesOut = months.some((r) => r.ma <= 0.1);
 
   return {
     months,

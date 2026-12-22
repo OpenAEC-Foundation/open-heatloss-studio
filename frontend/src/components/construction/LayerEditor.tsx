@@ -304,7 +304,9 @@ export function LayerEditor({
 
                     {/* R-waarde */}
                     <td className="py-1 text-right tabular-nums text-on-surface-secondary">
-                      {layerResult ? layerResult.r.toFixed(3) : "—"}
+                      {layerResult?.excluded ? (
+                          <span title="Vanaf de sterk geventileerde spouw buiten de berekening">—</span>
+                        ) : layerResult ? layerResult.r.toFixed(3) : "—"}
                     </td>
 
                     {/* Verwijderen */}
