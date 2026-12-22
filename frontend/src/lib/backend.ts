@@ -106,6 +106,14 @@ export interface Backend {
  */
 export function isTauri(): boolean {
   if (typeof window === "undefined") return false;
+  // The OpenAEC Installer injects its own Tauri bridge into remote pages.
+  // Only the standalone app has the Heatloss commands and file permissions.
+  if (window.top && window.top !== window.self) return false;
+  const location = window.location;
+  if (location && (location.protocol === "http:" || location.protocol === "https:") &&
+      !["tauri.localhost", "localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+    return false;
+  }
   if ("__TAURI_INTERNALS__" in window) return true;
   if ("__TAURI__" in window) return true; // legacy
   if (typeof navigator !== "undefined" && /Tauri\//.test(navigator.userAgent)) return true;

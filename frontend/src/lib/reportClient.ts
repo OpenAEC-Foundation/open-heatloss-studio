@@ -8,14 +8,11 @@
  * webview-inits die later mounten de juiste branch krijgen.
  */
 
+import { isTauri } from "./backend";
 import { getBearerToken } from "./authHeader";
 import { generateReportTauri } from "./reportClient.tauri";
 
 const REPORTS_URL = "/api/v1/report/generate";
-
-function isTauriRuntime(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
 
 /**
  * Genereer een PDF rapport.
@@ -29,7 +26,7 @@ function isTauriRuntime(): boolean {
 export async function generateReportDirect(
   reportData: Record<string, unknown>,
 ): Promise<Blob> {
-  if (isTauriRuntime()) {
+  if (isTauri()) {
     if (import.meta.env.DEV) {
       console.log("[report] Tauri runtime — lokale PDF-generatie via Rust");
     }
