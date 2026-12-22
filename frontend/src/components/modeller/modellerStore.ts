@@ -219,6 +219,7 @@ interface ModellerStore {
   redo: () => void;
 
   // Bulk import (replaces all model data in one undo step)
+  rcDraft?: import("../../lib/rcDraft").RcDraft;
   importModel: (rooms: ModelRoom[], windows?: ModelWindow[], doors?: ModelDoor[]) => void;
 
   // Utility
@@ -257,6 +258,7 @@ export const useModellerStore = create<ModellerStore>()(
       rooms: [...EXAMPLE_ROOMS],
       windows: [...EXAMPLE_WINDOWS],
       doors: [],
+      rcDraft: undefined,
       projectConstructions: [],
       underlay: null,
       wallConstructions: {},
@@ -588,6 +590,7 @@ export const useModellerStore = create<ModellerStore>()(
           rooms: [...EXAMPLE_ROOMS],
           windows: [...EXAMPLE_WINDOWS],
           doors: [],
+          rcDraft: undefined,
           projectConstructions: [],
           wallConstructions: {},
           floorConstructions: {},
@@ -603,6 +606,7 @@ export const useModellerStore = create<ModellerStore>()(
       name: "isso51-modeller",
       version: 2,
       partialize: (state) => ({
+        rcDraft: state.rcDraft,
         rooms: state.rooms,
         windows: state.windows,
         doors: state.doors,

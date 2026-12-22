@@ -126,7 +126,7 @@ function buildDescriptionSection(input: RcReportInput): Record<string, unknown> 
           ["Categorie", CATALOGUE_CATEGORY_LABELS[input.category] ?? input.category],
           ["Positie", POSITION_LABELS[input.position]],
           ["Materiaaltype", MATERIAL_TYPE_LABELS[input.materialType]],
-          ["Totale dikte", `${input.glaserResult.totalThickness} mm`],
+          ["Dikte tot rekenbuitenzijde", `${input.glaserResult.totalThickness} mm`],
           ["Aantal lagen", String(input.layers.filter((l) => l.materialId).length)],
         ],
       },
@@ -227,7 +227,7 @@ function buildThermalSection(input: RcReportInput): Record<string, unknown> {
       { type: "spacer", height_mm: 4 },
       {
         type: "table",
-        title: "Toetsing Bouwbesluit 2024",
+        title: "Vergelijking met Rc-grenswaarde in de calculator",
         headers: ["Eis", "Waarde", "Resultaat"],
         rows: [
           [
@@ -338,7 +338,7 @@ async function buildMoistureSection(input: RcReportInput): Promise<Record<string
   const riskText = mr.hasRisk
     ? "<b>Schimmelrisico:</b> Vocht is langer dan 90 dagen aanwezig."
     : mr.maxMa > 0.1
-      ? "Tijdelijk vochtophoping, maar constructie droogt uit binnen \u00E9\u00E9n jaar."
+      ? "Tijdelijke vochtophoping, maar constructie droogt uit binnen \u00E9\u00E9n jaar."
       : "Geen vochtophoping. Constructie blijft droog over het jaar.";
 
   // Generate moisture year chart SVG → convert to PNG for PyMuPDF compatibility
@@ -377,7 +377,7 @@ async function buildMoistureSection(input: RcReportInput): Promise<Record<string
         : []),
       {
         type: "paragraph",
-        text: `Condensatievlak: tussen <b>${mr.planeInnerLayer}</b> en <b>${mr.planeOuterLayer}</b> (positie ${mr.planePosition} mm vanaf binnen).`,
+        text: `Onderzocht grensvlak tussen <b>${mr.planeInnerLayer}</b> en <b>${mr.planeOuterLayer}</b> (positie ${mr.planePosition} mm vanaf binnen).`,
       },
       { type: "spacer", height_mm: 2 },
       {
@@ -403,7 +403,7 @@ async function buildMoistureSection(input: RcReportInput): Promise<Record<string
         headers: ["Parameter", "Waarde"],
         rows: [
           ["Max. vochtophoping", `${mr.maxMa.toFixed(1)} g/m²`],
-          ["Nat dagen", `${mr.wetDays} dagen`],
+          ["Vochtige dagen", `${mr.wetDays} dagen`],
           ["Droogt volledig uit", mr.driesOut ? "Ja" : "Nee"],
           ["Schimmelrisico", mr.hasRisk ? "Ja" : "Nee"],
         ],
