@@ -1,3 +1,4 @@
+import { hasInstallerSave, saveInInstaller } from "./installerSave";
 import { saveLocalFile } from "./localFile";
 import { useToastStore } from "../store/toastStore";
 /**
@@ -325,6 +326,7 @@ export async function exportIfcEnergy(
   project: Project,
   result: ProjectResult | null,
   targetPath?: string | null,
+  saveAs = true,
 ): Promise<string | null> {
   // SharedExtra (bouwjaar etc.) leeft sidecar buiten het V1 `Project` type.
   // Alleen meegeven wanneer er betekenisvolle V2-data is, zodat de envelope
@@ -344,6 +346,14 @@ export async function exportIfcEnergy(
 
   const name = project.info.name || "project";
   const safeName = name.replace(/[^a-zA-Z0-9_\-\s]/g, "").trim() || "project";
+
+  if (hasInstallerSave()) {
+    const filename = await saveInInstaller(
+      projectState.installerDocumentId, safeName.slice(0, 150) + ".ifcenergy", json, saveAs,
+    );
+    if (filename) useToastStore.getState().addToast("Opgeslagen als " + filename, "success", 5000);
+    return null;
+  }
 
   if (isTauri()) {
     try {

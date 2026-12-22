@@ -1,3 +1,4 @@
+import { hasInstallerSave } from "../../lib/installerSave";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -557,7 +558,7 @@ export default function Backstage({
             icon={ICONS.saveAs}
             label={t("saveAs")}
             shortcut="Ctrl+Shift+S"
-            onClick={() => setSaveAsExpanded((v) => !v)}
+            onClick={() => hasInstallerSave() ? void onSaveLocal(true) : setSaveAsExpanded((v) => !v)}
           />
           {saveAsExpanded && (
             <>

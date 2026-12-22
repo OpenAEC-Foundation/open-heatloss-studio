@@ -166,6 +166,7 @@ export function AppShell({ children }: AppShellProps) {
         state.project,
         state.result as ProjectResult | null,
         targetPath,
+        saveAs,
       );
       if (writtenPath) {
         useProjectStore.getState().setCurrentLocalPath(writtenPath);
@@ -181,11 +182,17 @@ export function AppShell({ children }: AppShellProps) {
   // --- Global keyboard shortcuts ---
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      // Skip when user is typing in an input/textarea
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void performSave(e.shiftKey);
+        return;
+      }
+
+      // Skip other shortcuts while typing in an input/textarea
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
-      const ctrl = e.ctrlKey || e.metaKey;
 
       if (ctrl && !e.shiftKey && e.key === "n") {
         e.preventDefault();
@@ -199,18 +206,6 @@ export function AppShell({ children }: AppShellProps) {
       if (ctrl && !e.shiftKey && e.key === "o") {
         e.preventDefault();
         setBackstageOpen(true);
-        return;
-      }
-
-      if (ctrl && !e.shiftKey && e.key === "s") {
-        e.preventDefault();
-        void performSave();
-        return;
-      }
-
-      if (ctrl && e.shiftKey && e.key === "S") {
-        e.preventDefault();
-        void performSave(true);
         return;
       }
 
