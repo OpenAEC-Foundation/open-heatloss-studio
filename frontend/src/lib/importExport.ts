@@ -1,3 +1,5 @@
+import { saveLocalFile } from "./localFile";
+import { useToastStore } from "../store/toastStore";
 /**
  * JSON import/export for ISSO 51 projects.
  *
@@ -284,6 +286,7 @@ function snapshotModellerState(): ModellerSnapshot {
     rooms: s.rooms,
     windows: s.windows,
     doors: s.doors,
+    rcDraft: s.rcDraft,
     projectConstructions: s.projectConstructions,
     wallConstructions: s.wallConstructions,
     floorConstructions: s.floorConstructions,
@@ -298,7 +301,7 @@ function snapshotModellerState(): ModellerSnapshot {
  *
  * In Tauri-mode: opent een native Windows save-dialog (filter `.ifcenergy`)
  * en schrijft het document naar het gekozen pad via `@tauri-apps/plugin-fs`.
- * In web-mode: fall-back naar Blob + anchor-download (browser default).
+ * In web-mode: systeemdialoog indien beschikbaar, anders een download.
  *
  * Het bestand is een geldige IFCX (IFC5 alpha) document — zie `ifcenergy.ts`
  * voor envelope-structuur. Legacy `.isso51.json` blijft beschikbaar via
@@ -309,7 +312,7 @@ function snapshotModellerState(): ModellerSnapshot {
  *
  * Gedrag bij `targetPath`:
  *   - `undefined` (default) → Tauri: opent save-as dialog;
- *     web: blob-download via anchor click. Standaard "Opslaan als" flow.
+ *     web: bestandskiezer of download.
  *   - `string` (Tauri-mode) → schrijf direct naar dit pad, géén dialog.
  *     Gebruikt voor "Opslaan" wanneer de file al een bekend pad heeft.
  *
@@ -366,19 +369,24 @@ export async function exportIfcEnergy(
       recordRecent(project.info.name || safeName, filePath);
       return filePath;
     } catch (err) {
-      console.error("Tauri save failed, falling back to browser download:", err);
+      throw new Error("Bestand schrijven mislukt. " + String(err));
     }
   }
 
-  // Web-mode (of Tauri fallback): blob + anchor download (geen pad terug)
-  const blob = new Blob([json], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${safeName}.ifcenergy`;
-  a.click();
-  URL.revokeObjectURL(url);
+  const message = await saveLocalFile(safeName + ".ifcenergy", async () =>
+    new Blob([json], { type: "application/json" }));
+  if (message) useToastStore.getState().addToast(message, "success", 6000);
   return null;
+}
+
+export function openedProjectRoute(project: Project): string {
+  const { rcDraft, projectConstructions } = useModellerStore.getState();
+  if (rcDraft) return "/rc";
+  if (project.rooms.length || !projectConstructions.length) return "/rooms";
+  const [only] = projectConstructions;
+  return projectConstructions.length === 1 && only?.layers?.length
+    ? "/rc?editProject=" + encodeURIComponent(only.id)
+    : "/constructies";
 }
 
 /** Schuif een entry op de top van de recent-files lijst. */
@@ -412,6 +420,7 @@ function recordRecent(displayName: string, filePath: string): void {
  */
 export function openProjectFile(
   jsonString: string,
+  beforeRestore?: (project: Project) => void,
 ): (ImportResult | ThermalImportDetected) & { format?: "ifcenergy" | "isso51-legacy" | "thermal-import" } {
   const fmt = detectFormat(jsonString);
 
@@ -420,12 +429,10 @@ export function openProjectFile(
     const project = validateProject(parsed.project);
     const result = parsed.result ? validateProjectResult(parsed.result) : null;
 
-    // Restore project constructions if present.
-    if (parsed.modeller.projectConstructions.length > 0) {
-      useModellerStore.getState().replaceProjectConstructions(
-        parsed.modeller.projectConstructions,
-      );
-    }
+    // Snapshot the previous tab before any modeller changes, even for empty files.
+    beforeRestore?.(project);
+    useModellerStore.setState({ rcDraft: parsed.modeller.rcDraft });
+    useModellerStore.getState().replaceProjectConstructions(parsed.modeller.projectConstructions);
 
     // Restore modeller geometry — same semantics as legacy: replace arrays
     // (or clear when empty) so tables and modeller stay in sync.
@@ -449,7 +456,7 @@ export function openProjectFile(
   // Fall back to legacy importer for `.isso51.json`, raw Project JSON,
   // or thermal-import files. The legacy importer also handles modeller
   // state side effects in importProject().
-  const legacy = importProject(jsonString);
+  const legacy = importProject(jsonString, beforeRestore);
   if (legacy.type === "thermal") {
     return { ...legacy, format: "thermal-import" };
   }
@@ -465,14 +472,14 @@ export function openProjectFile(
  * - Thermal import JSON (auto-detected via `source` field) — returns
  *   `ThermalImportDetected` so the caller can redirect to the wizard.
  */
-export function importProject(jsonString: string): ImportResult | ThermalImportDetected {
+export function importProject(jsonString: string, beforeRestore?: (project: Project) => void): ImportResult | ThermalImportDetected {
   let data: unknown;
   try {
     data = JSON.parse(jsonString);
   } catch {
     throw new Error("Ongeldig JSON bestand");
   }
-  return importProjectValue(data, jsonString);
+  return importProjectValue(data, jsonString, beforeRestore);
 }
 
 /**
@@ -514,6 +521,7 @@ export function importServerProjectData(data: unknown): ImportResult {
 function importProjectValue(
   data: unknown,
   rawJson?: string,
+  beforeRestore?: (project: Project) => void,
 ): ImportResult | ThermalImportDetected {
   if (typeof data !== "object" || data === null) {
     throw new Error("Ongeldig bestandsformaat");
@@ -533,6 +541,8 @@ function importProjectValue(
   if (obj.schema === SCHEMA_ID && obj.project) {
     const project = validateProject(obj.project);
     const result = validateProjectResult(obj.result);
+    beforeRestore?.(project);
+    useModellerStore.setState({ rcDraft: undefined });
 
     // Restore project constructions from the envelope if present. We do NOT
     // structurally validate the entries (envelope-level optional field) —
@@ -571,6 +581,8 @@ function importProjectValue(
   // Try as raw Project JSON. No envelope means no modeller data either —
   // clear the store so tables and modeller stay in sync.
   const project = validateProject(data);
+  beforeRestore?.(project);
+  useModellerStore.setState({ rcDraft: undefined });
   useModellerStore.getState().importModel([], [], []);
   return { type: "project", project, result: null };
 }

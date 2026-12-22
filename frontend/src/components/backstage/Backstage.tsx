@@ -12,6 +12,7 @@ import {
 } from "../../lib/serverProjects";
 import {
   openProjectFile,
+  openedProjectRoute,
   exportIfcEnergy,
   extractAndLinkConstructions,
 } from "../../lib/importExport";
@@ -258,7 +259,8 @@ export default function Backstage({
         });
         if (!selected || Array.isArray(selected)) return;
         const text = await readTextFile(selected);
-        const imported = openProjectFile(text);
+        const imported = openProjectFile(text, (p) =>
+          useDocumentsStore.getState().newTab(p.info?.name || selected.split(/[\\/]/).pop()));
         if (imported.type === "thermal") {
           addToast(
             "Thermal import gedetecteerd — open via de wizard i.p.v. Bestand",
@@ -266,12 +268,6 @@ export default function Backstage({
           );
           return;
         }
-        // Tabbed views: nieuwe tab voor het geopende project
-        useDocumentsStore.getState().newTab(
-          imported.project.info?.name ||
-            selected.split(/[\\/]/).pop() ||
-            "Lokaal bestand",
-        );
         extractAndLinkConstructions(imported.project);
         setProject(imported.project, {
           norm: imported.norm,
@@ -291,7 +287,7 @@ export default function Backstage({
           path: selected,
         });
         onClose();
-        onNavigate?.("/rooms");
+        onNavigate?.(openedProjectRoute(imported.project));
         addToast(t("opened"), "success");
         return;
       } catch (err) {
@@ -311,7 +307,8 @@ export default function Backstage({
 
       try {
         const text = await file.text();
-        const imported = openProjectFile(text);
+        const imported = openProjectFile(text, (p) =>
+          useDocumentsStore.getState().newTab(p.info?.name || file.name));
 
         // Thermal import detected — redirect to wizard with raw JSON
         if (imported.type === "thermal") {
@@ -343,7 +340,7 @@ export default function Backstage({
           fileName: file.name,
         });
         onClose();
-        onNavigate?.("/rooms");
+        onNavigate?.(openedProjectRoute(imported.project));
         addToast(t("opened"), "success");
       } catch (err) {
         addToast(
@@ -369,7 +366,8 @@ export default function Backstage({
         try {
           const { readTextFile } = await import("@tauri-apps/plugin-fs");
           const text = await readTextFile(entry.path);
-          const imported = openProjectFile(text);
+          const imported = openProjectFile(text, (p) =>
+            useDocumentsStore.getState().newTab(p.info?.name || entry.fileName));
           if (imported.type === "thermal") {
             addToast(
               "Recent: thermal-import bestand, open via Bestand → Openen",
@@ -395,7 +393,7 @@ export default function Backstage({
             path: entry.path,
           });
           onClose();
-          onNavigate?.("/rooms");
+          onNavigate?.(openedProjectRoute(imported.project));
           addToast(t("opened"), "success");
           return;
         } catch (err) {
@@ -440,29 +438,9 @@ export default function Backstage({
         reportSaveError(err);
       }
     } else {
-      // Not logged in — schrijf als .ifcenergy. Bestand → Opslaan moet
-      // ALTIJD silent: gebruik currentLocalPath als bekend, anders derive
-      // een default-pad in <Documents>/Open Heatloss Studio/<naam>.ifcenergy.
-      // Save As (apart menu-item) toont wel de dialog.
+      // Eerste lokale opslag vraagt om een bestemming.
       try {
-        let targetPath = useProjectStore.getState().currentLocalPath;
-        if (!targetPath && isTauri()) {
-          const safe = (project.info.name || "project")
-            .replace(/[^a-zA-Z0-9_\-\s]/g, "")
-            .trim() || "project";
-          const [{ documentDir, join }, { mkdir }] = await Promise.all([
-            import("@tauri-apps/api/path"),
-            import("@tauri-apps/plugin-fs"),
-          ]);
-          const docs = await documentDir();
-          const folder = await join(docs, "Open Heatloss Studio");
-          try {
-            await mkdir(folder, { recursive: true });
-          } catch {
-            // Folder bestaat al — geen probleem.
-          }
-          targetPath = await join(folder, `${safe}.ifcenergy`);
-        }
+        const targetPath = useProjectStore.getState().currentLocalPath;
         const writtenPath = await exportIfcEnergy(
           project,
           result as ProjectResult | null,
@@ -472,7 +450,7 @@ export default function Backstage({
           useProjectStore.getState().setCurrentLocalPath(writtenPath);
         }
         onClose();
-        addToast(t("savedLocally"), "success");
+        if (writtenPath) addToast("Opgeslagen in " + writtenPath, "success", 6000);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         addToast(`${t("saveError")}: ${msg}`, "error");
@@ -518,7 +496,7 @@ export default function Backstage({
         useProjectStore.getState().setCurrentLocalPath(writtenPath);
       }
       onClose();
-      addToast(t("savedLocally"), "success");
+      if (writtenPath) addToast("Opgeslagen in " + writtenPath, "success", 6000);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       addToast(`${t("saveError")}: ${msg}`, "error");

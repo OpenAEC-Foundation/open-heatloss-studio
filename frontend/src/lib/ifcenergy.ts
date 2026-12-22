@@ -1,3 +1,4 @@
+import { readRcDraft, type RcDraft } from "./rcDraft";
 /**
  * `.ifcenergy` file-format builder/parser.
  *
@@ -56,6 +57,7 @@ export const ISSO51_MODELLER_UNDERLAY_NS = "isso51::modeller::underlay";
 export type { UnderlayImage };
 
 export interface ModellerSnapshot {
+  rcDraft?: RcDraft;
   rooms: ModelRoom[];
   windows: ModelWindow[];
   doors: ModelDoor[];
@@ -285,6 +287,7 @@ export function parseIfcEnergy(jsonString: string): ParsedIfcEnergy {
 function mergeModellerSnapshot(partial: Partial<ModellerSnapshot>): ModellerSnapshot {
   const empty = emptyModellerSnapshot();
   return {
+    rcDraft: readRcDraft(partial.rcDraft),
     rooms: Array.isArray(partial.rooms) ? partial.rooms : empty.rooms,
     windows: Array.isArray(partial.windows) ? partial.windows : empty.windows,
     doors: Array.isArray(partial.doors) ? partial.doors : empty.doors,

@@ -101,6 +101,7 @@ interface ProjectSnapshot {
 }
 
 interface ModellerSnapshot {
+  rcDraft?: import("../lib/rcDraft").RcDraft;
   rooms: ModelRoom[];
   windows: ModelWindow[];
   doors: ModelDoor[];
@@ -172,6 +173,7 @@ function captureSnapshot(): DocumentSnapshot {
     _future: ProjectHistoryEntry[];
   };
   const ms = useModellerStore.getState() as unknown as {
+    rcDraft?: import("../lib/rcDraft").RcDraft;
     rooms: ModelRoom[];
     windows: ModelWindow[];
     doors: ModelDoor[];
@@ -206,6 +208,7 @@ function captureSnapshot(): DocumentSnapshot {
       rooms: ms.rooms,
       windows: ms.windows,
       doors: ms.doors,
+      rcDraft: ms.rcDraft,
       projectConstructions: ms.projectConstructions,
       underlay: ms.underlay,
       wallConstructions: ms.wallConstructions,
@@ -256,6 +259,7 @@ function loadSnapshot(snap: DocumentSnapshot): void {
     rooms: snap.modeller.rooms,
     windows: snap.modeller.windows,
     doors: snap.modeller.doors,
+    rcDraft: snap.modeller.rcDraft,
     projectConstructions: snap.modeller.projectConstructions,
     underlay: snap.modeller.underlay,
     wallConstructions: snap.modeller.wallConstructions,
@@ -298,6 +302,7 @@ export const useDocumentsStore = create<DocumentsStore>()(
         // de user die invult.
         const isFreshTab = name === undefined;
         if (isFreshTab) {
+          useModellerStore.setState({ rcDraft: undefined });
           useProjectStore.getState().reset();
         }
         const tabName = isFreshTab

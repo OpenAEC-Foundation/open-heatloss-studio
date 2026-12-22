@@ -1,3 +1,6 @@
+import { useDocumentsStore } from "../store/documentsStore";
+import { saveLocalFile } from "../lib/localFile";
+import { isTauri } from "../lib/backend";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
@@ -68,41 +71,62 @@ const MATERIAL_TYPE_LABELS: Record<MaterialType, string> = {
 // ---------- Component ----------
 
 export function RcCalculator() {
+  const activeId = useDocumentsStore(s => s.activeId);
+  const [params] = useSearchParams();
+  return <RcEditor key={JSON.stringify([activeId, params.toString()])} />;
+}
+
+function RcEditor() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const editId = searchParams.get("edit");
   const editProjectId = searchParams.get("editProject");
 
+  // Een expliciete bewerkopdracht gaat voor het losse rekenblad van de tab.
+  const [draft] = useState(() => editId || editProjectId
+    ? undefined : useModellerStore.getState().rcDraft);
+
   // Metadata
   const [name, setName] = useState("");
-  const [category, setCategory] = useState<CatalogueCategory>("wanden");
-  const [materialType, setMaterialType] = useState<MaterialType>("masonry");
+  const [category, setCategory] = useState<CatalogueCategory>(draft?.category ?? "wanden");
+  const [materialType, setMaterialType] = useState<MaterialType>(draft?.materialType ?? "masonry");
 
   // Lagen
-  const [layers, setLayers] = useState<LayerInput[]>([
+  const [layers, setLayers] = useState<LayerInput[]>(draft?.layers ?? [
     { materialId: "", thickness: 0 },
   ]);
 
   // Bevestigingsmiddelen
-  const [fastenerEnabled, setFastenerEnabled] = useState(false);
-  const [fastenerMaterialIndex, setFastenerMaterialIndex] = useState(0);
-  const [fastenerDiameter, setFastenerDiameter] = useState(4);
-  const [fastenerCountPerM2, setFastenerCountPerM2] = useState(4);
-  const [fastenerPenetration, setFastenerPenetration] = useState(0);
+  const [fastenerEnabled, setFastenerEnabled] = useState(draft?.fastenerEnabled ?? false);
+  const [fastenerMaterialIndex, setFastenerMaterialIndex] = useState(draft?.fastenerMaterialIndex ?? 0);
+  const [fastenerDiameter, setFastenerDiameter] = useState(draft?.fastenerDiameter ?? 4);
+  const [fastenerCountPerM2, setFastenerCountPerM2] = useState(draft?.fastenerCountPerM2 ?? 4);
+  const [fastenerPenetration, setFastenerPenetration] = useState(draft?.fastenerPenetration ?? 0);
 
   // Klimaatcondities (Glaser)
-  const [thetaI, setThetaI] = useState<number>(GLASER_DEFAULTS.thetaI);
-  const [thetaE, setThetaE] = useState<number>(GLASER_DEFAULTS.thetaE);
-  const [rhI, setRhI] = useState<number>(GLASER_DEFAULTS.rhI);
-  const [rhE, setRhE] = useState<number>(GLASER_DEFAULTS.rhE);
+  const [thetaI, setThetaI] = useState<number>(draft?.thetaI ?? GLASER_DEFAULTS.thetaI);
+  const [thetaE, setThetaE] = useState<number>(draft?.thetaE ?? GLASER_DEFAULTS.thetaE);
+  const [rhI, setRhI] = useState<number>(draft?.rhI ?? GLASER_DEFAULTS.rhI);
+  const [rhE, setRhE] = useState<number>(draft?.rhE ?? GLASER_DEFAULTS.rhE);
 
   // KNMI-klimaatkeuze voor de jaarlijkse vochtbalans, als één encoded
   // dropdown-value (zie climateData.encodeClimateValue). Default = forfaitair
   // (norm), wat exact het bestaande resultaat reproduceert. Voedt UITSLUITEND
   // de vochtbalans, NIET de steady-state Glaser (-10 norm-vast).
   const [climateValue, setClimateValue] = useState<string>(
-    encodeClimateValue(CLIMATE_DEFAULT_STATION, CLIMATE_DEFAULT_SELECTION),
+    draft?.climateValue ?? encodeClimateValue(CLIMATE_DEFAULT_STATION, CLIMATE_DEFAULT_SELECTION),
   );
+
+  // Bewaar het werkblad los van de bibliotheek en gekoppelde constructies.
+  useEffect(() => {
+    useModellerStore.setState({
+      rcDraft: layers.some(l => l.materialId) ? {
+        layers, category, materialType, thetaI, thetaE, rhI, rhE, climateValue,
+        fastenerEnabled, fastenerMaterialIndex, fastenerDiameter, fastenerCountPerM2, fastenerPenetration,
+      } : undefined,
+    });
+  }, [layers, category, materialType, thetaI, thetaE, rhI, rhE, climateValue,
+    fastenerEnabled, fastenerMaterialIndex, fastenerDiameter, fastenerCountPerM2, fastenerPenetration]);
 
   // MaterialPicker state
   const [pickerIndex, setPickerIndex] = useState<number | null>(null);
@@ -513,6 +537,7 @@ export function RcCalculator() {
       layers: validLayers.map((l) => ({
         materialId: l.materialId,
         thickness: l.thickness,
+        lambdaOverride: l.lambdaOverride,
         stud: l.stud,
       })),
     });
@@ -525,40 +550,35 @@ export function RcCalculator() {
     const validLayers = layers.filter((l) => l.materialId);
     const reportName = validLayers.length > 0 ? buildLayerName(validLayers) : "constructie";
     try {
-      const reportData = await buildRcReportData({
-        name: reportName,
-        category,
-        materialType,
-        position,
-        layers,
-        rcResult,
-        glaserResult,
-        moistureResult,
-        thetaI,
-        thetaE,
-        rhI,
-        rhE,
-        climateLabel,
+      const filename = reportName.replace(/[<>:"/\\|?*]/g, "-").slice(0, 120) + ".pdf";
+      const message = await saveLocalFile(filename, async () => {
+        const reportData = await buildRcReportData({
+          name: reportName,
+          category,
+          materialType,
+          position,
+          layers,
+          rcResult: { ...rcResult, deltaUf },
+          glaserResult,
+          moistureResult,
+          thetaI,
+          thetaE,
+          rhI,
+          rhE,
+          climateLabel,
+        });
+        if (isTauri()) return generateReportDirect(reportData);
+        const { createRcPdf } = await import("../lib/rcPdf");
+        return createRcPdf(reportData);
       });
-      const blob = await generateReportDirect(reportData);
-
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${reportName}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      addToast("Rapport gegenereerd", "success");
+      if (message) addToast(message, "success", 6000);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Onbekende fout";
       addToast(`Rapport mislukt: ${message}`, "error", 5000);
     } finally {
       setIsGenerating(false);
     }
-  }, [category, materialType, position, layers, rcResult, glaserResult, moistureResult, thetaI, thetaE, rhI, rhE, climateLabel, addToast]);
+  }, [category, materialType, position, layers, rcResult, deltaUf, glaserResult, moistureResult, thetaI, thetaE, rhI, rhE, climateLabel, addToast]);
 
   const canSave = layers.some((l) => l.materialId);
 
