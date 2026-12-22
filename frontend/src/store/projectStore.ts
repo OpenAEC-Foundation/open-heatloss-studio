@@ -206,6 +206,8 @@ interface ProjectStore {
    * anders valt het terug op de save-as dialog.
    */
   currentLocalPath: string | null;
+  /** Identifies this document within the current Installer channel. */
+  installerDocumentId: string;
 
   /** Update V2 sidecar velden (partial merge). */
   updateSharedExtra: (partial: Partial<SharedExtra>) => void;
@@ -488,6 +490,7 @@ export const useProjectStore = create<ProjectStore>()(
       serverUpdatedAt: null,
       hasConflict: false,
       currentLocalPath: null,
+      installerDocumentId: crypto.randomUUID(),
       _past: [],
       _future: [],
 
@@ -791,6 +794,7 @@ export const useProjectStore = create<ProjectStore>()(
             serverUpdatedAt: null,
             hasConflict: false,
             currentLocalPath: null,
+            installerDocumentId: crypto.randomUUID(),
             _past: [],
             _future: [],
           };
@@ -847,6 +851,7 @@ export const useProjectStore = create<ProjectStore>()(
           serverUpdatedAt: updatedAt ?? null,
           hasConflict: false,
           currentLocalPath: null,
+          installerDocumentId: crypto.randomUUID(),
           _past: [],
           _future: [],
         }),
@@ -899,6 +904,7 @@ export const useProjectStore = create<ProjectStore>()(
           serverUpdatedAt: null,
           hasConflict: false,
           currentLocalPath: null,
+          installerDocumentId: crypto.randomUUID(),
           _past: [],
           _future: [],
         });

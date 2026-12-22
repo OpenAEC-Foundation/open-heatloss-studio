@@ -70,6 +70,7 @@ interface ProjectSnapshot {
   project: Project;
   result: ProjectResult | Isso53ProjectResult | null;
   currentLocalPath: string | null;
+  installerDocumentId: string;
   isDirty: boolean;
   sharedExtra: SharedExtra | null;
   /**
@@ -160,6 +161,7 @@ function captureSnapshot(): DocumentSnapshot {
     project: Project;
     result: ProjectResult | Isso53ProjectResult | null;
     currentLocalPath: string | null;
+    installerDocumentId: string;
     isDirty: boolean;
     sharedExtra: SharedExtra | undefined;
     norm: ActiveNorm;
@@ -192,6 +194,7 @@ function captureSnapshot(): DocumentSnapshot {
       project: ps.project,
       result: ps.result,
       currentLocalPath: ps.currentLocalPath,
+      installerDocumentId: ps.installerDocumentId,
       isDirty: ps.isDirty,
       sharedExtra: ps.sharedExtra ?? null,
       norm: ps.norm,
@@ -232,6 +235,7 @@ function loadSnapshot(snap: DocumentSnapshot): void {
     project: snap.project.project,
     result: snap.project.result,
     currentLocalPath: snap.project.currentLocalPath,
+    installerDocumentId: snap.project.installerDocumentId ?? crypto.randomUUID(),
     isDirty: snap.project.isDirty,
     sharedExtra: snap.project.sharedExtra ?? undefined,
     // Norm + sidecars per tab herstellen. Legacy snapshots (persisted vóór
