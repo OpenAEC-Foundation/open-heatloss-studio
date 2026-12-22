@@ -2,12 +2,7 @@ import { useDocumentsStore } from "../../store/documentsStore";
 import { useState, useEffect, useCallback, type ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 
-import { useAuth } from "../../hooks/useAuth";
 import { isTauri } from "../../lib/backend";
-import {
-  saveExistingServerProject,
-  saveNewServerProject,
-} from "../../lib/serverProjects";
 import {
   exportIfcEnergy,
   openProjectFile,
@@ -46,7 +41,6 @@ export function AppShell({ children }: AppShellProps) {
   useAutoSave();
   const navigate = useNavigate();
   const location = useLocation();
-  const { isLoggedIn } = useAuth();
   const { error, clearError } = useProjectStore();
   const addToast = useToastStore((s) => s.addToast);
 
@@ -162,42 +156,12 @@ export function AppShell({ children }: AppShellProps) {
     };
   }, [navigate, addToast]);
 
-  // --- Save action ---
-  // Eén canonieke save-flow voor zowel het TitleBar quick-access knopje
-  // als de Ctrl+S keyboard shortcut. Logged-in op web → upsert naar server;
-  // anders (Tauri desktop of anoniem web) → exporteer als .ifcenergy via de
-  // native save-dialog (Tauri) of een browser-download (web fallback).
-  const performSave = useCallback(async () => {
+  // Bestand, werkbalk en sneltoetsen gebruiken dezelfde lokale opslag.
+  // Alleen de expliciete serveroptie in het menu schrijft naar de server.
+  const performSave = useCallback(async (saveAs = false) => {
     const state = useProjectStore.getState();
-    if (state.activeProjectId && isLoggedIn) {
-      try {
-        // Volledige envelope (geometrie + sidecars) — pariteit met file-save.
-        await saveExistingServerProject(state.activeProjectId);
-        addToast(i18next.t("savedToServer"), "success");
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        addToast(`${i18next.t("saveFailed")}: ${msg}`, "error");
-      }
-      return;
-    }
-    if (isLoggedIn) {
-      const name = window.prompt(
-        i18next.t("projectNamePrompt"),
-        state.project.info.name || "",
-      );
-      if (!name) return;
-      try {
-        await saveNewServerProject(name);
-        addToast(i18next.t("savedToServer"), "success");
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        addToast(`${i18next.t("saveFailed")}: ${msg}`, "error");
-      }
-      return;
-    }
-    // Anoniem of Tauri-desktop: opslaan als .ifcenergy.
     try {
-      const targetPath = state.currentLocalPath;
+      const targetPath = saveAs ? undefined : state.currentLocalPath;
       const writtenPath = await exportIfcEnergy(
         state.project,
         state.result as ProjectResult | null,
@@ -205,13 +169,14 @@ export function AppShell({ children }: AppShellProps) {
       );
       if (writtenPath) {
         useProjectStore.getState().setCurrentLocalPath(writtenPath);
+        addToast("Opgeslagen in " + writtenPath, "success", 6000);
       }
-      if (writtenPath) addToast("Opgeslagen in " + writtenPath, "success", 6000);
+      setBackstageOpen(false);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       addToast(`Opslaan mislukt: ${msg}`, "error");
     }
-  }, [isLoggedIn, addToast]);
+  }, [addToast]);
 
   // --- Global keyboard shortcuts ---
   const handleKeyDown = useCallback(
@@ -244,21 +209,8 @@ export function AppShell({ children }: AppShellProps) {
       }
 
       if (ctrl && e.shiftKey && e.key === "S") {
-        // Ctrl+Shift+S = "Opslaan als" — altijd dialog, ook als
-        // currentLocalPath bekend is. Update pad na succesvolle save.
         e.preventDefault();
-        const state = useProjectStore.getState();
-        exportIfcEnergy(state.project, state.result as ProjectResult | null, undefined)
-          .then((writtenPath) => {
-            if (writtenPath) {
-              useProjectStore.getState().setCurrentLocalPath(writtenPath);
-            }
-            if (writtenPath) addToast("Opgeslagen in " + writtenPath, "success", 6000);
-          })
-          .catch((err) => {
-            const msg = err instanceof Error ? err.message : String(err);
-            addToast(`Opslaan mislukt: ${msg}`, "error");
-          });
+        void performSave(true);
         return;
       }
 
@@ -334,6 +286,7 @@ export function AppShell({ children }: AppShellProps) {
 
       <Backstage
         open={backstageOpen}
+        onSaveLocal={performSave}
         onClose={() => setBackstageOpen(false)}
         onOpenSettings={() => setSettingsOpen(true)}
         onNavigate={navigate}

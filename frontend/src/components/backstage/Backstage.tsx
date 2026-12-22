@@ -6,14 +6,10 @@ import {
   ConflictError,
   SessionExpiredError,
 } from "../../lib/backend";
-import {
-  saveExistingServerProject,
-  saveNewServerProject,
-} from "../../lib/serverProjects";
+import { saveNewServerProject } from "../../lib/serverProjects";
 import {
   openProjectFile,
   openedProjectRoute,
-  exportIfcEnergy,
   extractAndLinkConstructions,
 } from "../../lib/importExport";
 import { useProjectStore } from "../../store/projectStore";
@@ -25,7 +21,6 @@ import ExtensionManagerPanel from "./ExtensionManagerPanel";
 import NormChoiceModal from "./NormChoiceModal";
 import RecentFilesPanel from "./RecentFilesPanel";
 import type { ActiveNorm } from "../../types/projectV2";
-import type { ProjectResult } from "../../types";
 import "./Backstage.css";
 
 const ICONS = {
@@ -112,6 +107,7 @@ function Divider() {
 interface BackstageProps {
   open: boolean;
   onClose: () => void;
+  onSaveLocal: (saveAs?: boolean) => Promise<void>;
   onOpenSettings: () => void;
   onNavigate?: (path: string) => void;
 }
@@ -119,6 +115,7 @@ interface BackstageProps {
 export default function Backstage({
   open,
   onClose,
+  onSaveLocal,
   onOpenSettings,
   onNavigate,
 }: BackstageProps) {
@@ -140,8 +137,6 @@ export default function Backstage({
   const addToast = useToastStore((s) => s.addToast);
 
   const project = useProjectStore((s) => s.project);
-  const result = useProjectStore((s) => s.result);
-  const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const setProject = useProjectStore((s) => s.setProject);
   const setNorm = useProjectStore((s) => s.setNorm);
   const reset = useProjectStore((s) => s.reset);
@@ -412,63 +407,6 @@ export default function Backstage({
     [setProject, onClose, onNavigate, addToast, t],
   );
 
-  const handleSave = useCallback(async () => {
-    if (activeProjectId && isWeb) {
-      // Server save — update existing project. Stuurt de volledige
-      // envelope (geometrie + sidecars), pariteit met de file-save.
-      try {
-        await saveExistingServerProject(activeProjectId);
-        onClose();
-        addToast(t("savedToServer"), "success");
-      } catch (err) {
-        reportSaveError(err);
-      }
-    } else if (isWeb) {
-      // Server save — new project, prompt for name
-      const name = window.prompt(
-        t("projectNamePrompt"),
-        project.info.name || "",
-      );
-      if (!name) return;
-      try {
-        await saveNewServerProject(name);
-        onClose();
-        addToast(t("savedToServer"), "success");
-      } catch (err) {
-        reportSaveError(err);
-      }
-    } else {
-      // Eerste lokale opslag vraagt om een bestemming.
-      try {
-        const targetPath = useProjectStore.getState().currentLocalPath;
-        const writtenPath = await exportIfcEnergy(
-          project,
-          result as ProjectResult | null,
-          targetPath,
-        );
-        if (writtenPath) {
-          useProjectStore.getState().setCurrentLocalPath(writtenPath);
-        }
-        onClose();
-        if (writtenPath) addToast("Opgeslagen in " + writtenPath, "success", 6000);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        addToast(`${t("saveError")}: ${msg}`, "error");
-        // eslint-disable-next-line no-console
-        console.error("[backstage] exportIfcEnergy failed:", err);
-      }
-    }
-  }, [
-    activeProjectId,
-    isWeb,
-    project,
-    result,
-    onClose,
-    addToast,
-    reportSaveError,
-    t,
-  ]);
-
   const handleSaveAsServer = useCallback(async () => {
     const name = window.prompt(
       t("projectNamePrompt"),
@@ -483,27 +421,6 @@ export default function Backstage({
       reportSaveError(err);
     }
   }, [project, onClose, addToast, reportSaveError, t]);
-
-  const handleSaveAsLocal = useCallback(async () => {
-    // "Opslaan als" → altijd save-as dialog, ook als currentLocalPath bekend.
-    try {
-      const writtenPath = await exportIfcEnergy(
-        project,
-        result as ProjectResult | null,
-        undefined,
-      );
-      if (writtenPath) {
-        useProjectStore.getState().setCurrentLocalPath(writtenPath);
-      }
-      onClose();
-      if (writtenPath) addToast("Opgeslagen in " + writtenPath, "success", 6000);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      addToast(`${t("saveError")}: ${msg}`, "error");
-      // eslint-disable-next-line no-console
-      console.error("[backstage] exportIfcEnergy (saveAs) failed:", err);
-    }
-  }, [project, result, onClose, addToast, t]);
 
   const handleClose = useCallback(() => {
     reset();
@@ -632,7 +549,7 @@ export default function Backstage({
             icon={ICONS.save}
             label={t("save")}
             shortcut="Ctrl+S"
-            onClick={handleSave}
+            onClick={() => void onSaveLocal()}
           />
 
           {/* Opslaan als */}
@@ -654,7 +571,7 @@ export default function Backstage({
               <SubMenuItem
                 icon={ICONS.file}
                 label={t("localExport")}
-                onClick={handleSaveAsLocal}
+                onClick={() => void onSaveLocal(true)}
               />
             </>
           )}
