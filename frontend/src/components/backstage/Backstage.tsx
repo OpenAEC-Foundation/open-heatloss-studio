@@ -1,4 +1,4 @@
-import { hasInstallerSave } from "../../lib/installerSave";
+import { hasInstallerSave, hasInstallerOpen, openInInstaller } from "../../lib/installerSave";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -235,7 +235,67 @@ export default function Backstage({
     onNavigate?.("/projects");
   }, [onClose, onNavigate]);
 
+  const loadLocalProject = useCallback(
+    async (file?: File) => {
+      try {
+        const opened = file ? null : await openInInstaller();
+        if (!opened && !file) return;
+        const text = opened ? opened.json : await file!.text();
+        const name = opened ? opened.name : file!.name;
+        const imported = openProjectFile(text, (p) =>
+          useDocumentsStore.getState().newTab(p.info?.name || name));
+
+        // Thermal import detected — redirect to wizard with raw JSON
+        if (imported.type === "thermal") {
+          onClose();
+          onNavigate?.("/import/thermal");
+          // Store raw JSON in sessionStorage so the wizard can pick it up
+          sessionStorage.setItem("thermalImportJson", imported.rawJson);
+          addToast("Thermal import gedetecteerd — wizard geopend", "info");
+          return;
+        }
+
+        // Regular project import
+        extractAndLinkConstructions(imported.project);
+        setProject(imported.project, {
+          norm: imported.norm,
+          isso53Building: imported.isso53?.building,
+          isso53Rooms: imported.isso53?.rooms,
+          sharedExtra: imported.sharedExtra,
+          ventilation: imported.ventilation,
+        });
+        if (opened) useProjectStore.setState({ installerDocumentId: opened.id });
+        if (imported.result) {
+          useProjectStore.getState().setResult(imported.result);
+        }
+        // Track in recent files (file-input has no absolute path in browser,
+        // so we record just the file name + project name).
+        useRecentFilesStore.getState().push({
+          name: imported.project.info.name || name,
+          fileName: name,
+        });
+        onClose();
+        onNavigate?.(openedProjectRoute(imported.project));
+        addToast(t("opened"), "success");
+      } catch (err) {
+        addToast(
+          `${t("importError")}: ${err instanceof Error ? err.message : String(err)}`,
+          "error",
+        );
+      }
+
+    },
+    [setProject, onClose, onNavigate, addToast, t],
+  );
+
+  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) void loadLocalProject(file);
+  };
+
   const handleOpenLocal = useCallback(async () => {
+    if (hasInstallerOpen()) return loadLocalProject();
     // Tauri: native open dialog met .ifcenergy filter — geeft een echt pad
     // terug zodat de recent-files-lijst persistent kan refereren.
     if (isTauri()) {
@@ -294,62 +354,7 @@ export default function Backstage({
     }
     // Browser fallback: hidden file input
     fileInputRef.current?.click();
-  }, [setProject, onClose, onNavigate, addToast, t]);
-
-  const handleFileSelected = useCallback(
-    async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-
-      try {
-        const text = await file.text();
-        const imported = openProjectFile(text, (p) =>
-          useDocumentsStore.getState().newTab(p.info?.name || file.name));
-
-        // Thermal import detected — redirect to wizard with raw JSON
-        if (imported.type === "thermal") {
-          onClose();
-          onNavigate?.("/import/thermal");
-          // Store raw JSON in sessionStorage so the wizard can pick it up
-          sessionStorage.setItem("thermalImportJson", imported.rawJson);
-          addToast("Thermal import gedetecteerd — wizard geopend", "info");
-          e.target.value = "";
-          return;
-        }
-
-        // Regular project import
-        extractAndLinkConstructions(imported.project);
-        setProject(imported.project, {
-          norm: imported.norm,
-          isso53Building: imported.isso53?.building,
-          isso53Rooms: imported.isso53?.rooms,
-          sharedExtra: imported.sharedExtra,
-          ventilation: imported.ventilation,
-        });
-        if (imported.result) {
-          useProjectStore.getState().setResult(imported.result);
-        }
-        // Track in recent files (file-input has no absolute path in browser,
-        // so we record just the file name + project name).
-        useRecentFilesStore.getState().push({
-          name: imported.project.info.name || file.name,
-          fileName: file.name,
-        });
-        onClose();
-        onNavigate?.(openedProjectRoute(imported.project));
-        addToast(t("opened"), "success");
-      } catch (err) {
-        addToast(
-          `${t("importError")}: ${err instanceof Error ? err.message : String(err)}`,
-          "error",
-        );
-      }
-
-      // Reset file input so the same file can be selected again
-      e.target.value = "";
-    },
-    [setProject, onClose, onNavigate, addToast, t],
-  );
+  }, [loadLocalProject, setProject, onClose, onNavigate, addToast, t]);
 
   const recent = useRecentFilesStore((s) => s.recent);
   const removeRecent = useRecentFilesStore((s) => s.remove);
@@ -398,6 +403,7 @@ export default function Backstage({
           // Fall through to the file-picker hint below.
         }
       }
+      if (hasInstallerOpen()) return loadLocalProject();
       // Browser of geen pad: trigger de file-input zodat user opnieuw selecteert
       addToast(
         "Kies het bestand opnieuw — recent-lijst houdt geen browser-pad bij.",
@@ -405,7 +411,7 @@ export default function Backstage({
       );
       fileInputRef.current?.click();
     },
-    [setProject, onClose, onNavigate, addToast, t],
+    [loadLocalProject, setProject, onClose, onNavigate, addToast, t],
   );
 
   const handleSaveAsServer = useCallback(async () => {

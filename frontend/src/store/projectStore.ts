@@ -1239,6 +1239,7 @@ export const useProjectStore = create<ProjectStore>()(
 export function partializeProjectStore(state: ProjectStore) {
   return {
     project: state.project,
+    installerDocumentId: state.installerDocumentId,
     sharedExtra: state.sharedExtra,
     norm: state.norm,
     isso53Building: state.isso53Building,
