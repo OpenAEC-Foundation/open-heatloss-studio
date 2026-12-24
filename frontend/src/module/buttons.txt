@@ -86,6 +86,10 @@ src/components/rooms/RoomTable.tsx: (e) => e.stopPropagation() # keeps the click
 src/components/rooms/RoomTable.tsx: handleOpenPicker # opens a list, a field or a window
 src/components/rooms/RoomTable.tsx: handleSelectProject # gives it to RoomTable, that gives element.add, element.update or room.update
 src/components/rooms/VentilationRow.tsx: handleAirSourceChange # gives it to RoomTable, that gives element.add, element.update or room.update
+src/components/settings/AiTab.tsx: copy # copies text
+src/components/settings/AiTab.tsx: (e) => choose({ allow: e.target.checked }) # what an assistant may do: only a person chooses that
+src/components/settings/AiTab.tsx: (value) => choose({ whenAppClosed: value as AgentSettings["whenAppClosed"] }) # what an assistant may do: only a person chooses that
+src/components/settings/AiTab.tsx: () => chooseFolder(key) # what an assistant may do: only a person chooses that
 src/components/settings/SettingsDialog.tsx: handleSave # a setting of the app
 src/components/ui/ChartZoomModal.tsx: (e) => e.stopPropagation() # keeps the click here
 src/components/ui/ConflictDialog.tsx: handleDismiss # hides the message

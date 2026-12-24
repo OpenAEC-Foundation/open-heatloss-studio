@@ -41,6 +41,8 @@ export interface ProjectConstruction {
 
 export interface ModelRoom {
   id: string;
+  /** What the user sees, such as 0.01. Two people can give out the same one, so nothing points at it. */
+  number?: string;
   name: string;
   /** Room function — kept as generic string so the modeller stays decoupled. */
   function: string;
@@ -53,6 +55,9 @@ export interface ModelRoom {
   /** Design temperature in °C (default based on function). */
   temperature?: number;
 }
+
+/** The number of a room to show. A room of an older file has it as its id; a room of the project has none. */
+export const roomNumber = ({ number, id }: Pick<ModelRoom, "id" | "number">): string => number ?? (/^\d+\.\d+$/.test(id) ? id : "");
 
 export interface ModelWindow {
   /** Hoort erbij zodra het raam in het document staat. */

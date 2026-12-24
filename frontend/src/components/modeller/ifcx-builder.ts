@@ -4,7 +4,7 @@
  * Self-contained — no imports from outside the modeller directory.
  */
 
-import type { ModelRoom, ModelWindow, ModelDoor, Point2D } from "./types";
+import { roomNumber, type ModelRoom, type ModelWindow, type ModelDoor, type Point2D } from "./types";
 import type { IfcxDocument } from "./ifcx";
 import {
   uuid,
@@ -114,7 +114,7 @@ export function modelToIfcx(
     // Classify as IfcSpace
     doc.data.push(classifyEntry(roomId, IFC_CLASS.Space));
     doc.data.push(propEntry(roomId, "Name", room.name));
-    doc.data.push(propEntry(roomId, "LongName", room.id));
+    doc.data.push(propEntry(roomId, "LongName", roomNumber(room) || room.id));
     doc.data.push(propEntry(roomId, "Function", room.function));
 
     // Store polygon geometry as custom attribute

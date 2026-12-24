@@ -1,6 +1,6 @@
 // What each command does to the document. A command gets the document and gives the new one, and sometimes an answer; it
 // never changes the one it got, so the screen sees what is different. commands.json says what they take.
-import type { ModelRoom, ProjectConstruction } from "../components/modeller/types";
+import { roomNumber, type ModelRoom, type ProjectConstruction } from "../components/modeller/types";
 import { normalizeProjectConstructionUValue } from "../components/modeller/projectConstructionUtils";
 import { host } from "../openaec-kit/host";
 import { newId } from "../openaec-kit/ids";
@@ -19,6 +19,7 @@ import type { Uniec3ImportResult } from "../types/uniec";
 import { DEFAULT_ISSO53_BUILDING, DEFAULT_ISSO53_ROOM, DEFAULT_SHARED_EXTRA, type ActiveNorm, type Isso53RoomState } from "../types/projectV2";
 import { DEFAULT_BBL_FUNCTION, type VentilationRoomState, type VentilationState, type VentilationTerminal, type VentilationUnit } from "../types/ventilation";
 import { emptyDocument, emptyModel, inputHash, outdated, type HeatlossDocument, type Model, type Result } from "./document";
+import { pathOf, UUID } from "./ifcx";
 import { linkConstructions, normOf, readProject } from "./older";
 import { preview } from "./preview";
 
@@ -76,17 +77,26 @@ function roomOf(doc: Doc, { id, roomId }: Params): Room {
   return rooms[0];
 }
 
+/**
+ * A new thing gets a path of its own, also when it came with an id such as "OP-2": two people who both make an OP-2 then have two.
+ * Only what comes from an older file has a path that follows from its id.
+ */
+function withPaths(doc: Doc, kind: string, was: { id: string }[] | null | undefined, now: { id: string }[] | null | undefined): Doc {
+  const made = (now ?? []).filter(({ id }) => !UUID.test(id) && !was?.some((one) => one.id === id));
+  return made.length ? { ...doc, paths: { ...doc.paths, ...Object.fromEntries(made.map(({ id }) => [`${kind}:${id}`, newId()])) } } : doc;
+}
+
 const element = (fields: Params): ConstructionElement => changed({ ...createConstruction(), id: newId() }, fields, ELEMENT);
 
-/** The id a drawn room gets: the floor, and the next number on it. */
-function nextRoomId(rooms: ModelRoom[], floor: number): string {
-  const numbers = rooms.filter((r) => r.id.startsWith(`${floor}.`)).map((r) => parseInt(r.id.slice(`${floor}.`.length), 10)).filter((n) => !Number.isNaN(n));
+/** The number a drawn room gets: the floor, and the next one on it. */
+function nextNumber(rooms: ModelRoom[], floor: number): string {
+  const numbers = rooms.map(roomNumber).filter((n) => n.startsWith(`${floor}.`)).map((n) => parseInt(n.slice(`${floor}.`.length), 10)).filter((n) => !Number.isNaN(n));
   return `${floor}.${String(Math.max(0, ...numbers) + 1).padStart(2, "0")}`;
 }
 
 function addDrawn(doc: Doc, given: Params[]): [Doc, string[]] {
   const rooms = [...doc.model.rooms];
-  for (const fields of given) rooms.push({ function: "custom", height: 2600, ...fields, id: nextRoomId(rooms, Number(fields.floor)) } as ModelRoom);
+  for (const fields of given) rooms.push({ function: "custom", height: 2600, number: nextNumber(rooms, Number(fields.floor)), ...fields, id: newId() } as ModelRoom);
   return [withModel(doc, { rooms }), rooms.slice(doc.model.rooms.length).map((r) => r.id)];
 }
 
@@ -239,7 +249,7 @@ export const commands: Record<string, Command> = {
     const made = changed({ ...createRoom(doc.project.building.default_heating_system), id: typeof id === "string" ? id : newId() }, fields, ROOM);
     if (doc.project.rooms.some((r) => r.id === made.id)) throw new Error(`There is a room ${made.id} already.`);
     made.constructions = ((constructions ?? []) as Params[]).map(element);
-    return [withProject(doc, { rooms: [...doc.project.rooms, made] }), { id: made.id }];
+    return [withProject(withPaths(doc, "room", doc.project.rooms, [made]), { rooms: [...doc.project.rooms, made] }), { id: made.id }];
   },
   "room.update": (doc, { id, ...fields }) => withProject(doc, { rooms: change(doc.project.rooms, id, "room", (r) => changed(r, fields, ROOM)) }),
   "room.remove": (doc, { id }) => ({
@@ -350,7 +360,12 @@ export const commands: Record<string, Command> = {
     if (geometry.opaque_defs) geometry.opaque_defs = identified(geometry.opaque_defs);
     if (geometry.window_defs) geometry.window_defs = identified(geometry.window_defs);
     if (geometry.zones) geometry.zones = identified(geometry.zones).map((zone) => ({ ...zone, gevels: identified(zone.gevels ?? []) }));
-    return { ...doc, bengGeometry: geometry };
+    const was = doc.bengGeometry;
+    let next = withPaths(doc, "bengOpaque", was?.opaque_defs, geometry.opaque_defs);
+    next = withPaths(next, "bengWindow", was?.window_defs, geometry.window_defs);
+    next = withPaths(next, "bengZone", was?.zones, geometry.zones);
+    for (const zone of geometry.zones ?? []) next = withPaths(next, `bengBoundary ${pathOf(next, "bengZone", zone.id)}`, was?.zones?.find((z) => z.id === zone.id)?.gevels, zone.gevels);
+    return { ...next, bengGeometry: geometry };
   },
   "beng.clear": (doc) => ({ ...doc, bengGeometry: null }),
 
@@ -409,14 +424,25 @@ export const commands: Record<string, Command> = {
     });
   },
   "model.import": (doc, { rooms, windows, doors, boundaries }) => {
+    // The ids in an import are only there to point at each other with; each room gets one of its own.
     const drawn: ModelRoom[] = [];
-    for (const r of rooms as ModelRoom[]) drawn.push({ ...r, id: r.id && !drawn.some((d) => d.id === r.id) ? r.id : nextRoomId([...drawn, ...(rooms as ModelRoom[]).filter((o) => o.id)], r.floor) });
+    const ids = new Map<string, string>();
+    for (const { id: old, ...r } of rooms as ModelRoom[]) {
+      const made = { ...r, id: newId(), number: r.number ?? ((old && roomNumber({ id: old })) || nextNumber([...drawn, ...(rooms as ModelRoom[]).filter((o) => o.id)], r.floor)) };
+      ids.set(old ?? made.number, made.id);
+      drawn.push(made);
+    }
+    const inside = <T extends { roomId: string }>(items: T[]) => items.map((item) => ({ ...item, roomId: ids.get(item.roomId) ?? item.roomId }));
+    const wall = (key: string) => {
+      const at = key.lastIndexOf(":");
+      return `${ids.get(key.slice(0, at)) ?? key.slice(0, at)}${key.slice(at)}`;
+    };
     return withModel(doc, {
       rooms: drawn,
-      windows: identified((windows ?? []) as Model["windows"]),
-      doors: identified((doors ?? []) as Model["doors"]),
+      windows: inside(identified((windows ?? []) as Model["windows"])),
+      doors: inside(identified((doors ?? []) as Model["doors"])),
       wallConstructions: {}, floorConstructions: {}, roofConstructions: {},
-      wallBoundaryTypes: (boundaries ?? {}) as Model["wallBoundaryTypes"],
+      wallBoundaryTypes: Object.fromEntries(Object.entries((boundaries ?? {}) as Model["wallBoundaryTypes"]).map(([key, value]) => [wall(key), value])),
     });
   },
   "model.clear": (doc) => withModel(doc, { rooms: [], windows: [], doors: [], wallConstructions: {}, floorConstructions: {}, roofConstructions: {}, wallBoundaryTypes: {} }),

@@ -49,7 +49,7 @@ export const everything: [string, Params, string?][] = [
     ] }],
   }],
   ["model.addRoom", { name: "Woonkamer", function: "living_room", polygon: [{ x: 0, y: 0 }, { x: 6000, y: 0 }, { x: 6000, y: 4500 }, { x: 0, y: 4500 }], floor: 0, height: 2700, elevation: 0, temperature: 20 }, "drawn"],
-  ["model.addRoom", { name: "Slaapkamer", polygon: [{ x: 0, y: 0 }, { x: 3000, y: 0 }, { x: 3000, y: 3000 }], floor: 1 }],
+  ["model.addRoom", { name: "Slaapkamer", polygon: [{ x: 0, y: 0 }, { x: 3000, y: 0 }, { x: 3000, y: 3000 }], floor: 1 }, "bedroom"],
   ["model.addWindow", { roomId: "$drawn", wallIndex: 0, offset: 1000, width: 1800, height: 1500, sillHeight: 900 }, "window"],
   ["model.addDoor", { roomId: "$drawn", wallIndex: 2, offset: 300, width: 930, swing: "right" }, "door"],
   ["model.assign", { roomId: "$drawn", part: "wall", wallIndex: 0, construction: "$wall", boundary: "exterior" }],

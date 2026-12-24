@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import * as OBC from "@thatopen/components";
 
-import type { ModelRoom, ModelWindow, ModelDoor, Selection, ImportedBoundary } from "./types";
+import { roomNumber, type ModelRoom, type ModelWindow, type ModelDoor, type Selection, type ImportedBoundary } from "./types";
 import { polygonCenter, getSharedEdges } from "./geometry";
 import { useModellerStore } from "./modellerStore";
 import { useModellerToolStore } from "../../store/modellerToolStore";
@@ -594,7 +594,7 @@ export function FloorCanvas3D({
 
       // --- Room label ---
       const center = polygonCenter(poly);
-      const sprite = createLabelSprite(room.id, room.name, isRoomSelected);
+      const sprite = createLabelSprite(roomNumber(room), room.name, isRoomSelected);
       // polyY → world −Z (see COORDINATE CONVENTION).
       sprite.position.set(center.x / 1000, floorY + h / 2, polyYToWorldZ(center.y / 1000));
       sprite.scale.set(2, 1, 1);

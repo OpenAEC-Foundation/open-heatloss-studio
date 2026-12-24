@@ -20,7 +20,7 @@ const NAME = "bsi::ifc::prop::Name";
 const AREA = "bsi::ifc::prop::NetFloorArea";
 const HEIGHT = "bsi::ifc::prop::Height";
 const METADATA = "openaec::project::metadata";
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 const ifcClass = (code: string) => ({ [CLASS]: { code, uri: `https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/${code}` } });
 const ELEMENT_CLASS: Record<string, string> = { wall: "IfcWall", floor: "IfcSlab", ceiling: "IfcRoof" };
@@ -32,15 +32,17 @@ function filled(fields: Fields): Fields {
 }
 const isEmpty = (fields: Fields) => Object.keys(fields).length === 0;
 
+/** The path of a thing: its own when it had one, its id when that is a UUID, and otherwise one that follows from its id. */
+export const pathOf = (doc: HeatlossDocument, kind: string, id: string): string => doc.paths[`${kind}:${id}`] ?? (UUID.test(id) ? id : idFrom(`${kind}:${id}`, doc.id));
+
 // ---- Writing ----
 
 export function writeIfcx(doc: HeatlossDocument): string {
   const nodes = new Map<string, Required<Node>>();
   const paths = new Map<string, string>();
 
-  /** The path of a thing: its own when it had one, its id when that is a UUID, and otherwise one that follows from its id. */
   function place(kind: string, id: string, parent: string | null, attributes: Fields): string {
-    let path = doc.paths[`${kind}:${id}`] ?? (kind === "project" || UUID.test(id) ? id : idFrom(`${kind}:${id}`, doc.id));
+    let path = kind === "project" ? id : pathOf(doc, kind, id);
     for (let n = 2; nodes.has(path); n++) path = idFrom(`${kind}:${id}#${n}`, doc.id);
     if (!paths.has(`${kind}:${id}`)) paths.set(`${kind}:${id}`, path);
     nodes.set(path, { path, children: {}, attributes: { ...(path !== id && !["project", "building"].includes(kind) && { [`${OWN}id`]: id }), ...attributes } });
@@ -302,7 +304,7 @@ export function readIfcx(text: string): HeatlossDocument {
     for (const node of order) {
       const fields = own(node, kind);
       if (!fields) continue;
-      const id = typeof node.attributes[`${OWN}id`] === "string" ? (node.attributes[`${OWN}id`] as string) : node.path;
+      const id = idOf(kind, node);
       if (!ids.has(`${kind}:${node.path}`)) ids.set(`${kind}:${node.path}`, id);
       remember(kind, id, node.path);
       found.push({ node, id, fields, name: String(node.attributes[NAME] ?? "") });
@@ -310,6 +312,11 @@ export function readIfcx(text: string): HeatlossDocument {
     return found;
   };
   const claimed = new Set<string>();
+  /** Two people can give out the same id: the second thing is then known by its path. */
+  const idOf = (kind: string, node: Required<Node>) => {
+    const id = node.attributes[`${OWN}id`];
+    return typeof id === "string" && !claimed.has(`${kind}:${id}`) ? id : node.path;
+  };
   const remember = (kind: string, id: string, path: string) => {
     const key = `${kind}:${id}`;
     if (!claimed.has(key) && (UUID.test(id) ? id : idFrom(key, doc.id)) !== path) doc.paths[key] = path;
@@ -432,8 +439,7 @@ export function readIfcx(text: string): HeatlossDocument {
         const at = nodes.get(path!);
         const fields = own(at, "bengBoundary");
         if (!at || !fields) return [];
-        const own_ = at.attributes[`${OWN}id`];
-        const id = typeof own_ === "string" ? own_ : at.path;
+        const id = idOf(`bengBoundary ${node.path}`, at);
         remember(`bengBoundary ${node.path}`, id, at.path);
         const ramen = list<Fields>(fields.ramen).map((r) => pointing(r, { kozijn_ref: "bengWindow" }));
         return [{ ...pointing(fields, { constructie_ref: "bengOpaque" }), id, grenst_aan: readAdjacency(own(at, "bengAdjacency") ?? {}), ...(ramen.length && { ramen }) } as unknown as BengBoundary];

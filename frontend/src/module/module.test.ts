@@ -181,14 +181,14 @@ const CHANGES: Record<string, () => Params> = {
   "model.addRoom": () => ({ name: "Berging", polygon: [{ x: 0, y: 0 }], floor: 0 }),
   "model.updateRoom": () => ({ id: ids.drawn, height: 3000 }),
   "model.removeRoom": () => ({ id: ids.drawn }),
-  "model.changeRooms": () => ({ remove: [ids.drawn], add: [{ name: "A", polygon: [{ x: 0, y: 0 }], floor: 0 }, { name: "B", polygon: [{ x: 1, y: 0 }], floor: 0 }], update: [{ id: "1.01", name: "Kamer" }] }),
-  "model.addWindow": () => ({ roomId: "1.01", wallIndex: 0, offset: 10, width: 500 }),
+  "model.changeRooms": () => ({ remove: [ids.drawn], add: [{ name: "A", polygon: [{ x: 0, y: 0 }], floor: 0 }, { name: "B", polygon: [{ x: 1, y: 0 }], floor: 0 }], update: [{ id: ids.bedroom, name: "Kamer" }] }),
+  "model.addWindow": () => ({ roomId: ids.bedroom, wallIndex: 0, offset: 10, width: 500 }),
   "model.updateWindow": () => ({ id: ids.window, width: 1000 }),
   "model.removeWindow": () => ({ id: ids.window }),
-  "model.addDoor": () => ({ roomId: "1.01", wallIndex: 1, offset: 10, width: 900 }),
+  "model.addDoor": () => ({ roomId: ids.bedroom, wallIndex: 1, offset: 10, width: 900 }),
   "model.updateDoor": () => ({ id: ids.door, swing: "left" }),
   "model.removeDoor": () => ({ id: ids.door }),
-  "model.assign": () => ({ roomId: "1.01", part: "wall", wallIndex: 2, boundary: "ground" }),
+  "model.assign": () => ({ roomId: ids.bedroom, part: "wall", wallIndex: 2, boundary: "ground" }),
   "model.import": () => ({ rooms: [{ name: "Uit IFC", polygon: [{ x: 0, y: 0 }], floor: 0, height: 2500, function: "custom" }], boundaries: { "0.01:0": "interior" } }),
   "model.clear": () => ({}),
   "model.setUnderlay": () => ({ dataUrl: "data:,", fileName: "x.png", width: 1, height: 1 }),
@@ -207,6 +207,39 @@ const CHANGES: Record<string, () => Params> = {
 };
 /** The session does these itself. */
 const SESSION = /^(file|edit|document|app)\./;
+
+describe("two people who both add something", () => {
+  /** What one of them adds to the same file, as the nodes that came with it. */
+  const adding = async (start: string, id: string, params: Params) => {
+    open(start, "ifcx");
+    const were = new Set((JSON.parse(start) as { data: { path: string }[] }).data.map((n) => n.path));
+    await run(id, params);
+    return (JSON.parse(write("ifcx")) as { data: { path: string }[] }).data.filter((n) => !were.has(n.path));
+  };
+
+  it.each([
+    ["model.addRoom", { name: "Berging", polygon: [{ x: 0, y: 0 }], floor: 0 }],
+    ["room.add", { id: "0.02", name: "Berging" }],
+    ["beng.update", { opaque_defs: [{ id: "OP-9", kind: "dak", thermal: { rc: 6 } }] }],
+  ] as [string, Params][])("%s: both are there, and both open", async (id, params) => {
+    const start = write("ifcx");
+    const [one, other] = [await adding(start, id, params), await adding(start, id, params)];
+    expect(one).toHaveLength(1);
+    expect(other).toHaveLength(1);
+    expect(one[0]!.path).not.toBe(other[0]!.path);
+    // Their files together, as openaec-file merges them: both nodes, below the same parent.
+    const both = JSON.parse(write("ifcx")) as { data: { path: string; children?: Record<string, string> }[] };
+    const parent = both.data.find((n) => n.children && other[0]!.path in n.children)!;
+    parent.children![one[0]!.path] = one[0]!.path;
+    both.data.push(one[0]!);
+    open(JSON.stringify(both), "ifcx");
+    const { model, project, bengGeometry } = getProject();
+    if (id === "model.addRoom") expect(model.rooms.filter((r) => r.number === "0.02")).toHaveLength(2);
+    if (id === "room.add") expect(project.rooms.filter((r) => r.name === "Berging")).toHaveLength(2);
+    if (id === "beng.update") expect(bengGeometry!.opaque_defs!.filter((d) => d.kind === "dak")).toHaveLength(2);
+    reopens();
+  });
+});
 
 describe("the commands", () => {
   it("are the ones of the list, and every one that changes something is tried here", () => {
@@ -237,7 +270,7 @@ describe("the commands", () => {
     ["energy.update", { heating: { generator: "steam" } }, /generator is one of/],
     ["energy.update", { pv: [{ peak_power_kwp: 1 }] }, /azimuth_degrees/],
     ["terminal.add", { roomId: "nowhere", type: "supply" }, /no room nowhere/],
-    ["model.changeRooms", { update: [{ id: "0.01", foor: 1 }] }, /no foor/],
+    ["model.changeRooms", { update: [{ id: "any", foor: 1 }] }, /no foor/],
   ])("%s with %j says what is wrong", async (id, params, why) => {
     const before = write("ifcx");
     await expect(run(id, params as Params)).rejects.toThrow(why);

@@ -7,7 +7,7 @@ import {
   PropertiesPanel,
 } from "../components/modeller";
 import { useModellerStore } from "../components/modeller/modellerStore";
-import type { WallBoundaryType } from "../components/modeller/types";
+import { roomNumber, type WallBoundaryType } from "../components/modeller/types";
 import type { ModellerTool, ModelRoom, ModelWindow, Point2D, Selection } from "../components/modeller";
 import { splitPolygon } from "../components/modeller";
 import { importIfcFile } from "../components/modeller/ifc-import";
@@ -932,7 +932,7 @@ function ProjectBrowser({
                     >
                       {isRoomCollapsed ? "\u25B6" : "\u25BC"}
                     </button>
-                    <span className="font-mono font-medium text-[10px]">{room.id}</span>
+                    <span className="font-mono font-medium text-[10px]">{roomNumber(room)}</span>
                     <span className="truncate flex-1">{room.name}</span>
                     <span className="text-[10px] text-scaffold-gray">{formatArea(area)} m²</span>
                   </div>

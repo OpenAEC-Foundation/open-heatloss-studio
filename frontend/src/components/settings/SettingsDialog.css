@@ -317,3 +317,25 @@
   font-size: 11px;
   margin: 0;
 }
+
+/* Verbinden met AI */
+.settings-folder {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 11px;
+}
+
+.settings-copy pre {
+  margin: 0 0 12px;
+  padding: 6px;
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  background: var(--theme-dialog-input-bg);
+  border: 1px solid var(--theme-dialog-input-border);
+}

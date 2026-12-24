@@ -86,7 +86,7 @@ const TERMS: Record<string, string> = {
   bengZone: "naam:String? a_g_m2:Real bouwwijze_vloer:String? bouwwijze_wand:String? woningtype:String?",
   bengBoundary: "omschrijving:String? vlak_type:String bruto_buiten_opp_m2:Real helling_deg:Real? omtrek_p_m:Real? constructie_ref:-> ramen:Placement[]?",
   bengAdjacency: "kind:String orientatie:String?",
-  drawnRoom: "function:String polygon:Point[] floor:Integer height:Real elevation:Real? temperature:Real? floorConstruction:String? roofConstruction:String? walls:Wall[]?",
+  drawnRoom: "number:String? function:String polygon:Point[] floor:Integer height:Real elevation:Real? temperature:Real? floorConstruction:String? roofConstruction:String? walls:Wall[]?",
   drawnWindow: "roomId:-> wallIndex:Integer offset:Real width:Real height:Real? sillHeight:Real?",
   drawnDoor: "roomId:-> wallIndex:Integer offset:Real width:Real height:Real? swing:String",
   underlay: "dataUrl:String fileName:String x:Real y:Real width:Real height:Real opacity:Real rotation:Real locked:Boolean",
