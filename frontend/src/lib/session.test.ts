@@ -25,6 +25,7 @@ import { logoutRedirect } from "./auth";
 import { ConflictError, SessionExpiredError } from "./backend";
 import { browserCall, IncompleteError, isIncomplete } from "./browserCalls";
 import { acceptInstallerChannel, hasInstallerOpen, hasInstallerSave } from "./installerSave";
+import { moveCalculations } from "./olderStorage";
 import { openedProjectRoute, openProject, saveProject } from "./openProject";
 import { reloadServerProject, saveExistingServerProject, saveNewServerProject, showServerProject } from "./serverProjects";
 import { startHeatloss } from "./startSession";
@@ -137,6 +138,46 @@ describe("with a session", () => {
     expect(shown()).toMatchObject({ activeProjectId: null, serverUpdatedAt: null, hasConflict: false, isDirty: true });
     expect(shown().project.info).toMatchObject({ name: "Project van A", client: "K" });
     expect(status()).toBe("idle");
+  });
+
+  it("server.* does what the buttons did", async () => {
+    await expect(execute("server.reload")).rejects.toThrow(/not one of the server/);
+    const row = { id: "A", name: "Project A", project_data: bare("Project A"), result_data: null, updated_at: "t1" };
+    answers({ body: [{ id: "A", name: "Project A" }] });
+    expect(await execute("server.list")).toEqual({ projects: [{ id: "A", name: "Project A" }] });
+    answers({ body: row });
+    await execute("server.open", { id: "A" });
+    expect(shown()).toMatchObject({ activeProjectId: "A", isDirty: false });
+    await execute("project.update", { name: "Hier veranderd" });
+    await execute("server.reload");
+    expect(shown().project.info.name).toBe("Project A");
+    const fetch = answers({ body: row }, { body: { id: "C" } });
+    expect(await execute("server.duplicate", { id: "A" })).toEqual({ id: "C" });
+    expect(JSON.parse(String(fetch.mock.calls[1]![1]!.body))).toMatchObject({ name: "Kopie van Project A" });
+    answers({ status: 409, body: { detail: "later" } });
+    await execute("project.update", { client: "K" });
+    await expect(execute("server.save")).rejects.toThrow();
+    expect(shown()).toMatchObject({ hasConflict: true, isDirty: true });
+    answers({ body: { id: "D", name: "Ander" } });
+    expect(await execute("server.save", { name: "Ander" })).toEqual({ id: "D" });
+    expect(shown()).toMatchObject({ activeProjectId: "D", isDirty: false });
+  });
+
+  it("the drains and the ramp that the app had go into the project, once", async () => {
+    const items = new Map([
+      ["ohs-hwa", JSON.stringify({ state: { rainIntensityLpMinM2: 3, systemMode: "traditioneel", surfaces: [
+        { id: "x", name: "Noord", areaInputMode: "lxb", lengthM: 8, widthM: 5, pitchDeg: 0, flatRoofFinish: null, facadeContributionM2: 0, downpipeCount: 2, later: 1 }] } })],
+      ["ohs-hellingbaan", JSON.stringify({ state: { hoogteMm: 2900, garageTypeId: "openbaar", metOvergang: true, breedteMm: 2750 } })],
+    ]);
+    vi.stubGlobal("localStorage", { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v) });
+    expect(await moveCalculations()).toBe(true);
+    const { rainwater, ramp } = getProject();
+    expect(rainwater).toMatchObject({ rainIntensityLpMinM2: 3, surfaces: [{ name: "Noord", lengthM: 8, downpipeCount: 2 }] });
+    expect(ramp).toMatchObject({ hoogteMm: 2900, garageTypeId: "openbaar", breedteMm: 2750 });
+    await execute("file.new");
+    expect(await moveCalculations()).toBe(false);
+    expect(getProject().rainwater).toBeNull();
+    expect(items.has("ohs-hwa")).toBe(true);
   });
 
   it("logging out does too", async () => {

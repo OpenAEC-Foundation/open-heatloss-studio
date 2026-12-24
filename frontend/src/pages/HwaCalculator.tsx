@@ -2,10 +2,8 @@
  * HWA (hemelwaterafvoer) — losse tool (route `/tools/hwa`).
  *
  * Dimensioneert dakafvoeren per dakvlak op basis van de rekenkern in
- * `lib/hwaCalculation.ts` (frontend-only, géén Rust/API). State leeft in
- * `store/hwaStore.ts` (persisted, zodat een refresh de ingevoerde
- * dakvlakken niet wegvaagt — vgl. `recentFilesStore.ts`), dus de tool werkt
- * ook zonder geopend project.
+ * `lib/hwaCalculation.ts` (frontend-only, géén Rust/API). De invoer hoort bij
+ * het project (`rainwater.*`).
  *
  * Structuur volgt `DoorGapCalculator.tsx`: `PageHeader` + `Card`s, invoer
  * boven/links, resultaat rechts/onder, bronvoetnoot onderaan. De
@@ -28,7 +26,11 @@ import {
   PITCH_REDUCTION_TABLE,
   calculateHwa,
 } from "../lib/hwaCalculation";
-import { useHwaStore } from "../store/hwaStore";
+import { NumberInput } from "../components/ui/NumberInput";
+import { Field } from "../openaec-kit/Field";
+import { runCommand } from "../openaec-kit/session";
+import { useProjectStore } from "../store/projectStore";
+import { DEFAULT_RAINWATER } from "../types/inputs";
 import type {
   HwaAreaInputMode,
   HwaFlatRoofFinish,
@@ -45,27 +47,9 @@ const selectClass = inputClass;
 export function HwaCalculator() {
   const { t } = useTranslation();
 
-  const surfaces = useHwaStore((s) => s.surfaces);
-  const rainIntensityLpMinM2 = useHwaStore((s) => s.rainIntensityLpMinM2);
-  const systemMode = useHwaStore((s) => s.systemMode);
-  const uvSystemCapacityLpMin = useHwaStore((s) => s.uvSystemCapacityLpMin);
-  const addSurface = useHwaStore((s) => s.addSurface);
-  const updateSurface = useHwaStore((s) => s.updateSurface);
-  const removeSurface = useHwaStore((s) => s.removeSurface);
-  const setRainIntensity = useHwaStore((s) => s.setRainIntensity);
-  const setSystemMode = useHwaStore((s) => s.setSystemMode);
-  const setUvSystemCapacity = useHwaStore((s) => s.setUvSystemCapacity);
-
-  const result = useMemo(
-    () =>
-      calculateHwa({
-        surfaces,
-        rainIntensityLpMinM2,
-        systemMode,
-        uvSystemCapacityLpMin,
-      }),
-    [surfaces, rainIntensityLpMinM2, systemMode, uvSystemCapacityLpMin],
-  );
+  const rainwater = useProjectStore((s) => s.rainwater) ?? DEFAULT_RAINWATER;
+  const { surfaces, rainIntensityLpMinM2, systemMode, uvSystemCapacityLpMin } = rainwater;
+  const result = useMemo(() => calculateHwa(rainwater), [rainwater]);
 
   const resultBySurfaceId = useMemo(() => {
     const map = new Map<string, HwaSurfaceResult>();
@@ -100,7 +84,7 @@ export function HwaCalculator() {
                       type="radio"
                       name="hwa-system-mode"
                       checked={systemMode === mode}
-                      onChange={() => setSystemMode(mode)}
+                      onChange={() => runCommand("rainwater.update", { systemMode: mode })}
                       className="accent-[var(--oaec-primary,#2563eb)]"
                     />
                     {label}
@@ -116,15 +100,12 @@ export function HwaCalculator() {
                   [l/(min·m²)]
                 </span>
               </span>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 step="any"
                 value={rainIntensityLpMinM2}
-                onChange={(e) => {
-                  const n = parseFloat(e.target.value);
-                  setRainIntensity(Number.isFinite(n) && n >= 0 ? n : 0);
-                }}
+                empty={0}
+                onSend={(rainIntensityLpMinM2) => runCommand("rainwater.update", { rainIntensityLpMinM2 })}
                 className={inputClass}
               />
               <span className="text-xs text-on-surface-muted">
@@ -142,17 +123,12 @@ export function HwaCalculator() {
                     [l/min]
                   </span>
                 </span>
-                <input
-                  type="number"
+                <NumberInput
                   min={0}
                   step="any"
-                  value={uvSystemCapacityLpMin ?? ""}
-                  onChange={(e) => {
-                    const n = parseFloat(e.target.value);
-                    setUvSystemCapacity(
-                      Number.isFinite(n) && n >= 0 ? n : undefined,
-                    );
-                  }}
+                  value={uvSystemCapacityLpMin}
+                  empty={null}
+                  onSend={(uvSystemCapacityLpMin) => runCommand("rainwater.update", { uvSystemCapacityLpMin })}
                   className={inputClass}
                 />
               </label>
@@ -174,11 +150,11 @@ export function HwaCalculator() {
                 index={idx}
                 surface={surface}
                 result={resultBySurfaceId.get(surface.id) ?? null}
-                onUpdate={(partial) => updateSurface(surface.id, partial)}
-                onRemove={() => removeSurface(surface.id)}
+                onUpdate={(partial) => runCommand("rainwater.updateSurface", { id: surface.id, ...partial })}
+                onRemove={() => runCommand("rainwater.removeSurface", { id: surface.id })}
               />
             ))}
-            <Button variant="secondary" size="sm" onClick={addSurface}>
+            <Button variant="secondary" size="sm" onClick={() => runCommand("rainwater.addSurface")}>
               + {t("hwa.addSurface")}
             </Button>
           </div>
@@ -263,7 +239,7 @@ function SurfaceRow({
   index: number;
   surface: HwaRoofSurface;
   result: HwaSurfaceResult | null;
-  onUpdate: (partial: Partial<HwaRoofSurface>) => void;
+  onUpdate: (fields: { [Name in keyof HwaRoofSurface]?: HwaRoofSurface[Name] | null }) => void;
   onRemove: () => void;
 }) {
   const { t } = useTranslation();
@@ -271,10 +247,11 @@ function SurfaceRow({
   return (
     <div className="rounded-md border border-[var(--oaec-border-subtle)] p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <input
+        <Field
           type="text"
           value={surface.name}
-          onChange={(e) => onUpdate({ name: e.target.value })}
+          parse={String}
+          onSend={(name) => onUpdate({ name })}
           className={`${inputClass} w-48 font-medium`}
           placeholder={t("hwa.surfaceNamePlaceholder", { n: index + 1 })}
         />
@@ -323,15 +300,12 @@ function SurfaceRow({
               <span className="font-medium text-on-surface-secondary">
                 {t("hwa.lengthM")} [m]
               </span>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 step="any"
-                value={surface.lengthM ?? ""}
-                onChange={(e) => {
-                  const n = parseFloat(e.target.value);
-                  onUpdate({ lengthM: Number.isFinite(n) && n >= 0 ? n : undefined });
-                }}
+                value={surface.lengthM}
+                empty={null}
+                onSend={(lengthM) => onUpdate({ lengthM })}
                 className={inputClass}
               />
             </label>
@@ -339,15 +313,12 @@ function SurfaceRow({
               <span className="font-medium text-on-surface-secondary">
                 {t("hwa.widthM")} [m]
               </span>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 step="any"
-                value={surface.widthM ?? ""}
-                onChange={(e) => {
-                  const n = parseFloat(e.target.value);
-                  onUpdate({ widthM: Number.isFinite(n) && n >= 0 ? n : undefined });
-                }}
+                value={surface.widthM}
+                empty={null}
+                onSend={(widthM) => onUpdate({ widthM })}
                 className={inputClass}
               />
             </label>
@@ -357,15 +328,12 @@ function SurfaceRow({
             <span className="font-medium text-on-surface-secondary">
               {t("hwa.areaM2")} [m²]
             </span>
-            <input
-              type="number"
+            <NumberInput
               min={0}
               step="any"
-              value={surface.areaM2 ?? ""}
-              onChange={(e) => {
-                const n = parseFloat(e.target.value);
-                onUpdate({ areaM2: Number.isFinite(n) && n >= 0 ? n : undefined });
-              }}
+              value={surface.areaM2}
+              empty={null}
+              onSend={(areaM2) => onUpdate({ areaM2 })}
               className={inputClass}
             />
           </label>
@@ -375,16 +343,13 @@ function SurfaceRow({
           <span className="font-medium text-on-surface-secondary">
             {t("hwa.pitchDeg")} [°]
           </span>
-          <input
-            type="number"
+          <NumberInput
             min={0}
             max={90}
             step="any"
             value={surface.pitchDeg}
-            onChange={(e) => {
-              const n = parseFloat(e.target.value);
-              onUpdate({ pitchDeg: Number.isFinite(n) ? n : 0 });
-            }}
+            empty={0}
+            onSend={(pitchDeg) => onUpdate({ pitchDeg })}
             className={inputClass}
           />
         </label>
@@ -414,17 +379,12 @@ function SurfaceRow({
             <span className="font-medium text-on-surface-secondary">
               {t("hwa.afschotMmPerM")} [mm/m]
             </span>
-            <input
-              type="number"
+            <NumberInput
               min={0}
               step="any"
-              value={surface.afschotMmPerM ?? ""}
-              onChange={(e) => {
-                const n = parseFloat(e.target.value);
-                onUpdate({
-                  afschotMmPerM: Number.isFinite(n) && n >= 0 ? n : undefined,
-                });
-              }}
+              value={surface.afschotMmPerM}
+              empty={null}
+              onSend={(afschotMmPerM) => onUpdate({ afschotMmPerM })}
               className={inputClass}
             />
           </label>
@@ -434,15 +394,12 @@ function SurfaceRow({
           <span className="font-medium text-on-surface-secondary">
             {t("hwa.facadeContribution")} [m²]
           </span>
-          <input
-            type="number"
+          <NumberInput
             min={0}
             step="any"
             value={surface.facadeContributionM2}
-            onChange={(e) => {
-              const n = parseFloat(e.target.value);
-              onUpdate({ facadeContributionM2: Number.isFinite(n) && n >= 0 ? n : 0 });
-            }}
+            empty={0}
+            onSend={(facadeContributionM2) => onUpdate({ facadeContributionM2 })}
             className={inputClass}
           />
         </label>
@@ -451,15 +408,13 @@ function SurfaceRow({
           <span className="font-medium text-on-surface-secondary">
             {t("hwa.downpipeCount")}
           </span>
-          <input
-            type="number"
+          <NumberInput
             min={1}
+            whole
             step={1}
             value={surface.downpipeCount}
-            onChange={(e) => {
-              const n = parseInt(e.target.value, 10);
-              onUpdate({ downpipeCount: Number.isFinite(n) && n >= 1 ? n : 1 });
-            }}
+            empty={1}
+            onSend={(downpipeCount) => onUpdate({ downpipeCount })}
             className={inputClass}
           />
         </label>

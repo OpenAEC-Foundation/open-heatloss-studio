@@ -1,11 +1,11 @@
 # What a person does that gives no command, with the reason: only what is about the screen itself, or "not yet: …".
-src/components/StatusBar.tsx: retry # not yet: needs server.*
 src/components/TitleBar.tsx: () => { setMenuOpen(false); logout(); } # logging in
 src/components/TitleBar.tsx: handleClose # the window
 src/components/TitleBar.tsx: handleDoubleClick # the window
 src/components/TitleBar.tsx: handleMaximize # the window
 src/components/TitleBar.tsx: handleMinimize # the window
 src/components/TitleBar.tsx: login # logging in
+src/components/TitleBar.tsx: update # updates the app itself; only a person does that
 src/components/backstage/Backstage.tsx: () => actionAndClose(onOpenSettings) # opens a list, a field or a window
 src/components/backstage/Backstage.tsx: () => clearRecent() # the list of recent files
 src/components/backstage/Backstage.tsx: () => handleOpenRecent(entry) # gives file.open, in lib/openProject.ts
@@ -14,7 +14,6 @@ src/components/backstage/Backstage.tsx: () => void openAndShow() # gives file.op
 src/components/backstage/Backstage.tsx: () => { addToast( "Vabi import is nog in ontwikkeling — werkt nog niet betrouwbaar.", "info", ); } # says that it is not there yet
 src/components/backstage/Backstage.tsx: () => { onClose(); import("@tauri-apps/api/window") .then(({ getCurrentWindow }) => getCurrentWindow().close()) .catch(( # the window
 src/components/backstage/Backstage.tsx: (e) => { e.stopPropagation(); removeRecent(entry); } # the list of recent files
-src/components/backstage/Backstage.tsx: handleSaveAsServer # not yet: needs server.*
 src/components/backstage/RecentFilesPanel.tsx: () => clear() # the list of recent files
 src/components/backstage/RecentFilesPanel.tsx: () => remove(entry) # the list of recent files
 src/components/beng/BengGeometryEditor.tsx: () => setGevels([ ...gevels, { id: uid("gevel"), omschrijving: "", vlak_type: "gevel", grenst_aan: makeAdjacency("buiten # gives it to the editor around it, that gives beng.update
@@ -28,9 +27,8 @@ src/components/errors/AppErrorBoundary.tsx: this.handleToggleDetails # after an 
 src/components/feedback/FeedbackDialog.tsx: (e) => setMessage(e.target.value.slice(0, MAX_CHARS)) # sends a message to the makers
 src/components/feedback/FeedbackDialog.tsx: handleSubmit # sends a message to the makers
 src/components/ifc/IfcPreview.tsx: handleCopyIfcx # the text of the file as it is; file.saveAs saves it
-src/components/ifc/IfcPreview.tsx: handleCopyStep # not yet: needs project.exportStep
+src/components/ifc/IfcPreview.tsx: handleCopyStep # copies what is on the screen
 src/components/ifc/IfcPreview.tsx: handleDownloadIfcx # the text of the file as it is; file.saveAs saves it
-src/components/ifc/IfcPreview.tsx: handleDownloadStep # not yet: needs project.exportStep
 src/components/ifcReconstruction/ReconstructionViewer3D.tsx: () => toggleStorey(s.id) # only the view
 src/components/ifcReconstruction/ReconstructionViewer3D.tsx: handleClick # only the view
 src/components/ifcReconstruction/SurfaceTable.tsx: () => toggleSpace(spaceIndex) # only the view
@@ -72,16 +70,16 @@ src/components/ribbon/ModellerTab.tsx: () => toggleSnapMode(opt.mode) # the tool
 src/components/ribbon/ModellerTab.tsx: (e) => setActiveFloor(Number(e.target.value)) # the tools and the view of the plan
 src/components/ribbon/ModellerTab.tsx: (e) => setSnap({ ...snap, gridSize: Number(e.target.value) }) # the tools and the view of the plan
 src/components/ribbon/ModellerTab.tsx: dispatch("modeller:clear-view") # gives model.clear, in pages/Modeller.tsx
-src/components/ribbon/ModellerTab.tsx: dispatch("modeller:export-ifc") # not yet: needs model.export; the drawing as an IFCX with geometry
 src/components/ribbon/ModellerTab.tsx: dispatch("modeller:export-json") # gives file.saveAs, in pages/Modeller.tsx
 src/components/ribbon/ModellerTab.tsx: dispatch("modeller:import-dwg") # says that it is not there yet
 src/components/ribbon/ModellerTab.tsx: dispatch("modeller:import-ifc") # chooses an IFC and reads it; model.import has what is in it
 src/components/ribbon/ModellerTab.tsx: dispatch("modeller:import-json") # gives file.open, in pages/Modeller.tsx
 src/components/ribbon/ModellerTab.tsx: dispatch("modeller:import-pdf") # chooses a picture; model.setUnderlay has it
 src/components/ribbon/ModellerTab.tsx: toggleSnapEnabled # the tools and the view of the plan
-src/components/ribbon/RapportTab.tsx # not yet: needs report.*
+src/components/ribbon/RapportTab.tsx: exportReport # gives report.export, in hooks/useReport.ts
+src/components/ribbon/RapportTab.tsx: showReport # gives report.preview, in hooks/useReport.ts
 src/components/ribbon/ResultatenTab.tsx: () => void saveProject(true) # gives file.saveAs, in lib/openProject.ts
-src/components/ribbon/ResultatenTab.tsx: handleReport # not yet: needs report.*
+src/components/ribbon/ResultatenTab.tsx: exportReport # gives report.export, in hooks/useReport.ts
 src/components/ribbon/Ribbon.tsx: () => switchTab(tab) # goes to another page or opens a window
 src/components/ribbon/VertrekkenTab.tsx: () => navigate("/project") # goes to another page or opens a window
 src/components/ribbon/VertrekkenTab.tsx: handleCalculate # gives calculation.run, in hooks/useRunCalculation.ts
@@ -103,7 +101,6 @@ src/components/settings/AiTab.tsx: copy # copies text
 src/components/settings/SettingsDialog.tsx: handleSave # a setting of the app
 src/components/ui/ChartZoomModal.tsx: (e) => e.stopPropagation() # keeps the click here
 src/components/ui/ConflictDialog.tsx: handleDismiss # hides the message
-src/components/ui/ConflictDialog.tsx: handleReload # not yet: needs server.*
 src/components/ui/Input.tsx: handleBlur # gives what was typed to the component around it
 src/components/ui/Input.tsx: handleDraftChange # what is typed or shown until it is given to the page
 src/components/ui/Input.tsx: handleKeyDown # gives what was typed to the component around it
@@ -121,15 +118,17 @@ src/pages/DoorGapCalculator.tsx: (e) => { const n = parseFloat(e.target.value); 
 src/pages/DoorGapCalculator.tsx: (e) => { const n = parseInt(e.target.value, 10); setDoorCount(Number.isFinite(n) && n >= 1 ? n : 1); } # a sum on the screen; nothing of it is kept
 src/pages/DoorGapCalculator.tsx: (e) => { const raw = e.target.value; setFlowText(raw); // Live meerekenen op de exacte invoer, maar de tekst niet // aan # a sum on the screen; nothing of it is kept
 src/pages/DoorGapCalculator.tsx: (e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); } # a calculator beside the project
-src/pages/HellingbaanCalculator.tsx # not yet: needs ramp.*; its input is kept by the app, not in the project
 src/pages/HoekenCalculator.tsx: () => handleRijKlik(rij) # a sum on the screen; nothing of it is kept
 src/pages/HoekenCalculator.tsx: (e) => handleGradenChange(e.target.value) # a sum on the screen; nothing of it is kept
 src/pages/HoekenCalculator.tsx: (e) => handleMmPerMChange(e.target.value) # a sum on the screen; nothing of it is kept
 src/pages/HoekenCalculator.tsx: (e) => handleProcentChange(e.target.value) # a sum on the screen; nothing of it is kept
 src/pages/HoekenCalculator.tsx: (e) => handleVerhoudingChange(e.target.value) # a sum on the screen; nothing of it is kept
-src/pages/HwaCalculator.tsx # not yet: needs rainwater.*; its input is kept by the app, not in the project
-src/pages/IfcReconstruction.tsx # not yet: needs reconstruction.*; the result is not in the project
-src/pages/Library.tsx # not yet: needs catalogue.* and material.*; the library belongs to the app, not to the project
+src/pages/IfcReconstruction.tsx: async () => setIfcPath((await chooseFile("open", ["ifc"], "")) ?? ifcPath) # fills in the path that Start gives to reconstruction.run
+src/pages/IfcReconstruction.tsx: async () => setPyrevitPath((await chooseFile("open", ["json"], "")) ?? pyrevitPath) # fills in the path that Compare gives to reconstruction.compare
+src/pages/IfcReconstruction.tsx: handleCopyClipboard # copies what is on the screen
+src/pages/Library.tsx: (e) => e.stopPropagation() # keeps a click inside the row
+src/pages/Library.tsx: handleSave # gives material.update and catalogue.update, in the page around the row
+src/pages/Library.tsx: handleStartEdit # opens a list, a field or a window
 src/pages/Modeller.tsx: () => setOrientationMode("north") # the tools and the view of the plan
 src/pages/Modeller.tsx: () => setOrientationMode("orthogonal") # the tools and the view of the plan
 src/pages/Modeller.tsx: () => setViewMode("2d") # the tools and the view of the plan
@@ -146,36 +145,26 @@ src/pages/ProjectConstructions.tsx: startEditUValue # opens a list, a field or a
 src/pages/ProjectSetup.tsx: () => void saveProject(true) # gives file.saveAs, in lib/openProject.ts
 src/pages/ProjectSetup.tsx: handleCalculate # gives calculation.run, in hooks/useRunCalculation.ts
 src/pages/ProjectSetup.tsx: handleImport # gives file.open, in lib/openProject.ts
-src/pages/ProjectSetup.tsx: handleSave # not yet: needs server.*
-src/pages/Projects.tsx # not yet: needs server.*; the projects are on the server
 src/pages/Rapport.tsx: () => fileInputRef.current?.click() # opens the window to choose a picture; project.update has it
-src/pages/Rapport.tsx: () => setOrientation(key) # not yet: needs report.*; what goes in the report is a setting of the app
-src/pages/Rapport.tsx: () => setPageSize(size) # not yet: needs report.*; what goes in the report is a setting of the app
-src/pages/Rapport.tsx: (e) => setSection(key, e.target.checked) # not yet: needs report.*; what goes in the report is a setting of the app
-src/pages/Rapport.tsx: resetSections # not yet: needs report.*; what goes in the report is a setting of the app
 src/pages/RcCalculator.tsx: () => handleOpenPicker(index) # opens a list, a field or a window
 src/pages/RcCalculator.tsx: () => handleOpenStudPicker(index) # opens a list, a field or a window
 src/pages/RcCalculator.tsx: () => navigate("/constructies") # goes to another page or opens a window
 src/pages/RcCalculator.tsx: () => navigate("/library") # goes to another page or opens a window
-src/pages/RcCalculator.tsx: handleGenerateReport # not yet: needs report.*
 src/pages/Results.tsx: () => navigate("/project") # goes to another page or opens a window
+src/pages/Results.tsx: () => void exportReport() # gives report.export, in hooks/useReport.ts
 src/pages/Results.tsx: () => void saveProject(true) # gives file.saveAs, in lib/openProject.ts
-src/pages/Results.tsx: handleGenerateReport # not yet: needs report.*
+src/pages/Results.tsx: exportReport # gives report.export, in hooks/useReport.ts
 src/pages/RoomEditor.tsx: handleCalculate # gives calculation.run, in hooks/useRunCalculation.ts
-src/pages/Tojuli.tsx # not yet: needs the input of calculation.cooling in the project; now this page only has it on the screen
-src/pages/TojuliFull.tsx # not yet: needs the input of calculation.tojuli in the project; now this page only has it on the screen
 src/pages/UitzettingCalculator.tsx: handleOpenPicker # opens a list, a field or a window
 src/pages/UwCalculator.tsx: () => navigate("/constructies") # goes to another page or opens a window
 src/pages/UwCalculator.tsx: (e) => handleGlazingChange(e.target.value) # a sum that is not saved yet; element.update has it
 src/pages/UwCalculator.tsx: (e) => handleProfileChange(e.target.value) # a sum that is not saved yet; element.update has it
 src/pages/UwCalculator.tsx: (e) => handleSpacerChange(e.target.value as Spacer) # a sum that is not saved yet; element.update has it
 src/pages/UwCalculator.tsx: (e) => handleToggleManual(e.target.checked) # a sum that is not saved yet; element.update has it
-src/pages/UwCalculator.tsx: handleGenerateReport # not yet: needs report.*
 src/pages/VentilationBalance.tsx: (fn) => changeFunction(room.id, fn) # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
 src/pages/VentilationBalance.tsx: (n) => changeOccupancy(room.id, n) # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
 src/pages/VentilationBalance.tsx: addCustomUnit # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
 src/pages/VentilationBalance.tsx: assignCatalogUnit # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
-src/pages/VentilationBalance.tsx: handleGenerateReport # not yet: needs report.*
 src/pages/VentilationBalance.tsx: removeUnit # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
 src/pages/VentilationBalance.tsx: setSystem # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
 src/pages/VentilationBalance.tsx: setUnitAssignment # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts

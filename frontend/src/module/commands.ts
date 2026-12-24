@@ -1,11 +1,15 @@
 // What each command does to the document. A command gets the document and gives the new one, and sometimes an answer; it
 // never changes the one it got, so the screen sees what is different. commands.json says what they take.
 import { roomNumber, type ModelRoom, type ProjectConstruction } from "../components/modeller/types";
+import { modelToIfcx } from "../components/modeller/ifcx-builder";
 import { normalizeProjectConstructionUValue } from "../components/modeller/projectConstructionUtils";
 import { host } from "../openaec-kit/host";
 import { newId } from "../openaec-kit/ids";
 import type { Params } from "../openaec-kit/session";
 import { prepareProjectForCalculation } from "../lib/frameOverride";
+import { calculateHellingbaan, getGarageType } from "../lib/hellingbaanCalculation";
+import { calculateHwa } from "../lib/hwaCalculation";
+import { generateIfcStepFromProject } from "../lib/ifcStepGenerator";
 import {
   deriveIsso51BuildingTypeFromIsso53, deriveIsso53BuildingFromIsso51, deriveIsso53RoomsFromIsso51, isIsso51Heating, isIsso53Heating,
   LOSSY_51_TO_53_HEATING_KEYS, LOSSY_53_TO_51_HEATING_KEYS, mapHeatingSystem, mapRoom53To51,
@@ -15,14 +19,19 @@ import { createConstruction, createRoom } from "../lib/roomDefaults";
 import type { ConstructionElement, HeatingSystem, Project, Room } from "../types";
 import type { BengResult, EnergyInput } from "../types/beng";
 import type { BengGeometry } from "../types/bengGeometry";
+import type { UwBreakdown } from "../types/project";
+import type { HellingbaanInput } from "../types/hellingbaan";
+import { DEFAULT_COOLING, DEFAULT_RAINWATER, DEFAULT_RAMP, DEFAULT_REPORT, DEFAULT_TOJULI, newRoofSurface } from "../types/inputs";
 import type { Uniec3ImportResult } from "../types/uniec";
 import { DEFAULT_ISSO53_BUILDING, DEFAULT_ISSO53_ROOM, DEFAULT_SHARED_EXTRA, type ActiveNorm, type Isso53RoomState } from "../types/projectV2";
 import { DEFAULT_BBL_FUNCTION, type VentilationRoomState, type VentilationState, type VentilationTerminal, type VentilationUnit } from "../types/ventilation";
 import list from "./commands.json";
-import { emptyDocument, emptyModel, inputHash, outdated, type HeatlossDocument, type Model, type Result } from "./document";
+import { changed, emptyDocument, emptyModel, inputHash, outdated, type HeatlossDocument, type Model, type Result } from "./document";
 import { pathOf, UUID } from "./ifcx";
+import { catalogueCommands, getLibrary, isModified, materialCommands, ready } from "./library";
 import { linkConstructions, normOf, readProject } from "./older";
 import { preview } from "./preview";
+import { constructionReport, exportReport, previewReport, ventilationReport, windowReport } from "./reports";
 
 const params = new Map((list as { id: string; params: { required?: string[] } }[]).map((c) => [c.id, c.params]));
 /** What a new thing cannot do without cannot be taken away from one either. A room and an element have a usual value for it. */
@@ -38,18 +47,6 @@ type Done = Doc | [Doc, unknown];
 type Command = (doc: Doc, params: Params) => Done | Promise<Done>;
 
 const text = (value: unknown) => String(value);
-
-/** The thing with the fields that were given. null takes one away, or brings back the usual value of one that has to be there. */
-function changed<T extends object>(thing: T, fields: object, usual: object = {}): T {
-  const out = { ...thing } as Record<string, unknown>;
-  for (const [name, value] of Object.entries(fields)) {
-    if (value === undefined || value === null) {
-      if (name in usual) out[name] = (usual as Record<string, unknown>)[name];
-      else delete out[name];
-    } else out[name] = value;
-  }
-  return out as T;
-}
 
 const { building_type, qv10, total_floor_area, security_class } = emptyDocument("").project.building;
 const BUILDING = { building_type, qv10, total_floor_area, security_class };
@@ -209,9 +206,11 @@ function inspect(doc: Doc, part: unknown): unknown {
   const parts: Record<string, object> = {
     project: { norm: doc.norm, project, location: doc.sharedExtra, isso53Building: doc.isso53Building },
     rooms: { rooms, isso53Rooms: doc.isso53Rooms },
-    constructions: { constructions },
+    constructions: { constructions, materials: doc.materials },
     ventilation: { ventilationBalance: doc.ventilation },
     energy: { energy: doc.energy, bengGeometry: doc.bengGeometry, uniecReference: doc.uniecReference },
+    calculations: { cooling: doc.cooling, tojuli: doc.tojuli, rainwater: doc.rainwater, ramp: doc.ramp },
+    report: { report: { ...DEFAULT_REPORT, ...doc.report } },
     model: { model },
     result: { result: doc.result, resultOutdated: outdated(doc) },
   };
@@ -390,8 +389,63 @@ export const commands: Record<string, Command> = {
     const payload = { ...buildV2Payload(doc.project, doc.sharedExtra), energy, beng_geometry: doc.bengGeometry ?? undefined };
     return [doc, await host.call<BengResult>("compute_beng", { project: payload })];
   },
-  "calculation.tojuli": async (doc, { inputs }) => [doc, await host.call("tojuli_calculate", { project: buildV2Payload(doc.project, doc.sharedExtra), inputs })],
-  "calculation.cooling": async (doc, input) => [doc, await host.call("simplified_cooling", input)],
+  "calculation.tojuli": async (doc, { inputs }) => {
+    const { product: _, ...own } = doc.tojuli ?? DEFAULT_TOJULI;
+    return [doc, await host.call("tojuli_calculate", { project: buildV2Payload(doc.project, doc.sharedExtra), inputs: inputs ?? own })];
+  },
+  "calculation.cooling": async (doc, input) => [doc, await host.call("simplified_cooling", changed(doc.cooling ?? DEFAULT_COOLING, input, DEFAULT_COOLING))],
+
+  // The input of the smaller calculations
+  "tojuli.update": (doc, { ...fields }) => {
+    // Another system is not the product it was taken from any more.
+    if (fields.system !== undefined && fields.product === undefined) fields.product = null;
+    return { ...doc, tojuli: changed(doc.tojuli ?? DEFAULT_TOJULI, fields, DEFAULT_TOJULI) };
+  },
+  "tojuli.clear": (doc) => ({ ...doc, tojuli: null }),
+  "cooling.update": (doc, fields) => ({ ...doc, cooling: changed(doc.cooling ?? DEFAULT_COOLING, fields, DEFAULT_COOLING) }),
+  "cooling.clear": (doc) => ({ ...doc, cooling: null }),
+  "rainwater.update": (doc, fields) => ({ ...doc, rainwater: changed(doc.rainwater ?? DEFAULT_RAINWATER, fields, DEFAULT_RAINWATER) }),
+  "rainwater.addSurface": (doc, fields) => {
+    const { surfaces, ...rest } = doc.rainwater ?? DEFAULT_RAINWATER;
+    const made = newRoofSurface(newId(), surfaces.length + 1);
+    return [{ ...doc, rainwater: { ...rest, surfaces: [...surfaces, changed(made, fields, made)] } }, { id: made.id }];
+  },
+  "rainwater.updateSurface": (doc, { id, ...fields }) => {
+    const { surfaces, ...rest } = doc.rainwater ?? DEFAULT_RAINWATER;
+    return { ...doc, rainwater: { ...rest, surfaces: change(surfaces, id, "roof surface", (s) => changed(s, fields, { ...newRoofSurface("", 1), name: "" })) } };
+  },
+  "rainwater.removeSurface": (doc, { id }) => {
+    const { surfaces, ...rest } = doc.rainwater ?? DEFAULT_RAINWATER;
+    return { ...doc, rainwater: { ...rest, surfaces: without(surfaces, id, "roof surface") } };
+  },
+  "rainwater.clear": (doc) => ({ ...doc, rainwater: null }),
+  "rainwater.calculate": (doc) => [doc, calculateHwa(doc.rainwater ?? DEFAULT_RAINWATER)],
+  "ramp.update": (doc, { ...fields }) => {
+    const now = doc.ramp ?? DEFAULT_RAMP;
+    // Another kind of garage has another smallest width, and a slope that was given is no longer the point.
+    if (fields.garageTypeId != null && fields.garageTypeId !== now.garageTypeId) {
+      fields.breedteMm ??= getGarageType(fields.garageTypeId as HellingbaanInput["garageTypeId"]).breedteMinMm;
+      fields.hellingOverridePercent ??= null;
+    }
+    return { ...doc, ramp: changed(now, fields, DEFAULT_RAMP) };
+  },
+  "ramp.clear": (doc) => ({ ...doc, ramp: null }),
+  "ramp.calculate": (doc) => [doc, calculateHellingbaan(doc.ramp ?? DEFAULT_RAMP)],
+
+  // The reports
+  "report.update": (doc, fields) => ({ ...doc, report: changed(doc.report, fields) }),
+  "report.export": async (doc, { path, overwrite: _, ...only }) => [doc, await exportReport(doc, path, only)],
+  "report.preview": async (doc, only) => [doc, await previewReport(doc, only)],
+  "report.ventilation": async (doc, { path }) => [doc, await ventilationReport(doc, path)],
+  "report.construction": async (doc, { path, id, sheet }) => [doc, await constructionReport(doc, path, id, sheet as Model["rcDraft"])],
+  "report.window": async (doc, { path, id, roomId, window }) => {
+    const given = id == null ? undefined : roomOf(doc, { id, roomId }).constructions.find((c) => c.id === id)?.uw_breakdown;
+    return [doc, await windowReport(path, given ?? (window as UwBreakdown | undefined))];
+  },
+
+  // The library: of the app, not of the project (library.ts)
+  ...Object.fromEntries(Object.entries({ material: materialCommands, catalogue: catalogueCommands }).flatMap(([group, all]) =>
+    Object.entries(all).map(([name, command]) => [`${group}.${name}`, (async (doc, params) => [doc, await command(params)]) as Command]))),
 
   // The drawing
   "model.addRoom": (doc, fields) => {
@@ -420,12 +474,24 @@ export const commands: Record<string, Command> = {
   },
   "model.updateDoor": (doc, { id, ...fields }) => withModel(doc, { doors: change(doc.model.doors, id, "drawn door", (d) => changed(d, fields)) }),
   "model.removeDoor": (doc, { id }) => withModel(doc, { doors: without(doc.model.doors, id, "drawn door") }),
-  "model.assign": (doc, params) => {
-    const { roomId, part, wallIndex, construction, boundary } = params;
+  "model.assign": async (doc, params) => {
+    const { roomId, part, wallIndex, boundary } = params;
     if (!doc.project.rooms.some((r) => r.id === roomId)) drawnRoom(doc, roomId);
     if (part === "wall" && wallIndex == null) throw new Error("model.assign needs wallIndex for a wall.");
     if (part !== "wall" && boundary !== undefined) throw new Error("Only a wall has a boundary.");
     const key = part === "wall" ? `${text(roomId)}:${text(wallIndex)}` : text(roomId);
+    // One of the person's own library is only on this computer, so the project gets a copy.
+    let { construction } = params;
+    if (construction != null && !doc.model.projectConstructions.some((c) => c.id === construction)) {
+      await ready();
+      const own = getLibrary().catalogue.find((entry) => entry.id === construction && (!entry.isBuiltIn || isModified("catalogue", entry.id)));
+      if (own) {
+        const { id, isBuiltIn: _, boundaryType: __, ...fields } = own;
+        const [projectConstructions, copy] = addConstruction(doc.model.projectConstructions, { ...fields, catalogueSourceId: id });
+        doc = withModel(doc, { projectConstructions });
+        construction = copy;
+      }
+    }
     const record = ({ wall: "wallConstructions", floor: "floorConstructions", roof: "roofConstructions" } as const)[part as "wall"];
     return withModel(doc, {
       ...("construction" in params && { [record]: { ...leaveOut(doc.model[record], (k) => k === key), ...(construction != null && { [key]: text(construction) }) } }),
@@ -454,6 +520,12 @@ export const commands: Record<string, Command> = {
       wallBoundaryTypes: Object.fromEntries(Object.entries((boundaries ?? {}) as Model["wallBoundaryTypes"]).map(([key, value]) => [wall(key), value])),
     });
   },
+  "model.export": async (doc, { path }) => {
+    const { rooms, windows, doors } = doc.model;
+    if (!rooms.length) throw new Error("There are no rooms in the drawing.");
+    const file = modelToIfcx(rooms, windows, doors, { projectName: doc.project.info.name || "Model", author: "Open Heatloss Studio" });
+    return [doc, { path: await host.writeText(text(path), "ifcx", JSON.stringify(file, null, 2)) }];
+  },
   "model.clear": (doc) => withModel(doc, { rooms: [], windows: [], doors: [], wallConstructions: {}, floorConstructions: {}, roofConstructions: {}, wallBoundaryTypes: {} }),
   "model.setUnderlay": (doc, fields) => withModel(doc, { underlay: { x: 0, y: 0, opacity: 0.3, rotation: 0, locked: false, ...fields } as Model["underlay"] }),
   "model.updateUnderlay": (doc, fields) => {
@@ -461,6 +533,10 @@ export const commands: Record<string, Command> = {
     return withModel(doc, { underlay: { ...doc.model.underlay, ...changed({}, fields) } });
   },
   "model.removeUnderlay": (doc) => withModel(doc, { underlay: null }),
+
+  // Another format
+  "project.exportStep": async (doc, { path }) => [doc, { path: await host.writeText(text(path), "ifc", generateIfcStepFromProject(doc.project)) }],
+  "project.schema": async (doc, { name }) => [doc, await host.call("get_schema", name)],
 
   // Another project
   "project.import": (doc, { project, norm, constructions, boundaries, geometry }) => {

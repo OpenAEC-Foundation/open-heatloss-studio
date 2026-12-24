@@ -7,7 +7,8 @@ import { isIsso53Heating } from "../lib/normSwitch";
 import type { Project, Room } from "../types";
 import { DEFAULT_ISSO53_BUILDING, DEFAULT_SHARED_EXTRA, type ActiveNorm, type SharedExtra } from "../types/projectV2";
 import { readRcDraft } from "../lib/rcDraft";
-import { emptyDocument, emptyModel, readIsso53Building, readVentilation, type HeatlossDocument, type Model, type Older, type Result } from "./document";
+import { MATERIALS_DATABASE } from "../lib/materialsDatabase";
+import { emptyDocument, emptyModel, readIsso53Building, readVentilation, stable, type HeatlossDocument, type Model, type Older, type Result } from "./document";
 
 type Fields = Record<string, unknown>;
 
@@ -101,7 +102,7 @@ function readModel(raw: Fields, id: string): { model: Model; rest?: Fields } {
 
 /** What both formats have, beside their own names. */
 function fill(id: string, given: Fields, modeller: Fields, older: Older): HeatlossDocument {
-  const { project: raw, result, norm, isso53, sharedExtra, ventilation, energy, bengGeometry, uniecReference, calculatedFrom, ...rest } = given;
+  const { project: raw, result, norm, isso53, sharedExtra, ventilation, energy, bengGeometry, uniecReference, calculatedFrom, materials, cooling, tojuli, rainwater, ramp, report, ...rest } = given;
   const doc = emptyDocument(id);
   const { model, rest: drawing } = readModel(modeller, id);
   const project = readProject(raw);
@@ -120,10 +121,19 @@ function fill(id: string, given: Fields, modeller: Fields, older: Older): Heatlo
   doc.energy = systems ? { ...systems, ...(systems.pv && { pv: withIds("pv", id, systems.pv) }) } : null;
   doc.bengGeometry = (object(bengGeometry) ?? null) as HeatlossDocument["bengGeometry"];
   doc.uniecReference = (object(uniecReference) ?? null) as HeatlossDocument["uniecReference"];
+  doc.materials = Array.isArray(materials) ? materials.filter((m) => typeof object(m)?.id === "string") : [];
+  doc.cooling = (object(cooling) ?? null) as HeatlossDocument["cooling"];
+  doc.tojuli = (object(tojuli) ?? null) as HeatlossDocument["tojuli"];
+  doc.rainwater = (Array.isArray(object(rainwater)?.surfaces) ? rainwater : null) as HeatlossDocument["rainwater"];
+  doc.ramp = (object(ramp) ?? null) as HeatlossDocument["ramp"];
+  doc.report = object(report) ?? {};
   doc.calculatedFrom = typeof calculatedFrom === "string" ? calculatedFrom : null;
   doc.older = { ...older, ...(Object.keys(rest).length > 0 && { rest }), ...(drawing && { modeller: drawing }) };
   return doc;
 }
+
+let builtIn: Map<string, string> | undefined;
+const builtInMaterials = () => (builtIn ??= new Map(MATERIALS_DATABASE.map(({ isBuiltIn: _, ...m }) => [m.id, stable(m)])));
 
 const meaningful = (extra: SharedExtra) => Object.values(extra).some((v) => v !== null && v !== undefined && v !== "");
 
@@ -131,7 +141,15 @@ const meaningful = (extra: SharedExtra) => Object.values(extra).some((v) => v !=
 function empty(doc: HeatlossDocument): Fields {
   const { terminals, rooms, system, units, unitAssignments } = doc.ventilation;
   const isso53 = doc.norm === "isso53" || doc.norm !== normOf(doc.project) || Object.keys(doc.isso53Rooms).length > 0 || JSON.stringify(doc.isso53Building) !== JSON.stringify(DEFAULT_ISSO53_BUILDING);
+  // These formats never had materials: only the ones that another computer or version would not know the same.
+  const materials = doc.materials.filter((m) => stable(m) !== builtInMaterials().get(m.id));
   return {
+    ...(materials.length && { materials }),
+    ...(doc.cooling && { cooling: doc.cooling }),
+    ...(doc.tojuli && { tojuli: doc.tojuli }),
+    ...(doc.rainwater && { rainwater: doc.rainwater }),
+    ...(doc.ramp && { ramp: doc.ramp }),
+    ...(Object.keys(doc.report).length > 0 && { report: doc.report }),
     ...(isso53 && { norm: doc.norm, isso53: { building: doc.isso53Building, rooms: doc.isso53Rooms } }),
     ...(meaningful(doc.sharedExtra) && { sharedExtra: doc.sharedExtra }),
     ...((terminals.length || Object.keys(rooms).length || system || units?.length || unitAssignments?.length) && { ventilation: doc.ventilation }),

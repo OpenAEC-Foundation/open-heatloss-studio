@@ -5,6 +5,7 @@ import type {
   ImportGeometry, ImportedBoundary, ModelDoor, ModelRoom, ModelWindow, ProjectConstruction, WallBoundaryType,
 } from "../components/modeller/types";
 import { newId } from "../openaec-kit/ids";
+import type { Material } from "../lib/materialsDatabase";
 import type { RcDraft } from "../lib/rcDraft";
 import type { Project, ProjectResult } from "../types";
 import type { BengGeometry } from "../types/bengGeometry";
@@ -14,6 +15,9 @@ import {
   DEFAULT_ISSO53_BUILDING, DEFAULT_SHARED_EXTRA, normalizeIsso53HeatingUp,
   type ActiveNorm, type Isso53BuildingState, type Isso53RoomState, type SharedExtra,
 } from "../types/projectV2";
+import type { HellingbaanInput } from "../types/hellingbaan";
+import type { HwaInput } from "../types/hwa";
+import type { CoolingInput, ReportOptions, TojuliInput } from "../types/inputs";
 import type { Uniec3CertifiedResults } from "../types/uniec";
 import { VENTILATION_SYSTEMS, type VentilationState } from "../types/ventilation";
 
@@ -63,6 +67,15 @@ export interface HeatlossDocument {
   /** The input `result` was calculated from ({@link inputHash}); null when that is not known. */
   calculatedFrom: string | null;
   model: Model;
+  /** Every material that a layer in the project is of, with its values (materials.ts). */
+  materials: Material[];
+  /** The input of the smaller calculations; null when nobody gave any. */
+  cooling: CoolingInput | null;
+  tojuli: TojuliInput | null;
+  rainwater: HwaInput | null;
+  ramp: HellingbaanInput | null;
+  /** What the person chose for the report. */
+  report: Partial<ReportOptions>;
   older: Older | null;
   /** The path in the .ifcx of a thing that does not follow from its id, by `kind:id`. */
   paths: Record<string, string>;
@@ -98,6 +111,12 @@ export const emptyDocument = (id = newId()): HeatlossDocument => ({
   result: null,
   calculatedFrom: null,
   model: emptyModel(),
+  materials: [],
+  cooling: null,
+  tojuli: null,
+  rainwater: null,
+  ramp: null,
+  report: {},
   older: null,
   paths: {},
 });
@@ -146,3 +165,15 @@ export function stable(value: unknown): string {
 
 /** The result was calculated from something else than what is in the document now. */
 export const outdated = (doc: HeatlossDocument) => doc.result !== null && doc.calculatedFrom !== null && doc.calculatedFrom !== inputHash(doc);
+
+/** The thing with the fields that were given. null takes one away, or brings back the usual value of one that has to be there. */
+export function changed<T extends object>(thing: T, fields: object, usual: object = {}): T {
+  const out = { ...thing } as Record<string, unknown>;
+  for (const [name, value] of Object.entries(fields)) {
+    if (value === undefined || value === null) {
+      if (name in usual) out[name] = (usual as Record<string, unknown>)[name];
+      else delete out[name];
+    } else out[name] = value;
+  }
+  return out as T;
+}

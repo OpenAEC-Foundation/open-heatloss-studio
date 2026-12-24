@@ -5,6 +5,9 @@ import { idFrom } from "../openaec-kit/ids";
 import type { PvInput } from "../types/beng";
 import type { BengAdjacency, BengBoundary, BengGeometry, BengZone } from "../types/bengGeometry";
 import type { ConstructionElement, Project, Room } from "../types";
+import type { Material } from "../lib/materialsDatabase";
+import type { HwaInput } from "../types/hwa";
+import { DEFAULT_RAINWATER } from "../types/inputs";
 import { DEFAULT_SHARED_EXTRA } from "../types/projectV2";
 import type { VentilationState, VentilationUnitAssignment } from "../types/ventilation";
 import type { ImportGeometry, ModelRoom, WallBoundaryType } from "../components/modeller/types";
@@ -12,6 +15,10 @@ import { emptyDocument, readIsso53Building, type HeatlossDocument, type Result }
 import { OWN, schemas } from "./schemas";
 
 type Fields = Record<string, unknown>;
+/** The fields, and after them the ones that are not there: a file does not say null, and the order of the fields stays. */
+const withRest = (fields: Fields, rest: Fields): Fields => ({ ...fields, ...Object.fromEntries(Object.entries(rest).filter(([name]) => !(name in fields))) });
+/** What is not in the file when a material does not have it. */
+const NO_VALUES = { brand: null, lambda: null, lambdaWet: null, rho: null, rdFixed: null, sdFixed: null, alpha: null, keywords: [] };
 interface Node { path: string; children?: Record<string, string | null>; attributes?: Fields }
 
 export const RELEASE = "https://github.com/OpenAEC-Foundation/ifcx-schema/releases/download/v2026.52.1/openaec.ifcx";
@@ -73,6 +80,7 @@ export function writeIfcx(doc: HeatlossDocument): string {
   const constructions = model.projectConstructions.map((one) => [one, place("construction", one.id, root, {
     ...ifcClass(one.category === "kozijnen_vullingen" ? "IfcWindowType" : (TYPE_CLASS[one.verticalPosition] ?? "IfcBuildingElementType")), [NAME]: one.name,
   })] as const);
+  for (const { id, name, isBuiltIn: _, ...rest } of doc.materials) set(place("material", id, root, { ...ifcClass("IfcMaterial"), [NAME]: name }), "material", rest);
   const drawn = model.rooms.map((room) => [room, place("drawnRoom", room.id, root, { [NAME]: room.name })] as const);
 
   // The project
@@ -83,6 +91,7 @@ export function writeIfcx(doc: HeatlossDocument): string {
   set(root, "footerImage", footer_image as Fields | null);
   set(root, "uniec", doc.uniecReference as Fields | null);
   set(root, "rcSheet", model.rcDraft as Fields | undefined);
+  if (!isEmpty(doc.report)) set(root, "report", doc.report as Fields);
   if (doc.older) nodes.get(root)!.attributes[`${OWN}other`] = doc.older;
 
   // The building
@@ -102,6 +111,16 @@ export function writeIfcx(doc: HeatlossDocument): string {
     set(home, "cooling", cooling as Fields | null);
     set(home, "automation", automation as Fields | null);
     for (const { id, name, ...rest } of pv) set(place("pv", id!, home, { ...ifcClass("IfcSolarDevice"), ...(name && { [NAME]: name }) }), "pv", rest);
+  }
+
+  // The smaller calculations
+  set(home, "coolingEstimate", doc.cooling as Fields | null);
+  set(home, "tojuli", doc.tojuli as Fields | null);
+  set(home, "ramp", doc.ramp as Fields | null);
+  if (doc.rainwater) {
+    const { surfaces, ...rest } = doc.rainwater;
+    set(home, "rainwater", rest);
+    for (const { id, name, ...rest } of surfaces) set(place("roofSurface", id, home, { ...ifcClass("IfcRoof"), [NAME]: name }), "roofSurface", rest);
   }
 
   // The rooms
@@ -347,6 +366,7 @@ export function readIfcx(text: string): HeatlossDocument {
   doc.uniecReference = own(root, "uniec") ?? null;
   doc.older = own(root, "other") ?? null;
   const sheet = own(root, "rcSheet");
+  doc.report = own(root, "report") ?? {};
   if (sheet) doc.model.rcDraft = sheet as unknown as HeatlossDocument["model"]["rcDraft"];
 
   // The building
@@ -370,7 +390,16 @@ export function readIfcx(text: string): HeatlossDocument {
     };
   }
 
+  // The smaller calculations
+  doc.cooling = (own(home, "coolingEstimate") ?? null) as HeatlossDocument["cooling"];
+  doc.tojuli = (own(home, "tojuli") ?? null) as HeatlossDocument["tojuli"];
+  doc.ramp = (own(home, "ramp") ?? null) as HeatlossDocument["ramp"];
+  const surfaces = things("roofSurface").map(({ id, name, fields }) => withRest({ ...fields, id, name }, { flatRoofFinish: null }));
+  const rainwater = own(home, "rainwater");
+  if (rainwater || surfaces.length) doc.rainwater = { ...DEFAULT_RAINWATER, ...rainwater, surfaces: surfaces as unknown as HwaInput["surfaces"] };
+
   // What others point at comes first
+  doc.materials = things("material").map(({ id, name, fields }) => withRest({ ...fields, id, name }, NO_VALUES) as unknown as Material);
   const zones = things("zone");
   const rooms = things("room");
   const constructions = things("construction");

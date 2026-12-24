@@ -6,10 +6,17 @@ import type { Params } from "../openaec-kit/session";
 import type { Room } from "../types";
 
 const rust = vi.hoisted(() => {
-  const answers: Record<string, unknown> = {};
+  const answers: Record<string, unknown> = { library_read: null };
   (globalThis as Record<string, unknown>).openaecHost = {
-    call: async (name: string) => { if (!(name in answers)) throw new Error(`no ${name}`); return structuredClone(answers[name]); },
+    call: async (name: string, input: unknown) => {
+      if (name === "library_write") return void (answers.library_read = structuredClone(input));
+      if (!(name in answers)) throw new Error(`no ${name}`);
+      const answer = answers[name];
+      return typeof answer === "function" ? answer(input) : structuredClone(answer);
+    },
     readBytes: async () => new Uint8Array([1, 2, 3]),
+    writeBytes: async (path: string, _: string, bytes: Uint8Array) => { answers.written = bytes; return path; },
+    writeText: async (path: string, _: string, text: string) => { answers.written = text; return path; },
   };
   return answers;
 });
@@ -19,6 +26,7 @@ import { commands } from "./commands";
 import { emptyDocument, inputHash, outdated } from "./document";
 import { makeEverything } from "./everything";
 import { create, getProject, open, run, write } from "./module";
+import { getLibrary } from "./library";
 import { schemas } from "./schemas";
 
 const inspect = () => structuredClone(getProject());
@@ -28,6 +36,8 @@ const content = () => {
   // The file has these with their room, so between rooms their order can change.
   const byRoom = (a: { roomId: string; id?: string }, b: { roomId: string; id?: string }) => (a.roomId + a.id! < b.roomId + b.id! ? -1 : 1);
   for (const items of [rest.ventilation.terminals, rest.model.windows, rest.model.doors]) items.sort(byRoom);
+  // The older formats have no order for these.
+  rest.materials.sort((a, b) => (a.id < b.id ? -1 : 1));
   // A field without a value and one that is not there say the same.
   return JSON.parse(JSON.stringify(rest, (_, value) => (value === null ? undefined : value)));
 };
@@ -177,6 +187,18 @@ const CHANGES: Record<string, () => Params> = {
   "energy.clear": () => ({}),
   "beng.update": () => ({ window_defs: [{ kind: "deur", u_w_per_m2k: 1.4, area_m2: 2 }] }),
   "beng.clear": () => ({}),
+  "tojuli.update": () => ({ system: { type: "free_cooling", factor: 8 }, product: null, shading_factor: 0.5 }),
+  "tojuli.clear": () => ({}),
+  "cooling.update": () => ({ living_area_m2: 91 }),
+  "cooling.clear": () => ({}),
+  "rainwater.update": () => ({ rainIntensityLpMinM2: 3, uvSystemCapacityLpMin: null }),
+  "rainwater.addSurface": () => ({ name: "Dakkapel" }),
+  "rainwater.updateSurface": () => ({ id: ids.roof, lengthM: 11, pitchDeg: 30 }),
+  "rainwater.removeSurface": () => ({ id: ids.roof }),
+  "rainwater.clear": () => ({}),
+  "ramp.update": () => ({ hoogteMm: 2800, hellingOverridePercent: null }),
+  "ramp.clear": () => ({}),
+  "report.update": () => ({ toc: true, tojuli: true }),
   "calculation.run": () => { (rust.calculate as { summary: { connection_capacity: number } }).summary.connection_capacity = 1; return {}; },
   "model.addRoom": () => ({ name: "Berging", polygon: [{ x: 0, y: 0 }], floor: 0 }),
   "model.updateRoom": () => ({ id: ids.drawn, height: 3000 }),
@@ -205,8 +227,8 @@ const CHANGES: Record<string, () => Params> = {
     return { path: "a.uniec3" };
   },
 };
-/** The session does these itself. */
-const SESSION = /^(file|edit|document|app)\./;
+/** The session does these itself, or the screen (lib/serverCommands.ts, store/reconstructionStore.ts). */
+const SESSION = /^(file|edit|document|app|server|reconstruction)\./;
 
 describe("two people who both add something", () => {
   /** What one of them adds to the same file, as the nodes that came with it. */
@@ -291,6 +313,121 @@ describe("the commands", () => {
     expect(html).toContain("780");
     expect(html).not.toContain("<script>");
   });
+});
+
+describe("the library", () => {
+  const OWN = { name: "Kalkhennep", category: "isolatie_natuurlijk", lambda: 0.07, mu: 5, rho: 330 };
+  const layered = (materialId: string) => ({ name: "Muur", category: "wanden", materialType: "masonry", verticalPosition: "wall", layers: [{ materialId, thickness: 200 }] });
+  const lambdaOf = (id: string) => getProject().materials.find((m) => m.id === id)?.lambda;
+  beforeEach(() => { rust.library_read = null; });
+
+  it("is not in the project, but what the project uses is, with its values", async () => {
+    const before = write("ifcx");
+    const { id } = (await run("material.add", OWN)) as { id: string };
+    expect(write("ifcx")).toBe(before);
+    await run("construction.add", layered(id));
+    expect(lambdaOf(id)).toBe(0.07);
+    reopens();
+    // Another computer has no such material, and here it can change: the project keeps what it was calculated with.
+    await run("material.update", { id, lambda: 0.5 });
+    open(write("ifcx"), "ifcx");
+    expect(lambdaOf(id)).toBe(0.07);
+    for (const kind of ["ifcenergy", "json"]) {
+      open(write(kind), kind);
+      expect(lambdaOf(id)).toBe(0.07);
+    }
+  });
+
+  it("keeps only what differs from the built-in ones, and takes it back", async () => {
+    const { length: count } = ((await run("material.list", {})) as { materials: unknown[] }).materials;
+    await run("material.update", { id: "hout-osb", name: "OSB van mij" });
+    await run("material.remove", { id: "hout-naaldhout" });
+    const { id } = (await run("catalogue.duplicate", { id: "plat-dak-nieuwbouw" })) as { id: string };
+    expect(rust.library_read).toMatchObject({
+      materials: { customMaterials: [], modifiedBuiltIns: [{ id: "hout-osb", name: "OSB van mij" }], deletedBuiltInIds: ["hout-naaldhout"] },
+      catalogue: { customEntries: [{ id }], modifiedBuiltIns: [], deletedBuiltInIds: [] },
+    });
+    const { materials } = (await run("material.list", { search: "osb mij" })) as { materials: unknown[] };
+    expect(materials).toHaveLength(1);
+    await run("material.reset", { id: "hout-osb" });
+    await run("material.reset", { id: "hout-naaldhout" });
+    await run("catalogue.remove", { id });
+    expect(rust.library_read).toMatchObject({ materials: { modifiedBuiltIns: [], deletedBuiltInIds: [] }, catalogue: { customEntries: [] } });
+    expect(getLibrary().materials).toHaveLength(count);
+    await expect(run("material.update", { id: "nowhere", name: "x" })).rejects.toThrow(/no material nowhere/);
+  });
+
+  it("gives the drawing a copy of an own construction", async () => {
+    const { id } = (await run("catalogue.add", { ...layered("hout-osb"), uValue: 0.4 })) as { id: string };
+    await run("model.assign", { roomId: ids.bedroom, part: "floor", construction: id });
+    const copy = getProject().model.projectConstructions.find((c) => c.catalogueSourceId === id)!;
+    expect(getProject().model.floorConstructions[ids.bedroom!]).toBe(copy.id);
+    reopens();
+  });
+
+  it("that cannot be read is not written over", async () => {
+    rust.library_read = () => { throw new Error("The library cannot be read"); };
+    await expect(run("material.add", OWN)).rejects.toThrow(/cannot be read/);
+    expect(typeof rust.library_read).toBe("function");
+  });
+});
+
+describe("the reports", () => {
+  type Made = { format: string; orientation: string; sections: { title: string }[] };
+  let made: Made;
+  beforeEach(() => {
+    rust.report_pdf = (report: unknown) => { made = report as Made; return btoa("%PDF"); };
+    rust.svg_png = { data: "", widthPx: 10, heightPx: 10 };
+    rust.simplified_cooling = {};
+  });
+  const pdf = () => new TextDecoder().decode(rust.written as Uint8Array);
+
+  it("export has what the project says, and what is asked for only this time", async () => {
+    expect(await run("report.export", { path: "a.pdf" })).toEqual({ path: "a.pdf" });
+    expect(pdf()).toBe("%PDF");
+    expect(made).toMatchObject({ format: "A3", orientation: "landscape" });
+    const count = made.sections.length;
+    const before = write("ifcx");
+    await run("report.export", { path: "a.pdf", perVertrek: false, constructies: false, pageSize: "A4" });
+    expect(made.format).toBe("A4");
+    expect(made.sections.length).toBeLessThan(count);
+    expect(write("ifcx")).toBe(before);
+    await run("room.update", { id: ids.living, floor_area: 60 });
+    expect(await run("report.preview", {})).toEqual({ pdf: btoa("%PDF"), resultOutdated: true });
+  });
+
+  it("of the ventilation, a construction and a window", async () => {
+    await run("report.ventilation", { path: "v.pdf" });
+    await run("report.construction", { path: "c.pdf" });
+    await run("report.construction", { path: "c.pdf", id: ids.wall });
+    const pane = getProject().project.rooms.flatMap((r) => r.constructions).find((c) => c.uw_breakdown)!;
+    await run("report.window", { path: "w.pdf", id: pane.id });
+    await expect(run("report.construction", { path: "c.pdf", id: "nowhere" })).rejects.toThrow(/no construction nowhere/);
+    await expect(run("report.window", { path: "w.pdf" })).rejects.toThrow(/no window/);
+  });
+
+  it("needs a result", async () => {
+    create();
+    await expect(run("report.export", { path: "a.pdf" })).rejects.toThrow(/calculate first/);
+  });
+});
+
+it("writes the drawing and the geometry as files of their own", async () => {
+  await run("model.export", { path: "a.ifcx" });
+  expect(JSON.parse(rust.written as string).data.length).toBeGreaterThan(2);
+  await run("project.exportStep", { path: "a.ifc" });
+  expect(rust.written).toMatch(/^ISO-10303-21/);
+});
+
+it("calculates the small ones from the project", async () => {
+  expect(await run("rainwater.calculate", {})).toBeTruthy();
+  expect(await run("ramp.calculate", {})).toBeTruthy();
+  rust.simplified_cooling = (input: unknown) => input;
+  expect(await run("calculation.cooling", { peak_hour: 12 })).toMatchObject({ living_area_m2: 90, peak_hour: 12, other_area_m2: 40 });
+  rust.tojuli_calculate = ({ inputs }: { inputs: unknown }) => inputs;
+  const inputs = await run("calculation.tojuli", {});
+  expect(inputs).toMatchObject({ cooling_setpoint_c: 25 });
+  expect(inputs).not.toHaveProperty("product");
 });
 
 describe("the older formats", () => {

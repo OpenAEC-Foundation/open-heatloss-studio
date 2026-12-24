@@ -5,12 +5,16 @@ import * as module from "../module/module";
 import { startAgent } from "../openaec-kit/agent";
 import { filesElsewhere } from "../openaec-kit/file";
 import { callInBrowser } from "../openaec-kit/host";
-import { startSession, type Command } from "../openaec-kit/session";
+import { mayClose, startSession, type Command } from "../openaec-kit/session";
 import { useProjectStore } from "../store/projectStore";
+import { startReconstructionCommands } from "../store/reconstructionStore";
 import { useToastStore } from "../store/toastStore";
+import { isTauri } from "./backend";
 import { browserCall } from "./browserCalls";
 import { hasInstallerSave, installerFiles } from "./installerSave";
 import { resumeDocuments } from "./keepDocuments";
+import { moveCalculations, startLibrary } from "./olderStorage";
+import { startServerCommands } from "./serverCommands";
 
 const KINDS = ["ifcx", "ifcenergy", "json"];
 
@@ -32,6 +36,18 @@ export async function startHeatloss(): Promise<void> {
       else useToastStore.getState().addToast(about ? i18next.t(`session.${about}`) : message, wrong ? "error" : "info", 8000);
     },
   });
+  startServerCommands();
+  startReconstructionCommands();
+  // Before a project opens: its layers can be of a material of the library.
+  const failed = (error: unknown) => useProjectStore.getState().setError(error instanceof Error ? error.message : String(error));
+  await startLibrary().catch(failed);
   await resumeDocuments();
+  if (await moveCalculations().catch(failed)) useToastStore.getState().addToast(i18next.t("calculationsMoved"), "info", 12000);
   await startAgent();
+  if (isTauri()) {
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    await getCurrentWindow().onCloseRequested(async (event) => {
+      if (!(await mayClose())) event.preventDefault();
+    });
+  }
 }

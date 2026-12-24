@@ -10,29 +10,16 @@
  * Form-driven calculator: 12 inputs in drie groepen (gebied / lucht /
  * thermische lasten) → Tauri command `simplified_cooling` → result Card.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/layout/PageHeader";
-import { execute } from "../openaec-kit/session";
-
-/** Mirrors `SimplifiedCoolingRequest` in src-tauri/commands.rs. */
-interface SimplifiedCoolingRequest {
-  living_area_m2: number;
-  other_area_m2: number;
-  dwelling_count: number;
-  persons_per_dwelling: number;
-  infiltration_m3_per_h: number;
-  natural_ventilation_m3_per_h: number;
-  mechanical_supply_m3_per_h: number;
-  peak_hour: number;
-  construction_year: number;
-  opaque_area_m2: number;
-  solar_load_w: number;
-  glazing_transmission_w: number;
-}
+import { NumberInput } from "../components/ui/NumberInput";
+import { execute, getState, runCommand, subscribe } from "../openaec-kit/session";
+import { useProjectStore } from "../store/projectStore";
+import { DEFAULT_COOLING, type CoolingInput } from "../types/inputs";
 
 /** Mirrors `SimplifiedCoolingResult` in nta8800-cooling. */
 interface SimplifiedCoolingResult {
@@ -46,26 +33,11 @@ interface SimplifiedCoolingResult {
   maatgevende_koelbehoefte_w_per_m2: number;
 }
 
-const DEFAULT_INPUT: SimplifiedCoolingRequest = {
-  living_area_m2: 80,
-  other_area_m2: 40,
-  dwelling_count: 1,
-  persons_per_dwelling: 2.5,
-  infiltration_m3_per_h: 100,
-  natural_ventilation_m3_per_h: 0,
-  mechanical_supply_m3_per_h: 150,
-  peak_hour: 17,
-  construction_year: 2020,
-  opaque_area_m2: 100,
-  solar_load_w: 4400,
-  glazing_transmission_w: 286,
-};
-
 /**
  * Validatieregels per veld. Geen externe lib — kleine set, inline kan.
  * Faalmelding gaat naar `errors` map; submit-knop is disabled bij ≥1 error.
  */
-function validate(input: SimplifiedCoolingRequest): Record<string, string> {
+function validate(input: CoolingInput): Record<string, string> {
   const errs: Record<string, string> = {};
   if (input.living_area_m2 < 0) errs.living_area_m2 = "≥ 0";
   if (input.other_area_m2 < 0) errs.other_area_m2 = "≥ 0";
@@ -116,14 +88,11 @@ function NumberField({
         {label}{" "}
         <span className="text-on-surface-muted font-normal">[{unit}]</span>
       </span>
-      <input
-        type="number"
+      <NumberInput
         step={step ?? "any"}
-        value={Number.isFinite(value) ? value : ""}
-        onChange={(e) => {
-          const n = parseFloat(e.target.value);
-          onChange(Number.isFinite(n) ? n : 0);
-        }}
+        value={value}
+        empty={0}
+        onSend={onChange}
         className={`rounded-md border bg-[var(--oaec-bg-input)] px-3 py-1.5 text-on-surface focus:outline-none focus:ring-1 ${
           error
             ? "border-red-500 focus:border-red-500 focus:ring-red-500"
@@ -140,8 +109,7 @@ function NumberField({
 
 export function Tojuli() {
   const { t } = useTranslation();
-  const [input, setInput] =
-    useState<SimplifiedCoolingRequest>(DEFAULT_INPUT);
+  const input = useProjectStore((s) => s.cooling) ?? DEFAULT_COOLING;
   const [result, setResult] = useState<SimplifiedCoolingResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -149,21 +117,17 @@ export function Tojuli() {
   const errors = validate(input);
   const hasErrors = Object.keys(errors).length > 0;
 
-  const setField = useCallback(
-    <K extends keyof SimplifiedCoolingRequest>(
-      key: K,
-      value: SimplifiedCoolingRequest[K],
-    ) => {
-      setInput((prev) => ({ ...prev, [key]: value }));
-    },
-    [],
-  );
+  const setField = (key: keyof CoolingInput, value: number) => runCommand("cooling.update", { [key]: value });
+
+  // The result of one project says nothing about another.
+  const { front } = useSyncExternalStore(subscribe, getState);
+  useEffect(() => setResult(null), [front]);
 
   const handleCalculate = useCallback(async () => {
     setBusy(true);
     setError(null);
     try {
-      const r = (await execute("calculation.cooling", { ...input })) as SimplifiedCoolingResult;
+      const r = (await execute("calculation.cooling")) as SimplifiedCoolingResult;
       setResult(r);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -171,10 +135,10 @@ export function Tojuli() {
     } finally {
       setBusy(false);
     }
-  }, [input]);
+  }, []);
 
   const handleReset = useCallback(() => {
-    setInput(DEFAULT_INPUT);
+    runCommand("cooling.clear");
     setResult(null);
     setError(null);
   }, []);

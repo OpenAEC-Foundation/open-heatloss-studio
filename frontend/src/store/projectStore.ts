@@ -19,6 +19,7 @@ export interface ServerBinding {
 type FromDocument = Pick<
   HeatlossDocument,
   "project" | "norm" | "sharedExtra" | "isso53Building" | "isso53Rooms" | "ventilation" | "energy" | "bengGeometry" | "uniecReference" | "result"
+  | "cooling" | "tojuli" | "rainwater" | "ramp" | "report"
 >;
 
 interface ProjectStore extends FromDocument, ServerBinding {
@@ -46,6 +47,11 @@ const fromDocument = (doc: HeatlossDocument) => ({
   energy: doc.energy,
   bengGeometry: doc.bengGeometry,
   uniecReference: doc.uniecReference,
+  cooling: doc.cooling,
+  tojuli: doc.tojuli,
+  rainwater: doc.rainwater,
+  ramp: doc.ramp,
+  report: doc.report,
   result: doc.result,
   resultOutdated: outdated(doc),
 });

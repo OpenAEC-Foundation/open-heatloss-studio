@@ -55,8 +55,15 @@ export const everything: [string, Params, string?][] = [
   ["model.assign", { roomId: "$drawn", part: "wall", wallIndex: 0, construction: "$wall", boundary: "exterior" }],
   ["model.assign", { roomId: "$drawn", part: "wall", wallIndex: 1, boundary: "neighbor" }],
   ["model.assign", { roomId: "$drawn", part: "floor", construction: "$wall" }],
-  ["model.assign", { roomId: "$drawn", part: "roof", construction: "plat-dak" }],
+  ["model.assign", { roomId: "$drawn", part: "roof", construction: "plat-dak-nieuwbouw" }],
   ["model.setUnderlay", { dataUrl: "data:image/png;base64,iVBORw0KGgo=", fileName: "plattegrond.png", width: 12000, height: 9000 }],
+  ["tojuli.update", { system: { type: "compression_cooling", scop_cooling: 4.6 }, distribution: { efficiency: 0.9 }, emission: { efficiency: 1, regulation_factor: 0.97 }, shading_factor: 0.8, heating_setpoint_c: 20, cooling_setpoint_c: 25, product: "koeling-1" }],
+  ["cooling.update", { living_area_m2: 90, dwelling_count: 2, peak_hour: 16 }],
+  ["rainwater.update", { rainIntensityLpMinM2: 1.8, systemMode: "uv", uvSystemCapacityLpMin: 1200 }],
+  ["rainwater.addSurface", { name: "Zuid", lengthM: 10, widthM: 4.5, pitchDeg: 0, flatRoofFinish: "grind", facadeContributionM2: 6, downpipeCount: 2 }, "roof"],
+  ["rainwater.addSurface", { areaInputMode: "vrij", areaM2: 32.5, pitchDeg: 45 }],
+  ["ramp.update", { hoogteMm: 3000, garageTypeId: "openbaar", metOvergang: false, breedteMm: 3500, hellingOverridePercent: 12 }],
+  ["report.update", { pageSize: "A3", orientation: "landscape", toc: false }],
   ["rcSheet.update", { sheet: { category: "daken", materialType: "non_masonry", layers: [{ materialId: "hout-osb", thickness: 18 }], thetaI: 20, thetaE: -10, rhI: 50, rhE: 80, climateValue: "norm", fastenerEnabled: true, fastenerMaterialIndex: 0, fastenerDiameter: 4, fastenerCountPerM2: 4, fastenerPenetration: 100 } }],
 ];
 

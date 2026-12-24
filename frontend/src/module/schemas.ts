@@ -30,6 +30,9 @@ const SHAPES: Record<string, string> = {
   VentilationLoss: "h_v:Real f_v:Real q_v:Real phi_v:Real phi_vent:Real norm_refs:String[]?",
   HeatingUpLoss: "phi_hu:Real p:Real a_g:Real norm_refs:String[]?",
   SystemLoss: "phi_floor_loss:Real phi_wall_loss:Real phi_ceiling_loss:Real phi_system_total:Real norm_refs:String[]?",
+  System: "type:String scop_cooling:Real? cop:Real? factor:Real?",
+  Distribution: "efficiency:Real",
+  Emission: "efficiency:Real regulation_factor:Real",
   IfcSource: "wallTypeName:String globalId:String originalMaterialNames:String[]",
 };
 
@@ -42,6 +45,9 @@ const TERMS: Record<string, string> = {
   coverImage: IMAGE, headerImage: IMAGE, footerImage: IMAGE,
   uniec: "app_version:String? beng1_kwh_m2_jr:Real? beng1_limit_kwh_m2_jr:Real? beng2_kwh_m2_jr:Real? beng2_limit_kwh_m2_jr:Real? beng3_pct:Real? beng3_limit_pct:Real? tojuli:Real? tojuli_limit:Real? energy_label:String? heating_primary_kwh:Real? hot_water_primary_kwh:Real? cooling_primary_kwh:Real? fans_primary_kwh:Real? pv_production_kwh:Real? cooling_demand_kwh:Real? warmtebehoefte_kwh_m2:Real? vormfactor:Real? verlies_opp_m2:Real? gebruiks_opp_m2:Real?",
   rcSheet: "category:String materialType:String layers:Layer[] thetaI:Real thetaE:Real rhI:Real rhE:Real climateValue:String fastenerEnabled:Boolean fastenerMaterialIndex:Integer fastenerDiameter:Real fastenerCountPerM2:Real fastenerPenetration:Real",
+  report: "pageSize:String? orientation:String? colofon:Boolean? toc:Boolean? uitgangspunten:Boolean? constructies:Boolean? vertrekkenOverzicht:Boolean? perVertrek:Boolean? diagrammen:Boolean? gebouwresultaten:Boolean? tojuli:Boolean? backcover:Boolean?",
+  // The values a layer was calculated with; layers point at it with its id.
+  material: "category:String brand:String? lambda:Real? lambdaWet:Real? mu:Real rho:Real? rdFixed:Real? sdFixed:Real? alpha:Real? keywords:String[] hatchPattern:String?",
   other: "=Object",
   // The building
   building: "building_type:String qv10:Real total_floor_area:Real security_class:String built_after_2015:Boolean? c_eff:Real? heating_control_type:String? has_night_setback:Boolean? warmup_time:Real? building_height:Real? num_floors:Integer? default_heating_system:String? aggregation_method:String? infiltration_method:String? frameUValueOverride:Real?",
@@ -54,6 +60,12 @@ const TERMS: Record<string, string> = {
   dhw: "generator:String efficiency:Real? dwtw:Dwtw? has_solar_boiler:Boolean? solar_boiler_fraction:Real? source:Source?",
   energyVentilation: "system:String wtw_efficiency:Real? sfp_w_per_m3h:Real? bypass_enabled:Boolean? mechanical_supply_m3_per_h:Real? mechanical_exhaust_m3_per_h:Real? infiltration_m3_per_h:Real? source:Source?",
   cooling: "generator:String seer:Real? cop:Real? free_cooling_fraction:Real? source:Source?",
+  // The input of the smaller calculations: a quick estimate of the cooling need, TO-juli, rainwater drains and a ramp for cars.
+  coolingEstimate: "living_area_m2:Real other_area_m2:Real dwelling_count:Integer persons_per_dwelling:Real infiltration_m3_per_h:Real natural_ventilation_m3_per_h:Real mechanical_supply_m3_per_h:Real peak_hour:Integer construction_year:Integer opaque_area_m2:Real solar_load_w:Real glazing_transmission_w:Real",
+  tojuli: "system:System distribution:Distribution emission:Emission shading_factor:Real heating_setpoint_c:Real cooling_setpoint_c:Real product:String?",
+  rainwater: "rainIntensityLpMinM2:Real systemMode:String uvSystemCapacityLpMin:Real?",
+  roofSurface: "areaInputMode:String lengthM:Real? widthM:Real? areaM2:Real? pitchDeg:Real flatRoofFinish:String? facadeContributionM2:Real downpipeCount:Integer afschotMmPerM:Real?",
+  ramp: "hoogteMm:Real garageTypeId:String metOvergang:Boolean breedteMm:Real hellingOverridePercent:Real?",
   automation: "bacs_class:String",
   // There is a NTA 8800 energy input, or geometry, also when nothing is in it yet.
   energy: "=Object",
@@ -112,5 +124,5 @@ const shaped = (shape: string): Field => ({
 export const OWN = "openaec::heatloss::";
 export const schemas = Object.fromEntries(Object.entries(TERMS).map(([term, shape]) => [OWN + term, { value: shape.startsWith("=") ? field(shape.slice(1)) : shaped(shape) }]));
 
-/** Attributes whose fields say something each by itself: two people may change one of them each (also in src-tauri/src/bin/heatloss-cli.rs). */
-export const SEPARATE = ["openaec::project::metadata", ...["info", "building", "climate", "ventilation", "location", "isso53Building", "room", "isso53Room", "element", "construction"].map((term) => OWN + term)];
+/** Attributes whose fields say something each by itself: two people may change one of them each. */
+export const SEPARATE = ["openaec::project::metadata", ...["info", "building", "climate", "ventilation", "location", "isso53Building", "room", "isso53Room", "element", "construction", "report", "coolingEstimate", "tojuli", "rainwater", "roofSurface", "ramp"].map((term) => OWN + term)];

@@ -12,7 +12,7 @@
  * transmissie + ventilatie worden uit Σ A·U + ach×volume gesynthesizeerd.
  * F7.2 wisselt dit uit naar `nta8800-transmission` + `nta8800-ventilation`.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/ui/Button";
@@ -28,8 +28,10 @@ import {
 } from "../lib/productCatalog";
 import type { VentilationSystemType } from "../types";
 import type { ProjectV2 } from "../types/projectV2";
-import { execute, runCommand } from "../openaec-kit/session";
+import { execute, getState, runCommand, subscribe } from "../openaec-kit/session";
 import { Field } from "../openaec-kit/Field";
+import { NumberInput } from "../components/ui/NumberInput";
+import { DEFAULT_TOJULI, type CoolingSystem, type CoolingSystemKind, type TojuliInput } from "../types/inputs";
 
 // ---------------------------------------------------------------------------
 // Ventilatie — m³/h-debieten (NTA 8800 §11.2). Zichtbaarheid van de
@@ -54,33 +56,6 @@ const SYSTEM_FLOW_CAPABILITIES: Record<
 // Type-mirrors van Rust structs (openaec-project-shared::tojuli)
 // ---------------------------------------------------------------------------
 
-type CoolingSystemKind = "compression_cooling" | "absorption_cooling" | "free_cooling";
-
-interface CoolingSystem {
-  type: CoolingSystemKind;
-  scop_cooling?: number;
-  cop?: number;
-  factor?: number;
-}
-
-interface CoolingDistribution {
-  efficiency: number;
-}
-
-interface CoolingEmission {
-  efficiency: number;
-  regulation_factor: number;
-}
-
-interface TojuliFullInputs {
-  system: CoolingSystem;
-  distribution: CoolingDistribution;
-  emission: CoolingEmission;
-  shading_factor: number;
-  heating_setpoint_c: number;
-  cooling_setpoint_c: number;
-}
-
 interface MonthlyProfile<T = number> {
   values: T[];
 }
@@ -101,15 +76,6 @@ const MONTH_LABELS = [
   "Jan", "Feb", "Mrt", "Apr", "Mei", "Jun",
   "Jul", "Aug", "Sep", "Okt", "Nov", "Dec",
 ];
-
-const DEFAULT_INPUTS: TojuliFullInputs = {
-  system: { type: "compression_cooling", scop_cooling: 3.5 },
-  distribution: { efficiency: 0.95 },
-  emission: { efficiency: 0.95, regulation_factor: 0.95 },
-  shading_factor: 1.0,
-  heating_setpoint_c: 20,
-  cooling_setpoint_c: 24,
-};
 
 // ---------------------------------------------------------------------------
 // BCRG koelunit-productselector (feature D)
@@ -144,10 +110,6 @@ function coolingSystemFromCatalog(id: string): CoolingSystem | null {
   return { type: unit.type, factor: unit.factor ?? 0.3 };
 }
 
-function numVal(v: string): number {
-  return v === "" ? 0 : Number(v);
-}
-
 interface NumberFieldProps {
   label: string;
   unit: string;
@@ -164,11 +126,11 @@ function NumberField({ label, unit, value, step, onChange, hint }: NumberFieldPr
         {label}{" "}
         <span className="text-on-surface-muted font-normal">[{unit}]</span>
       </span>
-      <input
-        type="number"
+      <NumberInput
         step={step ?? "any"}
-        value={Number.isFinite(value) ? value : ""}
-        onChange={(e) => onChange(numVal(e.target.value))}
+        value={value}
+        empty={0}
+        onSend={onChange}
         className="rounded-md border border-[var(--oaec-border)] bg-[var(--oaec-bg-input)] px-3 py-1.5 text-on-surface focus:outline-none focus:ring-1 focus:border-primary focus:ring-primary"
       />
       {hint && <span className="text-xs text-on-surface-muted">{hint}</span>}
@@ -225,14 +187,12 @@ function FlowField({
 export function TojuliFull() {
   const { t } = useTranslation();
   const { project, sharedExtra } = useProjectStore();
-  const [inputs, setInputs] = useState<TojuliFullInputs>(DEFAULT_INPUTS);
+  const inputs = useProjectStore((s) => s.tojuli) ?? DEFAULT_TOJULI;
   const [result, setResult] = useState<TojuliResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // BCRG koelunit-keuze — puur UI-lokaal; de berekening leest enkel
-  // `inputs.system`. `MANUAL_PRODUCT_ID` = vrije invoer behouden.
-  const [selectedCoolingId, setSelectedCoolingId] =
-    useState<string>(MANUAL_PRODUCT_ID);
+  // Het BCRG-product waar het systeem van komt; zonder product is het handmatige invoer.
+  const selectedCoolingId = inputs.product ?? MANUAL_PRODUCT_ID;
 
   // Ventilatie — ISSO 51 systeemtype (Warmteverlies-tab) bepaalt welke
   // mechanische debiet-velden zinvol zijn. Bij ontbrekend systeem valt de
@@ -281,40 +241,32 @@ export function TojuliFull() {
     [project, sharedExtra],
   );
 
-  const setField = useCallback(
-    <K extends keyof TojuliFullInputs>(key: K, value: TojuliFullInputs[K]) => {
-      setInputs((prev) => ({ ...prev, [key]: value }));
-    },
-    [],
-  );
+  const setInput = (fields: Partial<TojuliInput>) => runCommand("tojuli.update", { ...fields });
 
-  // Handmatige wijziging van type/SCOP/COP → catalogus-herkomst klopt niet
-  // meer; selector terug naar "Handmatig invoeren".
-  const setSystem = useCallback((sys: CoolingSystem) => {
-    setSelectedCoolingId(MANUAL_PRODUCT_ID);
-    setInputs((prev) => ({ ...prev, system: sys }));
-  }, []);
+  // Een handmatige wijziging van type/SCOP/COP: de catalogus-herkomst klopt niet meer.
+  const setSystem = (system: CoolingSystem) => runCommand("tojuli.update", { system, product: null });
 
-  // BCRG-productselector: een catalogus-keuze zet `system.type` +
-  // `scop_cooling`/`cop`/`factor` (geen parallelle state).
-  const selectCoolingProduct = useCallback((id: string) => {
-    setSelectedCoolingId(id);
-    if (id === MANUAL_PRODUCT_ID) return;
-    const sys = coolingSystemFromCatalog(id);
-    if (!sys) return;
-    setInputs((prev) => ({ ...prev, system: sys }));
-  }, []);
+  // Een catalogus-keuze zet ook het systeem.
+  const selectCoolingProduct = (id: string) => {
+    const system = coolingSystemFromCatalog(id);
+    if (id === MANUAL_PRODUCT_ID) runCommand("tojuli.update", { product: null });
+    else if (system) runCommand("tojuli.update", { system, product: id });
+  };
 
   const selectedCoolingUnit =
     selectedCoolingId === MANUAL_PRODUCT_ID
       ? undefined
       : findCoolingUnit(selectedCoolingId);
 
+  // The result of one project says nothing about another.
+  const { front } = useSyncExternalStore(subscribe, getState);
+  useEffect(() => setResult(null), [front]);
+
   const handleCalculate = useCallback(async () => {
     setBusy(true);
     setError(null);
     try {
-      const r = (await execute("calculation.tojuli", { inputs })) as TojuliResult;
+      const r = (await execute("calculation.tojuli")) as TojuliResult;
       setResult(r);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -322,11 +274,10 @@ export function TojuliFull() {
     } finally {
       setBusy(false);
     }
-  }, [inputs]);
+  }, []);
 
   const handleReset = useCallback(() => {
-    setInputs(DEFAULT_INPUTS);
-    setSelectedCoolingId(MANUAL_PRODUCT_ID);
+    runCommand("tojuli.clear");
     setResult(null);
     setError(null);
   }, []);
@@ -517,7 +468,7 @@ export function TojuliFull() {
               unit="0..1"
               step={0.01}
               value={inputs.distribution.efficiency}
-              onChange={(v) => setField("distribution", { efficiency: v })}
+              onChange={(v) => setInput({ distribution: { efficiency: v } })}
             />
             <NumberField
               label="η_em;C"
@@ -525,7 +476,7 @@ export function TojuliFull() {
               step={0.01}
               value={inputs.emission.efficiency}
               onChange={(v) =>
-                setField("emission", { ...inputs.emission, efficiency: v })
+                setInput({ emission: { ...inputs.emission, efficiency: v } })
               }
             />
             <NumberField
@@ -534,7 +485,7 @@ export function TojuliFull() {
               step={0.01}
               value={inputs.emission.regulation_factor}
               onChange={(v) =>
-                setField("emission", { ...inputs.emission, regulation_factor: v })
+                setInput({ emission: { ...inputs.emission, regulation_factor: v } })
               }
             />
           </div>
@@ -602,7 +553,7 @@ export function TojuliFull() {
               unit="0..1"
               step={0.05}
               value={inputs.shading_factor}
-              onChange={(v) => setField("shading_factor", v)}
+              onChange={(v) => setInput({ shading_factor: v })}
               hint="1.0 = geen schaduw"
             />
             <NumberField
@@ -610,14 +561,14 @@ export function TojuliFull() {
               unit="°C"
               step={0.5}
               value={inputs.heating_setpoint_c}
-              onChange={(v) => setField("heating_setpoint_c", v)}
+              onChange={(v) => setInput({ heating_setpoint_c: v })}
             />
             <NumberField
               label={t("tojuliFull.fields.cooling_sp", "Koel-setpoint")}
               unit="°C"
               step={0.5}
               value={inputs.cooling_setpoint_c}
-              onChange={(v) => setField("cooling_setpoint_c", v)}
+              onChange={(v) => setInput({ cooling_setpoint_c: v })}
             />
           </div>
         </Card>

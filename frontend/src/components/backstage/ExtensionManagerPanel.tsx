@@ -73,9 +73,9 @@ const SAMPLE_INSTALLED: InstalledExtension[] = [
   {
     id: "mcp-server",
     name: "MCP Server",
-    version: "0.1.0",
+    version: "0.2.0",
     description:
-      "Model Context Protocol server voor Claude Desktop / Claude Code integratie (calculate · generate_pdf · …).",
+      "Alles wat je in de app doet, ook voor AI-assistenten en scripts. Zet het aan bij Voorkeuren → Verbinden met AI.",
     author: "OpenAEC Foundation",
     category: "Integratie",
     enabled: true,
