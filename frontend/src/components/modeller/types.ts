@@ -55,6 +55,8 @@ export interface ModelRoom {
 }
 
 export interface ModelWindow {
+  /** Hoort erbij zodra het raam in het document staat. */
+  id?: string;
   roomId: string;
   /** Edge index of the room polygon (0 = first edge). */
   wallIndex: number;
@@ -69,6 +71,8 @@ export interface ModelWindow {
 }
 
 export interface ModelDoor {
+  /** Hoort erbij zodra de deur in het document staat. */
+  id?: string;
   roomId: string;
   wallIndex: number;
   offset: number;
@@ -215,3 +219,18 @@ export const DEFAULT_SNAP_SETTINGS: SnapSettings = {
   modes: ["endpoint", "midpoint", "nearest", "perpendicular"],
   gridSize: 100,
 };
+
+/** Onderlegger: een afbeelding onder de tekening. */
+export interface UnderlayImage {
+  dataUrl: string;
+  fileName: string;
+  /** Position in mm (world coordinates). */
+  x: number;
+  y: number;
+  /** Size in mm. */
+  width: number;
+  height: number;
+  opacity: number;
+  rotation: number;
+  locked: boolean;
+}

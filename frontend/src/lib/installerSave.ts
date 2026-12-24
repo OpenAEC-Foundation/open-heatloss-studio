@@ -1,3 +1,6 @@
+import type { Elsewhere } from "../openaec-kit/file";
+import { newId } from "../openaec-kit/ids";
+
 // The Installer hands a private channel to its Heatloss frame after load.
 // No local path, access token or project content travels via window.broadcast.
 let canOpen = false;
@@ -34,6 +37,25 @@ export function saveInInstaller(id: string, suggested: string, json: string, sav
     channel.postMessage({ id, suggested, json, saveAs }, [port2]);
   });
 }
+
+async function openFile() {
+  const file = await openInInstaller();
+  return file && { path: `${file.id}/${file.name}`, text: file.json };
+}
+
+/**
+ * The files of the Installer for the session. It knows a file by an id, so the path here is that id with the name: two files
+ * with the same name stay two files. A path without one is new, and then the Installer asks for a place.
+ */
+export const installerFiles: Elsewhere = {
+  open: (kinds) => (hasInstallerOpen() && kinds.includes("ifcenergy") ? openFile() : undefined),
+  async write(path, text) {
+    const at = path.indexOf("/");
+    const id = at < 0 ? newId() : path.slice(0, at);
+    const name = await saveInInstaller(id, path.slice(at + 1), text, at < 0);
+    return name && `${id}/${name}`;
+  },
+};
 
 export function hasInstallerOpen() {
   return canOpen && !!channel;

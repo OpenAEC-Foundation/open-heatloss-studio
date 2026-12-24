@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
@@ -14,8 +14,7 @@ import {
   saveExistingServerProject,
   saveNewServerProject,
 } from "../lib/serverProjects";
-import { exportIfcEnergy, openProjectFile, extractAndLinkConstructions } from "../lib/importExport";
-import type { ProjectResult } from "../types";
+import { openProject, saveProject } from "../lib/openProject";
 import { useRunCalculation } from "../hooks/useRunCalculation";
 import { useToastStore } from "../store/toastStore";
 
@@ -24,12 +23,11 @@ export function ProjectSetup() {
   const auth = useAuth();
   const {
     project, isCalculating,
-    setError, activeProjectId,
+    activeProjectId,
   } = useProjectStore();
   const addToast = useToastStore((s) => s.addToast);
   const runCalculation = useRunCalculation();
   const [isSaving, setIsSaving] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleCalculate = useCallback(async () => {
     const ok = await runCalculation();
@@ -61,54 +59,10 @@ export function ProjectSetup() {
     }
   }, [project, activeProjectId, addToast]);
 
-  const handleExport = useCallback(() => {
-    const { result } = useProjectStore.getState();
-    exportIfcEnergy(project, result as ProjectResult | null);
-  }, [project]);
-
-  const handleImportFile = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const imported = openProjectFile(reader.result as string);
-
-          // Thermal import detected — redirect to wizard
-          if (imported.type === "thermal") {
-            sessionStorage.setItem("thermalImportJson", imported.rawJson);
-            navigate("/import/thermal");
-            addToast("Thermal import gedetecteerd — wizard geopend", "info");
-            return;
-          }
-
-          // Regular project import — thread norm + ISSO 53 sidecars uit de
-          // envelope mee zodat ISSO 53-config behouden blijft.
-          extractAndLinkConstructions(imported.project);
-          const { setProject, setResult } = useProjectStore.getState();
-          setProject(imported.project, {
-            norm: imported.norm,
-            isso53Building: imported.isso53?.building,
-            isso53Rooms: imported.isso53?.rooms,
-            sharedExtra: imported.sharedExtra,
-            ventilation: imported.ventilation,
-          });
-          if (imported.result) {
-            setResult(imported.result);
-          }
-        } catch (err) {
-          setError(err instanceof Error ? err.message : "Import mislukt");
-        }
-      };
-      reader.readAsText(file);
-
-      // Reset input so the same file can be re-imported.
-      e.target.value = "";
-    },
-    [setError, navigate, addToast],
-  );
+  const handleImport = useCallback(async () => {
+    const route = await openProject();
+    if (route) navigate(route);
+  }, [navigate]);
 
   const { t } = useTranslation();
 
@@ -119,10 +73,10 @@ export function ProjectSetup() {
         subtitle={t("projectSetup.subtitle", "Gebouw- en installatie-instellingen")}
         actions={
           <div className="flex gap-2">
-            <Button variant="ghost" onClick={() => fileInputRef.current?.click()}>
+            <Button variant="ghost" onClick={handleImport}>
               Importeren
             </Button>
-            <Button variant="ghost" onClick={handleExport}>
+            <Button variant="ghost" onClick={() => void saveProject(true)}>
               Exporteren
             </Button>
             {auth.isLoggedIn && (
@@ -145,14 +99,6 @@ export function ProjectSetup() {
         <AlgemeenTab />
         <ZonesCard />
       </div>
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".ifcenergy,.json,.isso51.json"
-        className="hidden"
-        onChange={handleImportFile}
-      />
     </div>
   );
 }

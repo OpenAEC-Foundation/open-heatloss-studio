@@ -39,7 +39,7 @@ i18next
   });
 
 i18next.on("languageChanged", (lng) => {
-  document.documentElement.setAttribute("lang", lng);
+  if (typeof document !== "undefined") document.documentElement.setAttribute("lang", lng);
 });
 
 // Load saved language from store on startup

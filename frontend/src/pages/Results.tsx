@@ -12,7 +12,7 @@ import { Table, Th, Td } from "../components/ui/Table";
 import { PageHeader } from "../components/layout/PageHeader";
 import { useProjectStore } from "../store/projectStore";
 import { useToastStore } from "../store/toastStore";
-import { exportProject } from "../lib/importExport";
+import { saveProject } from "../lib/openProject";
 import { buildReportData } from "../lib/reportBuilder";
 import { buildIsso53Report } from "../lib/isso53ReportBuilder";
 import { bblMinimumVentilationRate } from "../lib/roomDefaults";
@@ -50,10 +50,6 @@ export function Results() {
   const addToast = useToastStore((s) => s.addToast);
   const [isGenerating, setIsGenerating] = useState(false);
   const [zoomedChart, setZoomedChart] = useState<"bar" | "donut" | "construction" | null>(null);
-
-  const handleExport = useCallback(() => {
-    exportProject(project, result as ProjectResult | null);
-  }, [project, result]);
 
   const handleGenerateReport = useCallback(async () => {
     if (!result) return;
@@ -123,7 +119,7 @@ export function Results() {
         isso53Rooms={isso53Rooms}
         isGenerating={isGenerating}
         onGenerateReport={handleGenerateReport}
-        onExport={handleExport}
+        onExport={() => void saveProject(true)}
         onBack={() => navigate("/project")}
       />
     );
@@ -176,7 +172,7 @@ export function Results() {
             >
               {isGenerating ? "Genereren..." : "Genereer rapport"}
             </Button>
-            <Button variant="ghost" onClick={handleExport}>
+            <Button variant="ghost" onClick={() => void saveProject(true)}>
               Export JSON
             </Button>
             <Button variant="secondary" onClick={() => navigate("/project")}>

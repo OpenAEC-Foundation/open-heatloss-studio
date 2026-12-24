@@ -5,6 +5,7 @@
 // the crate openaec-session does the same around the same module.
 import { chooseFile, downloaded, inApp, readDocument, saveDocument, type Opened } from "./file";
 import { as } from "./host";
+import { newId } from "./ids";
 
 export type Params = Record<string, unknown>;
 /** A person at the screen may get a window, such as the one to choose a file. An assistant or a script gets an answer. */
@@ -46,11 +47,19 @@ export interface Options {
   /** The app has a tab for every document: `file.new` and `file.open` come beside the others, `file.close` closes the one
    * in front, and `document.select` brings another to the front. */
   tabs?: boolean;
+  /** Keep the open documents, so they are there again after a reload or a crash. The app has the place, such as IndexedDB. */
+  keep?: { load(): Promise<Kept | null>; save(kept: Kept): Promise<void> };
   /** Ask the person whether the unsaved changes may go. */
   mayDrop: () => Promise<boolean>;
   /** Tell the person that something went wrong, or what happened. The message is in English; `about` says which one it is
    * when it comes from here, for an app that has more languages. */
   say: (message: string, wrong: boolean, about?: "merged" | "clash" | "tab") => void;
+}
+
+/** The open documents as {@link Options.keep} has them. `now` is an `.ifcx`; it has unsaved changes when `saved` is not the same. */
+export interface Kept {
+  documents: { id: string; path: string | null; name: string; opened: Opened | null; now: string; saved: string; elsewhere?: boolean }[];
+  front: string | null;
 }
 
 /** What the screen shows about the document. A new object after every change. */
@@ -60,16 +69,19 @@ export interface State {
   canUndo: boolean;
   canRedo: boolean;
   /** Every open document, in the order of the tabs, and which one is in front; null when the last tab was closed. */
-  documents: { id: number; path: string | null; name: string; unsaved: boolean }[];
-  front: number | null;
+  documents: { id: string; path: string | null; name: string; unsaved: boolean }[];
+  front: string | null;
 }
 
 /** One open document. Only the one in front is in the module; the others wait here as the text of an `.ifcx`. */
 interface Doc {
-  id: number;
+  /** Also the same after a reload, when the app keeps the documents. */
+  id: string;
   path: string | null;
   name: string;
   opened: Opened | null;
+  /** It is kept in another place than a file, such as on a server. */
+  elsewhere?: boolean;
   /** The document as it is now, and as it was saved. */
   now: string;
   saved: string;
@@ -93,7 +105,6 @@ let state: State = { path: null, unsaved: false, canUndo: false, canRedo: false,
 let docs: Doc[] = [];
 /** The document in the module. It is not in `docs` when the last tab was closed: then it is empty, until something is in it. */
 let doc: Doc;
-let count = 0;
 let seen = 0;
 
 const listeners = new Set<() => void>();
@@ -114,6 +125,17 @@ function tell() {
   const documents = docs.map(({ id, path, name, now, saved }) => ({ id, path, name, unsaved: now !== saved }));
   state = { path: doc.path, unsaved: doc.now !== doc.saved, canUndo: doc.undo.length > 0, canRedo: doc.redo.length > 0, documents, front: docs.includes(doc) ? doc.id : null };
   listeners.forEach((listener) => listener());
+  keep();
+}
+
+let keeping: ReturnType<typeof setTimeout> | undefined;
+function keep() {
+  if (!options.keep || keeping) return;
+  keeping = setTimeout(() => {
+    keeping = undefined;
+    const documents = docs.map(({ id, path, name, opened, now, saved, elsewhere }) => ({ id, path, name, opened, now, saved, elsewhere }));
+    options.keep!.save({ documents, front: state.front }).catch((error) => console.warn("The open documents were not kept:", error));
+  }, 300);
 }
 
 /** What a command does that needs the window; returns the function that removes it again. */
@@ -130,20 +152,30 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
   return done;
 }
 
-/** Start with an empty document. */
+/** Start with the documents that were kept, or with an empty one. */
 export async function startSession(with_: Options): Promise<void> {
   options = with_;
   await inTurn(async () => {
     docs = [];
+    const kept = await options.keep?.load().catch((error) => void console.warn("The open documents were not read:", error));
+    docs = (kept?.documents ?? []).map((d) => ({ ...d, undo: [], redo: [], last: { of: "", at: 0 }, seen: ++seen }));
+    // One that does not open stays in its tab: nothing is thrown away.
+    for (const one of [...docs].sort((a, b) => Number(b.id === kept?.front) - Number(a.id === kept?.front))) {
+      try {
+        return await front(one);
+      } catch (error) {
+        console.warn("A kept document did not open:", error);
+      }
+    }
     await options.module.create();
-    await shown(null, null);
+    await shown(null, null, docs.length);
   });
 }
 
 /** The module has another document: from here on it is not changed. `place` is where its tab goes; none for no tab. */
 async function shown(path: string | null, opened: Opened | null, place: number | null = 0) {
   const now = await options.module.write(IFCX);
-  doc = { id: ++count, path, name: "", opened, now, saved: now, undo: [], redo: [], last: { of: "", at: 0 }, seen: ++seen };
+  doc = { id: newId(), path, name: "", opened, now, saved: now, undo: [], redo: [], last: { of: "", at: 0 }, seen: ++seen };
   if (place !== null) docs[place] = doc;
   tell();
 }
@@ -151,7 +183,7 @@ async function shown(path: string | null, opened: Opened | null, place: number |
 /** Where a document that is opened goes: beside the others, or in the place of a new one that nobody touched. */
 function place() {
   if (!options.tabs) return 0;
-  const untouched = !doc.path && doc.now === doc.saved && !doc.undo.length && !doc.redo.length;
+  const untouched = !doc.path && !doc.elsewhere && doc.now === doc.saved && !doc.undo.length && !doc.redo.length;
   return untouched && docs.includes(doc) ? docs.indexOf(doc) : docs.length;
 }
 
@@ -197,9 +229,35 @@ async function open(path: string, by: By, file?: string) {
   return { path };
 }
 
+/** Show a document that is not in a file, such as one of a server. `saved` says that it is kept there, so nothing is unsaved.
+ * Gives the id of the document in `getState`. */
+export function openText(text: string, kind: string, saved = false): Promise<string> {
+  return inTurn(async () => {
+    const to = place();
+    await options.module.open(text, kind);
+    await shown(null, null, to);
+    if (saved) doc.elsewhere = true;
+    else doc.saved = "";
+    tell();
+    return doc.id;
+  });
+}
+
+/** Keep the document in another place than a file, such as on a server: `work` gets its text. What is changed in the
+ * meantime is still unsaved. */
+export async function saveElsewhere<T>(kind: string, work: (text: string, id: string) => Promise<T>): Promise<T> {
+  const [of, now, text] = await inTurn(async () => [doc, doc.now, await options.module.write(kind)] as const);
+  const answer = await work(text, of.id);
+  of.saved = now;
+  of.elsewhere = true;
+  tell();
+  return answer;
+}
+
 async function save(path: string, params: Params, by: By) {
   const ours = await options.module.write(kindOf(path));
   const done = await saveDocument({ path, opened: doc.opened, ours, separate: options.separate ?? [], overwrite: params.overwrite === true, by });
+  if (!done) throw new NotNow();
   doc.opened = done.opened;
   doc.saved = doc.now;
   doc.path = done.path;

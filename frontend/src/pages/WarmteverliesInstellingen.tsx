@@ -42,6 +42,7 @@ import type {
   InfiltrationMethod,
   VentilationConfig,
 } from "../types";
+import { runCommand } from "../openaec-kit/session";
 
 const BULK_APPLY_CONFIRM_THRESHOLD = 5;
 const DEFAULT_HEATING_SYSTEM_ISSO51: HeatingSystem = "radiator_ht";
@@ -51,17 +52,20 @@ function toOptions(labels: Record<string, string>) {
   return Object.entries(labels).map(([value, label]) => ({ value, label }));
 }
 
+const updateBuilding = (partial: Partial<Building>) => runCommand("building.update", { ...partial });
+const updateClimate = (partial: Partial<DesignConditions>) => runCommand("climate.update", { ...partial });
+const updateVentilation = (partial: Partial<VentilationConfig>) => runCommand("ventilation.update", { ...partial });
+const setFrameUValueOverride = (frame_u_value: number | null) => runCommand("building.update", { frame_u_value });
+const applyHeatingSystemToAllRooms = (system: HeatingSystem) => runCommand("room.setHeatingSystem", { system });
+const setAggregationMethod = (aggregation_method: AggregationMethod) => updateBuilding({ aggregation_method });
+
 export function WarmteverliesInstellingen() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const {
     project,
     norm,
-    updateProject,
     isCalculating,
-    setFrameUValueOverride,
-    applyHeatingSystemToAllRooms,
-    setAggregationMethod,
   } = useProjectStore();
   const { openNormSwitch } = useNormSwitch();
   const addToast = useToastStore((s) => s.addToast);
@@ -84,27 +88,6 @@ export function WarmteverliesInstellingen() {
   const neighbourNonResidentialLabel = isIsso53
     ? "Buurgebouw θ_b (onverwarmd)"
     : "Buurwoning θ_b (overig)";
-
-  const updateBuilding = useCallback(
-    (partial: Partial<Building>) => {
-      updateProject({ building: { ...project.building, ...partial } });
-    },
-    [project.building, updateProject],
-  );
-
-  const updateClimate = useCallback(
-    (partial: Partial<DesignConditions>) => {
-      updateProject({ climate: { ...project.climate, ...partial } });
-    },
-    [project.climate, updateProject],
-  );
-
-  const updateVentilation = useCallback(
-    (partial: Partial<VentilationConfig>) => {
-      updateProject({ ventilation: { ...project.ventilation, ...partial } });
-    },
-    [project.ventilation, updateProject],
-  );
 
   const handleCalculate = useCallback(async () => {
     const ok = await runCalculation();
@@ -343,7 +326,7 @@ export function WarmteverliesInstellingen() {
                 onChange={(e) => {
                   const raw = e.target.value;
                   if (raw === "") {
-                    setFrameUValueOverride(undefined);
+                    setFrameUValueOverride(null);
                   } else {
                     setFrameUValueOverride(Number(raw));
                   }

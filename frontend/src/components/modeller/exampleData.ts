@@ -7,7 +7,7 @@
  *
  * Coordinate system: Y-down (screen convention), mm.
  */
-import type { ModelRoom, ModelWindow, Point2D } from "./types";
+import type { ModelRoom, Point2D } from "./types";
 
 function rect(x1: number, y1: number, x2: number, y2: number): Point2D[] {
   return [
@@ -50,24 +50,3 @@ export const EXAMPLE_ROOMS: ModelRoom[] = [
   },
 ];
 
-export const EXAMPLE_WINDOWS: ModelWindow[] = [
-  // Slaapkamer — north wall (top edge, wall 0)
-  { roomId: "0.06", wallIndex: 0, offset: 1500, width: 1200 },
-  { roomId: "0.06", wallIndex: 0, offset: 4500, width: 1200 },
-  // Berging — west wall (left edge, wall 3)
-  { roomId: "0.05", wallIndex: 3, offset: 1500, width: 800 },
-  // Keuken — south wall (bottom edge, wall 2)
-  { roomId: "0.04", wallIndex: 2, offset: 1500, width: 1200 },
-  { roomId: "0.04", wallIndex: 2, offset: 3500, width: 1000 },
-  { roomId: "0.04", wallIndex: 2, offset: 5500, width: 1200 },
-  // Keuken — west wall (left edge, wall 3)
-  { roomId: "0.04", wallIndex: 3, offset: 1500, width: 1200 },
-  { roomId: "0.04", wallIndex: 3, offset: 3500, width: 1200 },
-  // Woonkamer — south wall (bottom edge, wall 2)
-  { roomId: "0.03", wallIndex: 2, offset: 1500, width: 1500 },
-  { roomId: "0.03", wallIndex: 2, offset: 4000, width: 1500 },
-  // Woonkamer — east wall (right edge, wall 1)
-  { roomId: "0.03", wallIndex: 1, offset: 1200, width: 2000 },
-  // Slaapkamer — east wall (right edge, wall 1) — above wing
-  { roomId: "0.06", wallIndex: 1, offset: 1200, width: 800 },
-];

@@ -20,7 +20,6 @@ import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/layout/PageHeader";
 import { useProjectStore } from "../store/projectStore";
 import { buildV2Payload } from "../lib/projectV2Migration";
-import { tojuliCalculate } from "../lib/backend";
 import { VENTILATION_SYSTEM_LABELS } from "../lib/constants";
 import {
   MANUAL_PRODUCT_ID,
@@ -29,6 +28,8 @@ import {
 } from "../lib/productCatalog";
 import type { VentilationSystemType } from "../types";
 import type { ProjectV2 } from "../types/projectV2";
+import { execute, runCommand } from "../openaec-kit/session";
+import { Field } from "../openaec-kit/Field";
 
 // ---------------------------------------------------------------------------
 // Ventilatie — m³/h-debieten (NTA 8800 §11.2). Zichtbaarheid van de
@@ -206,13 +207,14 @@ function FlowField({
         {label}{" "}
         <span className="text-on-surface-muted font-normal">[{unit}]</span>
       </span>
-      <input
+      <Field
         type="number"
         step={step ?? "any"}
         min={0}
-        value={value}
+        value={String(value)}
         placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
+        parse={String}
+        onSend={onChange}
         className="rounded-md border border-[var(--oaec-border)] bg-[var(--oaec-bg-input)] px-3 py-1.5 text-on-surface focus:outline-none focus:ring-1 focus:border-primary focus:ring-primary"
       />
       {hint && <span className="text-xs text-on-surface-muted">{hint}</span>}
@@ -222,7 +224,7 @@ function FlowField({
 
 export function TojuliFull() {
   const { t } = useTranslation();
-  const { project, sharedExtra, updateSharedExtra } = useProjectStore();
+  const { project, sharedExtra } = useProjectStore();
   const [inputs, setInputs] = useState<TojuliFullInputs>(DEFAULT_INPUTS);
   const [result, setResult] = useState<TojuliResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -260,14 +262,14 @@ export function TojuliFull() {
       raw: string,
     ) => {
       if (raw === "") {
-        updateSharedExtra({ [key]: null });
+        runCommand("location.update", { [key]: null });
         return;
       }
       const n = Number(raw);
       if (!Number.isFinite(n) || n < 0) return;
-      updateSharedExtra({ [key]: n });
+      runCommand("location.update", { [key]: n });
     },
-    [updateSharedExtra],
+    [],
   );
 
   // Bouw huidige V1 Project + sharedExtra naar ProjectV2 voor de backend call.
@@ -312,10 +314,7 @@ export function TojuliFull() {
     setBusy(true);
     setError(null);
     try {
-      const r = await tojuliCalculate<
-        { project: ProjectV2; inputs: TojuliFullInputs },
-        TojuliResult
-      >({ project: projectV2, inputs });
+      const r = (await execute("calculation.tojuli", { inputs })) as TojuliResult;
       setResult(r);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -323,7 +322,7 @@ export function TojuliFull() {
     } finally {
       setBusy(false);
     }
-  }, [projectV2, inputs]);
+  }, [inputs]);
 
   const handleReset = useCallback(() => {
     setInputs(DEFAULT_INPUTS);

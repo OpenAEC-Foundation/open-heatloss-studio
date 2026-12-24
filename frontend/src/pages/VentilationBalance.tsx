@@ -57,6 +57,7 @@ import {
 } from "../components/ventilation/zoneGrouping";
 import { formatArea } from "../lib/formatNumber";
 import type { Room } from "../types";
+import { Field } from "../openaec-kit/Field";
 
 export function VentilationBalance() {
   const {
@@ -474,23 +475,14 @@ function RoomTableRow({
 
       {/* Personen */}
       <td className="px-2 py-1.5 text-right">
-        <input
+        <Field
           type="number"
           min={0}
           step={1}
           value={vr.occupancy ?? ""}
           placeholder="–"
-          onChange={(e) => {
-            const v = e.target.value;
-            if (v === "") {
-              onChangeOccupancy(undefined);
-              return;
-            }
-            const n = Number(v);
-            onChangeOccupancy(
-              Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined,
-            );
-          }}
+          parse={(text) => Math.floor(Number(text)) || ""}
+          onSend={(n) => onChangeOccupancy(Number(n) > 0 ? Number(n) : undefined)}
           className="w-16 rounded border border-primary/20 bg-surface px-1.5 py-1 text-right text-xs tabular-nums text-on-surface"
           title="Bezetting (personen-toeslag: max(opp×dm³/m², pers×pp, minimum))"
         />

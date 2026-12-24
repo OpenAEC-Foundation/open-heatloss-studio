@@ -8,7 +8,7 @@
  *
  * Verschillen met OCS:
  * - OCS bron-data = cost schedule + items; OHS bron-data = project + result
- *   + modeller (via buildIfcEnergyDocument).
+ *   + modeller: de tekst van het `.ifcx`-bestand zelf.
  * - OCS gebruikt `generateIfcCostFile` voor STEP; OHS gebruikt
  *   `generateIfcStepFromProject` (eigen implementatie, IfcProject + Site +
  *   Building + Spaces + Walls/Slabs/Roofs met isso51:: PropertySets).
@@ -17,16 +17,12 @@
  *   PR kan beide registries delen voor click-to-sync.
  */
 import "./ifc-preview.css";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useProjectStore } from "../../store/projectStore";
-import { useModellerStore } from "../modeller/modellerStore";
 import { generateIfcStepFromProject } from "../../lib/ifcStepGenerator";
-import {
-  buildIfcEnergyDocument,
-  serializeIfcEnergy,
-} from "../../lib/ifcenergy";
-import type { ProjectResult } from "../../types";
+import { write } from "../../module/module";
+import { getState, subscribe } from "../../openaec-kit/session";
 
 // ───────────────────────────────────────────────────────────────────
 // Syntax highlighting for STEP lines (verbatim van OCS)
@@ -252,32 +248,16 @@ interface StepLine {
 
 export const IfcPreview: React.FC = () => {
   const project = useProjectStore((s) => s.project);
-  const result = useProjectStore((s) => s.result);
-  const modellerState = useModellerStore();
+  const state = useSyncExternalStore(subscribe, getState);
   const [splitPos, setSplitPos] = useState(50);
   const [isDragging, setIsDragging] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   // --- Generated content ---
   const stepContent = useMemo(() => generateIfcStepFromProject(project), [project]);
-  const ifcxContent = useMemo(() => {
-    const doc = buildIfcEnergyDocument({
-      project,
-      result: result as ProjectResult | null,
-      modeller: {
-        rooms: modellerState.rooms,
-        windows: modellerState.windows,
-        doors: modellerState.doors,
-        projectConstructions: modellerState.projectConstructions,
-        wallConstructions: modellerState.wallConstructions,
-        floorConstructions: modellerState.floorConstructions,
-        roofConstructions: modellerState.roofConstructions,
-        wallBoundaryTypes: modellerState.wallBoundaryTypes,
-        underlay: modellerState.underlay,
-      },
-    });
-    return serializeIfcEnergy(doc);
-  }, [project, result, modellerState]);
+  // What is saved, exactly.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const ifcxContent = useMemo(() => write("ifcx"), [state]);
 
   const stepLines: StepLine[] = useMemo(
     () => stepContent.split("\n").map((text, i) => ({ lineNumber: i + 1, text })),
@@ -344,7 +324,7 @@ export const IfcPreview: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${safeName}.ifcenergy`;
+    a.download = `${safeName}.ifcx`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -405,13 +385,13 @@ export const IfcPreview: React.FC = () => {
       <div className="ifc-panel" style={{ width: `${100 - splitPos}%` }}>
         <div className="ifc-toolbar">
           <div className="ifc-toolbar-info">
-            <span className="ifc-toolbar-label">IFCX (.ifcenergy)</span>
+            <span className="ifc-toolbar-label">IFCX (.ifcx)</span>
             <span className="ifc-toolbar-meta">{ifcxLineCount} regels</span>
             <span className="ifc-toolbar-meta">{ifcxFileSize}</span>
           </div>
           <div className="ifc-toolbar-actions">
             <button className="ifc-toolbar-btn" onClick={handleCopyIfcx}>Kopieer</button>
-            <button className="ifc-toolbar-btn" onClick={handleDownloadIfcx}>Download .ifcenergy</button>
+            <button className="ifc-toolbar-btn" onClick={handleDownloadIfcx}>Download .ifcx</button>
           </div>
         </div>
         <div className="ifc-code ifc-json-tree">

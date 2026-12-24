@@ -5,7 +5,7 @@
     python openaec/check/check_buttons.py --write    put what is not a command yet in src/module/buttons.txt
 
 It looks at clicks, fields (onChange), keys (keydown) and what a component is given to do (onSave={…}). Each is right when it
-calls runCommand("group.name") or execute("group.name"), itself or in a function of the same file. Any other has a line in
+calls runCommand("group.name") or execute("group.name"), itself or in the functions of the same file that it calls. Any other has a line in
 src/module/buttons.txt with the reason, such as "opens a menu" or "not yet: needs report.*". A line for something that is
 gone is wrong too, and so is one without a reason. A big app that is not done yet may give one reason for a whole file:
 "src/pages/Report.tsx # not yet: needs report.*". What only changes a useState of its own component is left out: the
@@ -52,31 +52,44 @@ def value(text, at):
             depth.pop()
             if not depth and text[start] == "{":
                 return text[start + 1:at]
-        elif not depth and c in ",)":
+        elif not depth and c in ",);":
             return text[start:at]
         at += 1
     return text[start:at]
 
 
-def gives_command(what, text):
-    """Whether a handler gives a command, itself or in a function of the same file that it names or calls."""
+def body(name, text):
+    """What a function of this file does; None when it is not one."""
+    made = re.search(rf"\bfunction {name}\s*\([^)]*\)[^{{]*(?=\{{)|\b(?:const|let) {name}\s*=\s*(?:useCallback\(\s*)?(?:async\s*)?(?:\([^)]*\)|\w+)\s*(?::[^=]*)?=>\s*", text)
+    return made and value(text, made.end())
+
+
+def gives_command(what, text, seen=()):
+    """Whether a handler gives a command, itself or in a function of the same file that it names or calls, and so on."""
     if GIVES.search(what):
         return True
-    names = [what] if re.fullmatch(r"\w+", what) else re.findall(r"\b(\w+)\(", what)
-    for name in names:
-        made = re.search(rf"\bfunction {name}\s*\([^)]*\)[^{{]*(?=\{{)|\b(?:const|let) {name}\s*=\s*(?:useCallback\(\s*)?(?:async\s*)?(?:\([^)]*\)|\w+)\s*(?::[^=]*)?=>\s*", text)
-        if made and GIVES.search(value(text, made.end())):
+    names = [what] if re.fullmatch(r"\w+", what) else re.findall(r"(?<![\w.])(\w+)\(", what)
+    for name in set(names) - set(seen):
+        does = body(name, text)
+        if does and gives_command(does, text, (*seen, *names)):
             return True
     return False
 
 
-def about_itself(what, text):
+def about_itself(what, text, seen=()):
     """Whether it only tells the component around it (its `onSave`), or changes what one component shows (`useState`)."""
     if PASSED_ON.fullmatch(what):
         return True
     own = set(re.findall(r",\s*(set\w+)\s*\]\s*=\s*(?:React\.)?useState\b", text))
-    calls = [name for name in CALLS.findall(what) if not PLAIN.fullmatch(name)]
-    return what in own or bool(calls) and all(name in own or PASSED_ON.fullmatch(name) for name in calls)
+    if what in own:
+        return True
+    calls = [what] if re.fullmatch(r"\w+", what) else [name for name in CALLS.findall(what) if not PLAIN.fullmatch(name)]
+    def fine(name):
+        if name in own or PASSED_ON.fullmatch(name):
+            return True
+        does = name.isidentifier() and name not in seen and body(name, text)
+        return bool(does) and about_itself(does, text, (*seen, name))
+    return bool(calls) and all(map(fine, calls))
 
 
 def main():

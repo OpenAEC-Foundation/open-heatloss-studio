@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/layout/PageHeader";
-import { simplifiedCooling } from "../lib/backend";
+import { execute } from "../openaec-kit/session";
 
 /** Mirrors `SimplifiedCoolingRequest` in src-tauri/commands.rs. */
 interface SimplifiedCoolingRequest {
@@ -163,7 +163,7 @@ export function Tojuli() {
     setBusy(true);
     setError(null);
     try {
-      const r = await simplifiedCooling<SimplifiedCoolingRequest, SimplifiedCoolingResult>(input);
+      const r = (await execute("calculation.cooling", { ...input })) as SimplifiedCoolingResult;
       setResult(r);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

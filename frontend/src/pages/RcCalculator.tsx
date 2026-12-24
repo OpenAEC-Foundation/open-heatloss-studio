@@ -1,7 +1,6 @@
-import { useDocumentsStore } from "../store/documentsStore";
 import { saveLocalFile } from "../lib/localFile";
 import { isTauri } from "../lib/backend";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { GlaserDiagram } from "../components/construction/GlaserDiagram";
@@ -44,9 +43,10 @@ import {
 } from "../lib/climateData";
 import { useCatalogueStore } from "../store/catalogueStore";
 import { useModellerStore } from "../components/modeller/modellerStore";
-import { useProjectStore } from "../store/projectStore";
 import { useToastStore } from "../store/toastStore";
 import type { MaterialType, VerticalPosition } from "../types";
+import { getState, runCommand, subscribe } from "../openaec-kit/session";
+import { stable } from "../module/document";
 
 // ---------- Constanten ----------
 
@@ -71,12 +71,28 @@ const MATERIAL_TYPE_LABELS: Record<MaterialType, string> = {
 // ---------- Component ----------
 
 export function RcCalculator() {
-  const activeId = useDocumentsStore(s => s.activeId);
+  const { front } = useSyncExternalStore(subscribe, getState);
   const [params] = useSearchParams();
-  return <RcEditor key={JSON.stringify([activeId, params.toString()])} />;
+  // Het blad staat hier en in het document. Wat dit blad zelf stuurde komt terug en verandert niets; bij iets anders
+  // (ongedaan maken, een assistent) begint het opnieuw met wat er in het document staat.
+  const now = stable(useModellerStore((s) => s.rcDraft) ?? null);
+  const sent = useRef<string[]>([]);
+  const before = useRef(now);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    if (before.current === now) return;
+    before.current = now;
+    const at = sent.current.indexOf(now);
+    if (at >= 0) sent.current.splice(0, at + 1);
+    else {
+      sent.current = [];
+      setVersion((v) => v + 1);
+    }
+  }, [now]);
+  return <RcEditor key={JSON.stringify([front, params.toString(), version])} sent={sent} />;
 }
 
-function RcEditor() {
+function RcEditor({ sent }: { sent: RefObject<string[]> }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const editId = searchParams.get("edit");
@@ -118,14 +134,18 @@ function RcEditor() {
   );
 
   // Bewaar het werkblad los van de bibliotheek en gekoppelde constructies.
+  const editing = !!(editId || editProjectId);
   useEffect(() => {
-    useModellerStore.setState({
-      rcDraft: layers.some(l => l.materialId) ? {
-        layers, category, materialType, thetaI, thetaE, rhI, rhE, climateValue,
-        fastenerEnabled, fastenerMaterialIndex, fastenerDiameter, fastenerCountPerM2, fastenerPenetration,
-      } : undefined,
-    });
-  }, [layers, category, materialType, thetaI, thetaE, rhI, rhE, climateValue,
+    if (editing) return;
+    const sheet = layers.some(l => l.materialId) ? {
+      layers, category, materialType, thetaI, thetaE, rhI, rhE, climateValue,
+      fastenerEnabled, fastenerMaterialIndex, fastenerDiameter, fastenerCountPerM2, fastenerPenetration,
+    } : null;
+    const text = stable(sheet);
+    if (text === (sent.current.at(-1) ?? stable(useModellerStore.getState().rcDraft ?? null))) return;
+    sent.current.push(text);
+    runCommand("rcSheet.update", { sheet });
+  }, [sent, editing, layers, category, materialType, thetaI, thetaE, rhI, rhE, climateValue,
     fastenerEnabled, fastenerMaterialIndex, fastenerDiameter, fastenerCountPerM2, fastenerPenetration]);
 
   // MaterialPicker state
@@ -150,16 +170,7 @@ function RcEditor() {
   const addEntry = useCatalogueStore((s) => s.addEntry);
   const updateEntry = useCatalogueStore((s) => s.updateEntry);
   const allEntries = useCatalogueStore((s) => s.entries);
-  const addProjectConstruction = useModellerStore(
-    (s) => s.addProjectConstruction,
-  );
   const projectConstructions = useModellerStore((s) => s.projectConstructions);
-  const updateProjectConstruction = useModellerStore(
-    (s) => s.updateProjectConstruction,
-  );
-  const syncProjectConstruction = useProjectStore(
-    (s) => s.syncProjectConstruction,
-  );
   const addToast = useToastStore((s) => s.addToast);
 
   // Load entry when editing.
@@ -477,23 +488,16 @@ function RcEditor() {
 
     if (editProjectId) {
       const roundedU = Math.round(rcResult.uValue * 1000) / 1000;
-      updateProjectConstruction(editProjectId, {
+      // Met `elements` gaan de gekoppelde elementen van alle vertrekken mee, zodat de berekening klopt.
+      runCommand("construction.update", {
+        id: editProjectId,
         name: layerName,
         category,
         materialType,
         verticalPosition: position,
         layers: mappedLayers,
         uValue: roundedU,
-      });
-      // Propageer de bijgewerkte type-velden naar álle gekoppelde
-      // room-elementen, zodat de berekening (die de element-snapshot van
-      // u_value/layers gebruikt) meeloopt zonder her-toewijzing.
-      syncProjectConstruction(editProjectId, {
-        description: layerName,
-        u_value: roundedU,
-        material_type: materialType,
-        vertical_position: position,
-        layers: mappedLayers,
+        elements: true,
       });
       setName(layerName);
     } else if (editId) {
@@ -519,8 +523,6 @@ function RcEditor() {
     updateEntry,
     editId,
     editProjectId,
-    updateProjectConstruction,
-    syncProjectConstruction,
     navigate,
   ]);
 
@@ -529,7 +531,7 @@ function RcEditor() {
     if (validLayers.length === 0) return;
 
     const layerName = buildLayerName(validLayers);
-    addProjectConstruction({
+    runCommand("construction.add", {
       name: layerName,
       category,
       materialType,
@@ -543,7 +545,7 @@ function RcEditor() {
     });
 
     addToast("Opgeslagen als projectconstructie", "success");
-  }, [category, materialType, position, layers, addProjectConstruction, addToast]);
+  }, [category, materialType, position, layers, addToast]);
 
   const handleGenerateReport = useCallback(async () => {
     setIsGenerating(true);

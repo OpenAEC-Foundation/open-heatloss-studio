@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 
 import type {
+  EnsureProjectConstructionInput,
   ThermalImportFile,
   ThermalImportResult,
   ThermalRoom,
@@ -35,7 +36,9 @@ import {
   importCatalogToProjectConstructions,
 } from "../../lib/thermalImport";
 import { calculateRc } from "../../lib/rcCalculation";
-import { useProjectStore } from "../../store/projectStore";
+import { unbindServer } from "../../store/projectStore";
+import { newId } from "../../openaec-kit/ids";
+import { execute } from "../../openaec-kit/session";
 import { useModellerStore } from "../modeller/modellerStore";
 
 import { FileUploadStep } from "./FileUploadStep";
@@ -62,10 +65,6 @@ const STEPS = [
 
 export function ThermalImportWizard() {
   const navigate = useNavigate();
-  const setProject = useProjectStore((s) => s.setProject);
-  const setImportedBoundaries = useModellerStore((s) => s.setImportedBoundaries);
-  const setImportGeometry = useModellerStore((s) => s.setImportGeometry);
-  const ensureProjectConstruction = useModellerStore((s) => s.ensureProjectConstruction);
 
   // Wizard state
   const [currentStep, setCurrentStep] = useState(0);
@@ -126,13 +125,26 @@ export function ThermalImportWizard() {
   }, []);
 
   // Final import action — applies user edits before loading into stores
-  const handleFinalImport = useCallback(() => {
+  const handleFinalImport = useCallback(async () => {
     if (!importResult || !importFile) return;
 
-    // 1. Convert catalog entries to ProjectConstructions in modellerStore.
+    // 1. Convert catalog entries to project constructions, or take the one
+    //    that is already there.
     //    Returns a map from CatalogEntry.id → ProjectConstruction.id. We do
     //    this BEFORE applyEditsToProject so we can compute Rc/U per
     //    construction and feed the auto-calculated U-values into the merge.
+    const projectConstructions = [...useModellerStore.getState().projectConstructions];
+    const ensureProjectConstruction = (data: EnsureProjectConstructionInput) => {
+      const existing = projectConstructions.find((c) =>
+        data.catalogueSourceId
+          ? c.catalogueSourceId === data.catalogueSourceId
+          : c.name === data.name && c.category === data.category && c.materialType === data.materialType,
+      );
+      if (existing) return existing.id;
+      const id = newId();
+      projectConstructions.push({ ...data, id });
+      return id;
+    };
     const refMap = importCatalogToProjectConstructions(
       importResult.construction_catalog,
       ensureProjectConstruction,
@@ -144,7 +156,6 @@ export function ThermalImportWizard() {
     //    workflow stays: user opens LayerEditor → handmatige waarde; anders
     //    pakt de backend de Rc-berekening uit de geïmporteerde lambdas.
     const autoUValues = new Map<string, number>();
-    const { projectConstructions } = useModellerStore.getState();
     for (const entry of importResult.construction_catalog) {
       const pcId = refMap.get(entry.id);
       if (!pcId) continue;
@@ -191,12 +202,9 @@ export function ThermalImportWizard() {
       })),
     };
 
-    setProject(mergedProject);
-
-    // 5. Load imported boundaries into modellerStore for 3D viewer
+    // 5. Imported boundaries for the 3D viewer
     //    Use editedRooms so boundary conditions reflect user's type changes
     const boundaries = toImportedBoundaries(importFile.constructions, editedRooms);
-    setImportedBoundaries(boundaries);
 
     // 5b. Store the real v1.1 geometry (true room polygons, true-north,
     //     per-surface vertices) so the 3D viewer renders the actual boundary
@@ -229,7 +237,7 @@ export function ThermalImportWizard() {
       if (prev === undefined || minZ < prev) floorZByRoom.set(c.room_a, minZ);
     }
 
-    setImportGeometry({
+    const geometry = {
       roomPolygons: importResult.room_polygons.map((rp) => ({
         roomId: rp.room_id,
         polygon: rp.polygon,
@@ -247,11 +255,18 @@ export function ThermalImportWizard() {
         id: g.id,
         vertices: g.vertices,
       })),
-    });
+    };
 
-    // 6. Navigate to modeller
+    // 6. All of it in one step, and on to the modeller
+    try {
+      await execute("project.import", { project: mergedProject, constructions: projectConstructions, boundaries, geometry });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    unbindServer();
     navigate("/modeller");
-  }, [importResult, importFile, editedRooms, editedOpenings, catalogUValues, ensureProjectConstruction, setProject, setImportedBoundaries, setImportGeometry, navigate]);
+  }, [importResult, importFile, editedRooms, editedOpenings, catalogUValues, navigate]);
 
   // LayerEditor U-value callback — keyed by CatalogEntry.id
   const handleConstructionUValue = useCallback((catalogId: string, uValue: number) => {

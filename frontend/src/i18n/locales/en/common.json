@@ -1,4 +1,11 @@
 {
+  "unsavedChanges": "This project has changes that are not saved. Close it anyway?",
+  "session": {
+    "saved": "Saved as {{name}}",
+    "merged": "Someone else changed this file too. That is kept in it; open the file again to see it.",
+    "clash": "Not saved: someone else changed the same thing. Save it under another name, or open the file again.",
+    "tab": "Another project came to the front. Nothing was done."
+  },
   "ok": "OK",
   "cancel": "Cancel",
   "save": "Save",

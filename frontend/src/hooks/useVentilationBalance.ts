@@ -14,25 +14,17 @@ import {
   deriveVentilationDemand,
 } from "../lib/ventilationBalance";
 import { checkUnitCapacity, findCatalogUnit } from "../lib/ventilationUnits";
-import type { BblFunctionKey, VentilationUnit } from "../types/ventilation";
+import type { BblFunctionKey, VentilationSystemKey, VentilationUnit } from "../types/ventilation";
+import { runCommand } from "../openaec-kit/session";
+
+const setSystem = (system: VentilationSystemKey) => runCommand("ventilationBalance.setSystem", { system });
+const updateUnit = (id: string, partial: Partial<Omit<VentilationUnit, "id">>) => runCommand("ventilationUnit.update", { id, ...partial });
+const removeUnit = (id: string) => runCommand("ventilationUnit.remove", { id });
+const setUnitAssignment = (id: string, count: number) => runCommand("ventilationUnit.update", { id, count });
 
 export function useVentilationBalance() {
   const project = useProjectStore((s) => s.project);
   const ventilation = useProjectStore((s) => s.ventilation);
-  const updateVentilationRoom = useProjectStore(
-    (s) => s.updateVentilationRoom,
-  );
-  const setVentilationSystem = useProjectStore((s) => s.setVentilationSystem);
-  const addVentilationUnit = useProjectStore((s) => s.addVentilationUnit);
-  const updateVentilationUnit = useProjectStore(
-    (s) => s.updateVentilationUnit,
-  );
-  const removeVentilationUnit = useProjectStore(
-    (s) => s.removeVentilationUnit,
-  );
-  const setVentilationUnitAssignment = useProjectStore(
-    (s) => s.setVentilationUnitAssignment,
-  );
 
   // Per-room BBL-eis (dm³/s), afgeleid uit project.rooms + bestaande sidecar.
   const ventilationRooms = useMemo(
@@ -52,9 +44,9 @@ export function useVentilationBalance() {
   /** Schrijf de gebruiksfunctie-override voor een ruimte. */
   const changeFunction = useCallback(
     (roomId: string, fn: BblFunctionKey) => {
-      updateVentilationRoom(roomId, { ventilationFunction: fn });
+      runCommand("ventilationBalance.updateRoom", { id: roomId, ventilationFunction: fn });
     },
-    [updateVentilationRoom],
+    [],
   );
 
   /**
@@ -69,9 +61,9 @@ export function useVentilationBalance() {
       const fn =
         ventilationRooms[roomId]?.ventilationFunction ??
         defaultBblFunction(String(room?.function ?? "custom"));
-      updateVentilationRoom(roomId, { ventilationFunction: fn, occupancy });
+      runCommand("ventilationBalance.updateRoom", { id: roomId, ventilationFunction: fn, occupancy });
     },
-    [updateVentilationRoom, ventilationRooms, project.rooms],
+    [ventilationRooms, project.rooms],
   );
 
   // Capaciteitstoets: toegewezen unit-capaciteit vs. de gecombineerde eis
@@ -105,20 +97,17 @@ export function useVentilationBalance() {
     (catalogId: string, aantal: number) => {
       const unit = findCatalogUnit(catalogId);
       if (!unit) return;
-      addVentilationUnit(unit); // no-op wanneer het snapshot al bestaat
-      setVentilationUnitAssignment(unit.id, aantal);
+      runCommand("ventilationUnit.add", { ...unit, count: aantal });
     },
-    [addVentilationUnit, setVentilationUnitAssignment],
+    [],
   );
 
   /** Voeg een custom unit toe en wijs hem direct toe (aantal 1). */
   const addCustomUnit = useCallback(
     (unit: Omit<VentilationUnit, "id" | "source">) => {
-      const id = addVentilationUnit({ ...unit, source: "custom" });
-      setVentilationUnitAssignment(id, 1);
-      return id;
+      runCommand("ventilationUnit.add", { ...unit, source: "custom", count: 1 });
     },
-    [addVentilationUnit, setVentilationUnitAssignment],
+    [],
   );
 
   return {
@@ -128,12 +117,12 @@ export function useVentilationBalance() {
     overflowDistribution,
     changeFunction,
     changeOccupancy,
-    setSystem: setVentilationSystem,
+    setSystem,
     unitCapacity,
     assignCatalogUnit,
     addCustomUnit,
-    updateUnit: updateVentilationUnit,
-    removeUnit: removeVentilationUnit,
-    setUnitAssignment: setVentilationUnitAssignment,
+    updateUnit,
+    removeUnit,
+    setUnitAssignment,
   };
 }

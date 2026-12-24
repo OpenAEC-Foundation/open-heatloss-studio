@@ -1,4 +1,11 @@
 {
+  "unsavedChanges": "Dit project heeft wijzigingen die niet zijn opgeslagen. Toch sluiten?",
+  "session": {
+    "saved": "Opgeslagen als {{name}}",
+    "merged": "Iemand anders heeft dit bestand ook gewijzigd. Dat is erin bewaard gebleven; open het bestand opnieuw om het te zien.",
+    "clash": "Niet opgeslagen: iemand anders heeft hetzelfde gewijzigd. Sla op onder een andere naam, of open het bestand opnieuw.",
+    "tab": "Er kwam een ander project naar voren. Er is niets gedaan."
+  },
   "ok": "OK",
   "cancel": "Annuleren",
   "save": "Opslaan",

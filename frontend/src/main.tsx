@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./i18n/config";
 import "./index.css";
+import { startHeatloss } from "./lib/startSession";
 
 declare global {
   interface Window {
@@ -44,10 +45,11 @@ function dismissSplash(): void {
   }, remaining);
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
-
-dismissSplash();
+void startHeatloss().finally(() => {
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+  dismissSplash();
+});

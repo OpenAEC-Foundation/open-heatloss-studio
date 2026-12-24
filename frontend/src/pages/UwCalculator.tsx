@@ -28,6 +28,7 @@ import { SPACER_LABELS_NL, SPACER_ORDER, spacerPsiG } from "../lib/spacerTable";
 import { useProjectStore } from "../store/projectStore";
 import { useToastStore } from "../store/toastStore";
 import type { Spacer } from "../types/project";
+import { runCommand } from "../openaec-kit/session";
 
 // ---------- Constanten ----------
 
@@ -64,7 +65,6 @@ export function UwCalculator() {
   const isEditMode = !!editRoomId && !!editConstructionId;
 
   const projectRooms = useProjectStore((s) => s.project.rooms);
-  const updateConstruction = useProjectStore((s) => s.updateConstruction);
   const addToast = useToastStore((s) => s.addToast);
 
   // Geometrie + materiaal
@@ -172,7 +172,9 @@ export function UwCalculator() {
   const handleSave = useCallback(() => {
     if (!isEditMode || !result) return;
     const breakdown = toUwBreakdown(input, result, sources);
-    updateConstruction(editRoomId!, editConstructionId!, {
+    runCommand("element.update", {
+      roomId: editRoomId!,
+      id: editConstructionId!,
       uw_breakdown: breakdown,
       u_value: result.u_w,
     });
@@ -192,7 +194,6 @@ export function UwCalculator() {
     result,
     input,
     sources,
-    updateConstruction,
     editRoomId,
     editConstructionId,
     navigate,
@@ -311,13 +312,7 @@ export function UwCalculator() {
       (c) => c.id === editConstructionId,
     );
     if (!element) {
-      // Geen match. De store kan nog hydrateren (persist is asynchroon) →
-      // pas een fout melden zodra de hydratie afgerond is, anders re-runt
-      // het effect zodra `projectRooms` gevuld raakt en vindt het alsnog.
-      if (
-        !hasReportedInvalidRef.current &&
-        useProjectStore.persist.hasHydrated()
-      ) {
+      if (!hasReportedInvalidRef.current) {
         hasReportedInvalidRef.current = true;
         addToast(t("uw.invalidEditParams"), "error", 5000);
         navigate("/constructies");

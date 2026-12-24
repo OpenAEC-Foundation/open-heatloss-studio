@@ -11,16 +11,16 @@
  * zit in `project.energy`. Raam-zonwering/belemmering per raam is
  * modeller-territorium en loopt NIET via dit paneel.
  */
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/layout/PageHeader";
-import { useProjectStore } from "../store/projectStore";
-import { buildV2Payload, splitV2ForStore } from "../lib/projectV2Migration";
-import { bengCalculate, BengInputError } from "../lib/bengClient";
-import { importUniec3, Uniec3ImportError } from "../lib/uniecImport";
+import { unbindServer, useProjectStore } from "../store/projectStore";
+import { buildV2Payload } from "../lib/projectV2Migration";
+import { isIncomplete } from "../lib/browserCalls";
+import { execute, NotNow, runCommand } from "../openaec-kit/session";
 import type { Uniec3CertifiedResults } from "../types/uniec";
 import type {
   AutomationInput,
@@ -30,6 +30,7 @@ import type {
   CoolingInput,
   DhwGeneratorType,
   DhwInput,
+  EnergyInput,
   EnergyVentilationSystemType,
   HeatEmissionType,
   HeatGeneratorType,
@@ -229,17 +230,14 @@ const DEFAULT_COOLING: CoolingInput = { generator: "compression", seer: 4.0 };
 // Page
 // ---------------------------------------------------------------------------
 
+const updateEnergy = (partial: Partial<EnergyInput>) => runCommand("energy.update", { ...partial });
+
 export function Beng() {
   const { t } = useTranslation();
   const project = useProjectStore((s) => s.project);
   const sharedExtra = useProjectStore((s) => s.sharedExtra);
   const energy = useProjectStore((s) => s.energy);
-  const updateEnergy = useProjectStore((s) => s.updateEnergy);
-  const setEnergy = useProjectStore((s) => s.setEnergy);
   const bengGeometry = useProjectStore((s) => s.bengGeometry);
-  const setProject = useProjectStore((s) => s.setProject);
-  const setBengGeometry = useProjectStore((s) => s.setBengGeometry);
-  const setUniecReference = useProjectStore((s) => s.setUniecReference);
   const uniecReference = useProjectStore((s) => s.uniecReference);
 
   const [result, setResult] = useState<BengResult | null>(null);
@@ -249,7 +247,6 @@ export function Beng() {
   const [importing, setImporting] = useState(false);
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
   const [importInfo, setImportInfo] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [activeTab, setActiveTab] = useState<"installaties" | "geometrie">(
     "installaties",
   );
@@ -281,51 +278,40 @@ export function Beng() {
   const patchHeating = useCallback(
     (partial: Partial<HeatingInput>) =>
       updateEnergy({ heating: { ...(heating ?? DEFAULT_HEATING), ...partial } }),
-    [heating, updateEnergy],
+    [heating],
   );
   const patchDhw = useCallback(
     (partial: Partial<DhwInput>) =>
       updateEnergy({ dhw: { ...(dhw ?? DEFAULT_DHW), ...partial } }),
-    [dhw, updateEnergy],
+    [dhw],
   );
   const patchVent = useCallback(
     (partial: Partial<VentilationInput>) =>
       updateEnergy({
         ventilation: { ...(ventilation ?? DEFAULT_VENT), ...partial },
       }),
-    [ventilation, updateEnergy],
+    [ventilation],
   );
   const patchCooling = useCallback(
     (partial: Partial<CoolingInput>) =>
       updateEnergy({ cooling: { ...(cooling ?? DEFAULT_COOLING), ...partial } }),
-    [cooling, updateEnergy],
+    [cooling],
   );
 
   const setPv = useCallback(
     (next: PvInput[]) => updateEnergy({ pv: next }),
-    [updateEnergy],
+    [],
   );
 
   const handleCalculate = useCallback(async () => {
     setBusy(true);
     setError(null);
     setInputHint(null);
-    // Stuur `energy` alleen mee als er iets is ingevuld; anders levert de
-    // backend bewust een 422 (MissingEnergyInput) → invoer-hint.
-    const payload: ProjectV2 = {
-      ...projectV2,
-      energy: hasAnySystem ? (energy ?? undefined) : undefined,
-      // Gevel-georiënteerde geometrie meesturen wanneer ingevuld; de backend
-      // (geometry_bridge) prefereert dit blok boven de room-geometrie. Afwezig
-      // → de bestaande room-keten blijft de bron.
-      beng_geometry: bengGeometry ?? undefined,
-    };
     try {
-      const r = await bengCalculate({ project: payload });
-      setResult(r);
+      setResult((await execute("calculation.beng")) as BengResult);
     } catch (err) {
       setResult(null);
-      if (err instanceof BengInputError) {
+      if (isIncomplete(err)) {
         setInputHint(
           t(
             "beng.inputHint",
@@ -338,101 +324,58 @@ export function Beng() {
     } finally {
       setBusy(false);
     }
-  }, [projectV2, energy, hasAnySystem, bengGeometry, t]);
+  }, [t]);
 
   const handleReset = useCallback(() => {
-    setEnergy(null);
+    runCommand("energy.clear");
     setResult(null);
     setError(null);
     setInputHint(null);
-  }, [setEnergy]);
-
-  // -- Uniec 3-import (F8) --
-  const handleImportClick = useCallback(() => {
-    fileInputRef.current?.click();
   }, []);
 
-  const handleFileChange = useCallback(
-    async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      // Reset de input direct zodat hetzelfde bestand opnieuw gekozen kan worden.
-      e.target.value = "";
-      if (!file) return;
+  // -- Uniec 3-import (F8) --
+  const handleImport = useCallback(async () => {
+    // Alleen vragen wanneer er al invoer staat.
+    const hasExistingInput =
+      hasAnySystem ||
+      !!bengGeometry ||
+      !!uniecReference ||
+      project.rooms.length > 0 ||
+      !!project.info.name;
+    if (
+      hasExistingInput &&
+      !window.confirm(
+        t(
+          "beng.import.confirmOverwrite",
+          "Huidig project overschrijven met het geïmporteerde Uniec 3-bestand?",
+        ),
+      )
+    ) {
+      return;
+    }
 
-      setImporting(true);
-      setError(null);
-      setImportInfo(null);
-      try {
-        const imported = await importUniec3(file);
-
-        // Overschrijf-bevestiging alleen wanneer er al invoer staat. "Invoer" =
-        // een ingevuld energie-blok, gevel-geometrie, een eerdere import of een
-        // niet-leeg project. Anders direct laden (geen dialoog).
-        const hasExistingInput =
-          hasAnySystem ||
-          !!bengGeometry ||
-          !!uniecReference ||
-          project.rooms.length > 0 ||
-          !!project.info.name;
-        if (hasExistingInput) {
-          const confirmed = window.confirm(
-            t(
-              "beng.import.confirmOverwrite",
-              "Huidig project overschrijven met het geïmporteerde Uniec 3-bestand?",
-            ),
-          );
-          if (!confirmed) {
-            setImporting(false);
-            return;
-          }
-        }
-
-        // Split de wire-ProjectV2 naar V1-store + sidecar en herstel de
-        // BENG-invoerblokken (energy + gevel-geometrie) uit de top-level velden.
-        // setProject reset energy/bengGeometry/uniecReference eerst naar null —
-        // daarom hierna expliciet zetten.
-        const { project: v1, sharedExtra: extra } = splitV2ForStore(
-          imported.project,
-        );
-        setProject(v1, { sharedExtra: extra });
-        setEnergy(imported.project.energy ?? null);
-        setBengGeometry(imported.project.beng_geometry ?? null);
-        setUniecReference(imported.certified);
-        setImportWarnings(imported.warnings);
-        setResult(null);
-        setInputHint(null);
-        setImportInfo(
-          t("beng.import.success", "Uniec 3-bestand geïmporteerd: {{name}}", {
-            name: imported.project.shared.name || file.name,
-          }),
-        );
-      } catch (err) {
-        if (err instanceof Uniec3ImportError) {
-          // De backend-boodschap (o.a. multi-zone-afwijzing) letterlijk tonen.
-          setError(
-            t("beng.import.failed", "Import mislukt: {{detail}}", {
-              detail: err.message,
-            }),
-          );
-        } else {
-          setError(err instanceof Error ? err.message : String(err));
-        }
-      } finally {
-        setImporting(false);
-      }
-    },
-    [
-      hasAnySystem,
-      bengGeometry,
-      uniecReference,
-      project,
-      t,
-      setProject,
-      setEnergy,
-      setBengGeometry,
-      setUniecReference,
-    ],
-  );
+    setImporting(true);
+    setError(null);
+    setImportInfo(null);
+    try {
+      const { name, warnings } = (await execute("project.importUniec")) as { name: string; warnings: string[] };
+      unbindServer();
+      setImportWarnings(warnings);
+      setResult(null);
+      setInputHint(null);
+      setImportInfo(t("beng.import.success", "Uniec 3-bestand geïmporteerd: {{name}}", { name }));
+    } catch (err) {
+      if (err instanceof NotNow) return;
+      // De boodschap van de backend (o.a. multi-zone-afwijzing) letterlijk tonen.
+      setError(
+        t("beng.import.failed", "Import mislukt: {{detail}}", {
+          detail: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    } finally {
+      setImporting(false);
+    }
+  }, [hasAnySystem, bengGeometry, uniecReference, project, t]);
 
   return (
     <div>
@@ -444,16 +387,9 @@ export function Beng() {
         )}
         actions={
           <div className="flex gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".uniec3"
-              className="hidden"
-              onChange={handleFileChange}
-            />
             <Button
               variant="secondary"
-              onClick={handleImportClick}
+              onClick={handleImport}
               disabled={importing}
             >
               {importing

@@ -7,19 +7,15 @@ import type {
 } from "../types";
 import type { Isso53ProjectResult } from "../types/isso53Result";
 import type { ProjectV2 } from "../types/projectV2";
-// Type-only import — geen runtime-cycle (importExport importeert `isTauri`
-// uit deze module, maar type-imports worden weggecompileerd).
-import type { ProjectEnvelope } from "./importExport";
 import { API_PREFIX } from "./constants";
 
 /**
- * Toegestane vormen van `project_data` op de Projects API. Sinds de
- * envelope-pariteit fix sturen alle save-flows de volledige opslag-envelope
- * ({@link ProjectEnvelope}); het kale `Project`-type blijft toegestaan voor
- * legacy pass-through (bv. dupliceren van een oude rij). De backend slaat
+ * Toegestane vormen van `project_data` op de Projects API: het project zoals
+ * het in een `.json`-bestand staat (`module/older.ts`), en het kale `Project`
+ * van een oude rij, bv. bij dupliceren. De backend slaat
  * het veld op als opake tekst-blob.
  */
-export type ServerProjectData = Project | ProjectEnvelope;
+export type ServerProjectData = Project | { schema: string; project: unknown };
 
 /** IFC import result from the Python sidecar. */
 export interface IfcSidecarResult {
@@ -256,39 +252,6 @@ export async function importIfcServer(file: File): Promise<IfcSidecarResult> {
 // ---------------------------------------------------------------------------
 // TO-juli dispatch helpers (Tauri invoke or web fetch)
 // ---------------------------------------------------------------------------
-
-/** Dispatch helper that returns Tauri invoke or web fetch based on runtime. */
-async function invokeOrFetch<TPayload, TResult>(
-  tauriCmd: string,
-  webPath: string,
-  payload: TPayload,
-): Promise<TResult> {
-  if (isTauri()) {
-    const { invoke } = await import("@tauri-apps/api/core");
-    return invoke<TResult>(tauriCmd, { req: payload });
-  }
-  const res = await fetch(`${API_PREFIX}${webPath}`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
-  }
-  return res.json() as Promise<TResult>;
-}
-
-/** TO-juli vereenvoudigde koelbehoefte (Tauri of web). */
-export function simplifiedCooling<TReq, TRes>(req: TReq): Promise<TRes> {
-  return invokeOrFetch<TReq, TRes>("simplified_cooling", "/cooling/simplified", req);
-}
-
-/** TO-juli volledige H.10 berekening (Tauri of web). */
-export function tojuliCalculate<TReq, TRes>(req: TReq): Promise<TRes> {
-  return invokeOrFetch<TReq, TRes>("tojuli_calculate", "/tojuli/calculate", req);
-}
 
 // ---------------------------------------------------------------------------
 // Authenticated API helpers (web only — uses Authentik forward_auth cookie)

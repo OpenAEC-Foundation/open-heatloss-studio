@@ -1,20 +1,16 @@
 import { useCallback, useRef, useState } from "react";
 
 import type { CatalogueEntry } from "../../lib/constructionCatalogue";
-import {
-  createConstruction,
-  createConstructionFromCatalogue,
-  createRoom,
-} from "../../lib/roomDefaults";
+import { createConstructionFromCatalogue } from "../../lib/roomDefaults";
 import { useProjectStore } from "../../store/projectStore";
 import type { ConstructionElement, Room, Zone } from "../../types";
-import { useModellerStore } from "../modeller/modellerStore";
 import { getProjectConstructionUValue } from "../modeller/projectConstructionUtils";
 import type { ProjectConstruction } from "../modeller/types";
 import { ConstructionCells } from "./ConstructionRow";
 import { ConstructionPicker } from "./ConstructionPicker";
 import { RoomHeaderCells } from "./RoomHeaderRow";
 import { VentilationRow } from "./VentilationRow";
+import { execute, runCommand } from "../../openaec-kit/session";
 
 const EMPTY_ROOM_CELLS = (
   <>
@@ -28,26 +24,6 @@ const EMPTY_ROOM_CELLS = (
 
 export function RoomTable() {
   const rooms = useProjectStore((s) => s.project.rooms);
-  const defaultHeatingSystem = useProjectStore(
-    (s) => s.project.building.default_heating_system,
-  );
-  const addRoom = useProjectStore((s) => s.addRoom);
-  const updateRoom = useProjectStore((s) => s.updateRoom);
-  const removeRoom = useProjectStore((s) => s.removeRoom);
-  const addConstruction = useProjectStore((s) => s.addConstruction);
-  const updateConstruction = useProjectStore((s) => s.updateConstruction);
-  const removeConstruction = useProjectStore((s) => s.removeConstruction);
-
-  const handleAddRoom = useCallback(() => {
-    addRoom(createRoom(defaultHeatingSystem));
-  }, [addRoom, defaultHeatingSystem]);
-
-  const handleAddConstruction = useCallback(
-    (roomId: string, construction: ConstructionElement) => {
-      addConstruction(roomId, construction);
-    },
-    [addConstruction],
-  );
 
   return (
     <div className="overflow-x-auto rounded-lg border border-[var(--oaec-border)]">
@@ -82,18 +58,18 @@ export function RoomTable() {
             <RoomGroup
               key={room.id}
               room={room}
-              onUpdateRoom={(partial) => updateRoom(room.id, partial)}
-              onRemoveRoom={() => removeRoom(room.id)}
-              onAddConstruction={(c) => handleAddConstruction(room.id, c)}
+              onUpdateRoom={(partial) => runCommand("room.update", { id: room.id, ...partial })}
+              onRemoveRoom={() => runCommand("room.remove", { id: room.id })}
+              onAddConstruction={(c) => runCommand("element.add", { roomId: room.id, ...c })}
               onUpdateConstruction={(cId, partial) =>
-                updateConstruction(room.id, cId, partial)
+                runCommand("element.update", { roomId: room.id, id: cId, ...partial })
               }
-              onRemoveConstruction={(cId) => removeConstruction(room.id, cId)}
+              onRemoveConstruction={(cId) => runCommand("element.remove", { roomId: room.id, id: cId })}
             />
           ))}
           {/* Add room ghost row */}
           <tr
-            onClick={handleAddRoom}
+            onClick={() => runCommand("room.add")}
             className="cursor-pointer border-t-2 border-[var(--oaec-border)] text-on-surface-muted hover:bg-[var(--oaec-hover)] hover:text-on-surface"
           >
             <td colSpan={11} className="px-3 py-2 text-sm font-medium">
@@ -109,10 +85,9 @@ export function RoomTable() {
 /**
  * Compacte zone-dropdown in de vertrek-kopregel — alleen zichtbaar wanneer
  * het project zones heeft (geen zones → geen extra UI, tabel blijft exact
- * zoals voorheen). Schrijft via de undo-aware store-action `setRoomZone`.
+ * zoals voorheen).
  */
 function RoomZoneSelect({ room, zones }: { room: Room; zones: Zone[] }) {
-  const setRoomZone = useProjectStore((s) => s.setRoomZone);
   return (
     <label
       className="flex shrink-0 items-center gap-1.5"
@@ -122,7 +97,7 @@ function RoomZoneSelect({ room, zones }: { room: Room; zones: Zone[] }) {
       <span className="font-medium text-on-surface-muted">Zone</span>
       <select
         value={room.zoneId ?? ""}
-        onChange={(e) => setRoomZone(room.id, e.target.value || undefined)}
+        onChange={(e) => runCommand("room.update", { id: room.id, zoneId: e.target.value || null })}
         className="max-w-40 rounded border border-[var(--oaec-border)] bg-[var(--oaec-bg-input)] px-1.5 py-0.5 text-xs text-on-surface focus:border-primary focus:outline-none"
       >
         <option value="">— geen zone —</option>
@@ -140,7 +115,7 @@ interface RoomGroupProps {
   room: Room;
   onUpdateRoom: (partial: Partial<Room>) => void;
   onRemoveRoom: () => void;
-  onAddConstruction: (construction: ConstructionElement) => void;
+  onAddConstruction: (construction: Partial<ConstructionElement>) => void;
   onUpdateConstruction: (
     constructionId: string,
     partial: Partial<ConstructionElement>,
@@ -163,9 +138,6 @@ function RoomGroup({
     () => room.constructions.length !== 0,
   );
   const addBtnRef = useRef<HTMLTableCellElement>(null);
-  const ensureProjectConstruction = useModellerStore(
-    (s) => s.ensureProjectConstruction,
-  );
   const { constructions } = room;
   const constructionCount = constructions.length;
   const summaryLabel =
@@ -181,13 +153,14 @@ function RoomGroup({
   }, []);
 
   const handleSelectCatalogue = useCallback(
-    (entry: CatalogueEntry) => {
-      const ce = createConstructionFromCatalogue(entry);
+    async (entry: CatalogueEntry) => {
+      const { id: _, ...ce } = createConstructionFromCatalogue(entry);
       // Auto-register als project construction. Ook entries zonder lagen
       // (kozijnen/vullingen: triple-glas, buitendeur, etc.) krijgen een
       // project entry zodat ze via de project-picker opnieuw kiesbaar zijn.
-      // `ensureProjectConstruction` normaliseert de uValue-invariant zelf.
-      const pcId = ensureProjectConstruction({
+      // Wat al uit de catalogus is overgenomen, komt er niet nog eens bij.
+      setPickerOpen(false);
+      const { id } = (await execute("construction.add", {
         name: entry.name,
         category: entry.category,
         materialType: entry.materialType,
@@ -195,18 +168,15 @@ function RoomGroup({
         layers: (entry.layers ?? []).map((l) => ({ ...l })),
         uValue: entry.uValue,
         catalogueSourceId: entry.id,
-      });
-      ce.project_construction_id = pcId;
-      onAddConstruction(ce);
-      setPickerOpen(false);
+      })) as { id: string };
+      onAddConstruction({ ...ce, project_construction_id: id });
     },
-    [onAddConstruction, ensureProjectConstruction],
+    [onAddConstruction],
   );
 
   const handleSelectProject = useCallback(
     (pc: ProjectConstruction) => {
-      const ce: ConstructionElement = {
-        id: crypto.randomUUID(),
+      const ce: Partial<ConstructionElement> = {
         description: pc.name,
         area: 0,
         u_value: getProjectConstructionUValue(pc),
@@ -224,7 +194,7 @@ function RoomGroup({
   );
 
   const handleSelectBlank = useCallback(() => {
-    onAddConstruction(createConstruction());
+    onAddConstruction({});
     setPickerOpen(false);
   }, [onAddConstruction]);
 

@@ -1,5 +1,5 @@
-import { hasInstallerSave, hasInstallerOpen, openInInstaller } from "../../lib/installerSave";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { hasInstallerSave, hasInstallerOpen } from "../../lib/installerSave";
+import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -8,16 +8,11 @@ import {
   SessionExpiredError,
 } from "../../lib/backend";
 import { saveNewServerProject } from "../../lib/serverProjects";
-import {
-  openProjectFile,
-  openedProjectRoute,
-  extractAndLinkConstructions,
-} from "../../lib/importExport";
+import { openProject } from "../../lib/openProject";
+import { execute, NotNow } from "../../openaec-kit/session";
 import { useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
 import { useRecentFilesStore, type RecentFile } from "../../store/recentFilesStore";
-import { useDocumentsStore } from "../../store/documentsStore";
-import { useModellerStore } from "../modeller/modellerStore";
 import ExtensionManagerPanel from "./ExtensionManagerPanel";
 import NormChoiceModal from "./NormChoiceModal";
 import RecentFilesPanel from "./RecentFilesPanel";
@@ -133,16 +128,10 @@ export default function Backstage({
    * wordt. `null` = modal dicht, anders = open en wachtend op user-keuze.
    */
   const [showNormChoice, setShowNormChoice] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const addToast = useToastStore((s) => s.addToast);
 
   const project = useProjectStore((s) => s.project);
-  const setProject = useProjectStore((s) => s.setProject);
-  const setNorm = useProjectStore((s) => s.setNorm);
-  const reset = useProjectStore((s) => s.reset);
-
-  const resetToExample = useModellerStore((s) => s.resetToExample);
   const isWeb = !isTauri();
 
   const actionAndClose = useCallback(
@@ -195,23 +184,16 @@ export default function Backstage({
   const handleNew = useCallback(() => {
     // Fase 2 ISSO 53: norm-keuze gaat vooraf aan de feitelijke
     // project-aanmaak. Backstage blijft open totdat de user of bevestigt
-    // of annuleert; de eigenlijke `newTab()` flow verhuist naar
-    // `handleNormConfirm`.
+    // of annuleert; `handleNormConfirm` maakt het project.
     setShowNormChoice(true);
   }, []);
 
   const handleNormConfirm = useCallback(
-    (norm: ActiveNorm) => {
+    async (norm: ActiveNorm) => {
       setShowNormChoice(false);
       try {
-        // Tabbed views: open een nieuwe tab i.p.v. de huidige te overschrijven.
-        // De documents-store snapshot eerst de huidige tab, reset projectStore
-        // naar leeg, en zet de nieuwe tab actief.
-        useDocumentsStore.getState().newTab();
-        resetToExample();
-        // newTab() roept reset() aan, die norm naar default "isso51" zet.
-        // Daarna zetten we de door de user gekozen norm.
-        setNorm(norm);
+        await execute("file.new");
+        if (norm !== "isso51") await execute("norm.set", { norm });
         onClose();
         onNavigate?.("/project");
         addToast(t("newProject"), "info");
@@ -222,7 +204,7 @@ export default function Backstage({
         console.error("[backstage] handleNormConfirm failed:", err);
       }
     },
-    [resetToExample, setNorm, onClose, onNavigate, addToast, t],
+    [onClose, onNavigate, addToast, t],
   );
 
   // Vabi import handler — momenteel disabled in de UI omdat de Vabi-keten
@@ -235,126 +217,15 @@ export default function Backstage({
     onNavigate?.("/projects");
   }, [onClose, onNavigate]);
 
-  const loadLocalProject = useCallback(
-    async (file?: File) => {
-      try {
-        const opened = file ? null : await openInInstaller();
-        if (!opened && !file) return;
-        const text = opened ? opened.json : await file!.text();
-        const name = opened ? opened.name : file!.name;
-        const imported = openProjectFile(text, (p) =>
-          useDocumentsStore.getState().newTab(p.info?.name || name));
-
-        // Thermal import detected — redirect to wizard with raw JSON
-        if (imported.type === "thermal") {
-          onClose();
-          onNavigate?.("/import/thermal");
-          // Store raw JSON in sessionStorage so the wizard can pick it up
-          sessionStorage.setItem("thermalImportJson", imported.rawJson);
-          addToast("Thermal import gedetecteerd — wizard geopend", "info");
-          return;
-        }
-
-        // Regular project import
-        extractAndLinkConstructions(imported.project);
-        setProject(imported.project, {
-          norm: imported.norm,
-          isso53Building: imported.isso53?.building,
-          isso53Rooms: imported.isso53?.rooms,
-          sharedExtra: imported.sharedExtra,
-          ventilation: imported.ventilation,
-        });
-        if (opened) useProjectStore.setState({ installerDocumentId: opened.id });
-        if (imported.result) {
-          useProjectStore.getState().setResult(imported.result);
-        }
-        // Track in recent files (file-input has no absolute path in browser,
-        // so we record just the file name + project name).
-        useRecentFilesStore.getState().push({
-          name: imported.project.info.name || name,
-          fileName: name,
-        });
-        onClose();
-        onNavigate?.(openedProjectRoute(imported.project));
-        addToast(t("opened"), "success");
-      } catch (err) {
-        addToast(
-          `${t("importError")}: ${err instanceof Error ? err.message : String(err)}`,
-          "error",
-        );
-      }
-
+  const openAndShow = useCallback(
+    async (path?: string) => {
+      const route = await openProject(path);
+      if (!route) return;
+      onClose();
+      onNavigate?.(route);
     },
-    [setProject, onClose, onNavigate, addToast, t],
+    [onClose, onNavigate],
   );
-
-  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (file) void loadLocalProject(file);
-  };
-
-  const handleOpenLocal = useCallback(async () => {
-    if (hasInstallerOpen()) return loadLocalProject();
-    // Tauri: native open dialog met .ifcenergy filter — geeft een echt pad
-    // terug zodat de recent-files-lijst persistent kan refereren.
-    if (isTauri()) {
-      try {
-        const [{ open }, { readTextFile }] = await Promise.all([
-          import("@tauri-apps/plugin-dialog"),
-          import("@tauri-apps/plugin-fs"),
-        ]);
-        const selected = await open({
-          multiple: false,
-          filters: [
-            {
-              name: "Open Bouwlab Project",
-              extensions: ["ifcenergy", "json", "isso51.json"],
-            },
-          ],
-        });
-        if (!selected || Array.isArray(selected)) return;
-        const text = await readTextFile(selected);
-        const imported = openProjectFile(text, (p) =>
-          useDocumentsStore.getState().newTab(p.info?.name || selected.split(/[\\/]/).pop()));
-        if (imported.type === "thermal") {
-          addToast(
-            "Thermal import gedetecteerd — open via de wizard i.p.v. Bestand",
-            "info",
-          );
-          return;
-        }
-        extractAndLinkConstructions(imported.project);
-        setProject(imported.project, {
-          norm: imported.norm,
-          isso53Building: imported.isso53?.building,
-          isso53Rooms: imported.isso53?.rooms,
-          sharedExtra: imported.sharedExtra,
-          ventilation: imported.ventilation,
-        });
-        useProjectStore.getState().setCurrentLocalPath(selected);
-        if (imported.result) {
-          useProjectStore.getState().setResult(imported.result);
-        }
-        const fileName = selected.split(/[\\/]/).pop() ?? "project.ifcenergy";
-        useRecentFilesStore.getState().push({
-          name: imported.project.info.name || fileName,
-          fileName,
-          path: selected,
-        });
-        onClose();
-        onNavigate?.(openedProjectRoute(imported.project));
-        addToast(t("opened"), "success");
-        return;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        addToast(`${t("importError")}: ${msg}`, "error");
-        return;
-      }
-    }
-    // Browser fallback: hidden file input
-    fileInputRef.current?.click();
-  }, [loadLocalProject, setProject, onClose, onNavigate, addToast, t]);
 
   const recent = useRecentFilesStore((s) => s.recent);
   const removeRecent = useRecentFilesStore((s) => s.remove);
@@ -362,56 +233,14 @@ export default function Backstage({
 
   const handleOpenRecent = useCallback(
     async (entry: RecentFile) => {
-      // Tauri path: lees via plugin-fs als we een absoluut pad hebben
-      if (entry.path && isTauri()) {
-        try {
-          const { readTextFile } = await import("@tauri-apps/plugin-fs");
-          const text = await readTextFile(entry.path);
-          const imported = openProjectFile(text, (p) =>
-            useDocumentsStore.getState().newTab(p.info?.name || entry.fileName));
-          if (imported.type === "thermal") {
-            addToast(
-              "Recent: thermal-import bestand, open via Bestand → Openen",
-              "info",
-            );
-            return;
-          }
-          extractAndLinkConstructions(imported.project);
-          setProject(imported.project, {
-            norm: imported.norm,
-            isso53Building: imported.isso53?.building,
-            isso53Rooms: imported.isso53?.rooms,
-            sharedExtra: imported.sharedExtra,
-            ventilation: imported.ventilation,
-          });
-          useProjectStore.getState().setCurrentLocalPath(entry.path);
-          if (imported.result) {
-            useProjectStore.getState().setResult(imported.result);
-          }
-          useRecentFilesStore.getState().push({
-            name: imported.project.info.name || entry.fileName,
-            fileName: entry.fileName,
-            path: entry.path,
-          });
-          onClose();
-          onNavigate?.(openedProjectRoute(imported.project));
-          addToast(t("opened"), "success");
-          return;
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          addToast(`Recent openen mislukt: ${msg}`, "error");
-          // Fall through to the file-picker hint below.
-        }
+      if (entry.path && isTauri()) return openAndShow(entry.path);
+      // In een browser is een pad alleen een naam: de gebruiker kiest opnieuw.
+      if (!hasInstallerOpen()) {
+        addToast("Kies het bestand opnieuw — recent-lijst houdt geen browser-pad bij.", "info");
       }
-      if (hasInstallerOpen()) return loadLocalProject();
-      // Browser of geen pad: trigger de file-input zodat user opnieuw selecteert
-      addToast(
-        "Kies het bestand opnieuw — recent-lijst houdt geen browser-pad bij.",
-        "info",
-      );
-      fileInputRef.current?.click();
+      return openAndShow();
     },
-    [loadLocalProject, setProject, onClose, onNavigate, addToast, t],
+    [openAndShow, addToast],
   );
 
   const handleSaveAsServer = useCallback(async () => {
@@ -429,11 +258,16 @@ export default function Backstage({
     }
   }, [project, onClose, addToast, reportSaveError, t]);
 
-  const handleClose = useCallback(() => {
-    reset();
+  const handleClose = useCallback(async () => {
+    try {
+      await execute("file.close");
+    } catch (err) {
+      if (err instanceof NotNow) return;
+      throw err;
+    }
     onClose();
     addToast(t("closed"), "info");
-  }, [reset, onClose, addToast, t]);
+  }, [onClose, addToast, t]);
 
   if (!open) return null;
 
@@ -487,7 +321,7 @@ export default function Backstage({
               <SubMenuItem
                 icon={ICONS.file}
                 label={t("localFile")}
-                onClick={handleOpenLocal}
+                onClick={() => void openAndShow()}
               />
               {!isWeb && (
                 <SubMenuItem
@@ -688,14 +522,6 @@ export default function Backstage({
         </div>
       )}
 
-      {/* Hidden file input for local open */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".ifcenergy,.json,.isso51.json"
-        onChange={handleFileSelected}
-        style={{ display: "none" }}
-      />
       </div>
 
       {/* Fase 2 ISSO 53: norm-keuze modal — getoond bij Bestand → Nieuw. */}

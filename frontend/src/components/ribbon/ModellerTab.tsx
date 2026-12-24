@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 import { useModellerToolStore } from "../../store/modellerToolStore";
-import { useModellerStore } from "../modeller/modellerStore";
+import { runCommand } from "../../openaec-kit/session";
 import type { ModellerTool, SnapMode } from "../modeller/types";
 import { FLOOR_LABELS } from "../modeller/exampleData";
 
@@ -122,8 +122,6 @@ function ModelSubTab() {
   const { t } = useTranslation("ribbon");
   const tool = useModellerToolStore((s) => s.tool);
   const setTool = useModellerToolStore((s) => s.setTool);
-  const undo = useModellerStore((s) => s.undo);
-  const redo = useModellerStore((s) => s.redo);
 
   const dispatch = (eventName: string) => () => {
     window.dispatchEvent(new CustomEvent(eventName));
@@ -133,8 +131,8 @@ function ModelSubTab() {
     <>
       <Group label="">
         <div className="flex h-full flex-col items-center justify-center gap-1">
-          <SmallBtn icon={Undo2} label={t("modeller.undo")} onClick={undo} title="Ctrl+Z" />
-          <SmallBtn icon={Redo2} label={t("modeller.redo")} onClick={redo} title="Ctrl+Y" />
+          <SmallBtn icon={Undo2} label={t("modeller.undo")} onClick={() => runCommand("edit.undo")} title="Ctrl+Z" />
+          <SmallBtn icon={Redo2} label={t("modeller.redo")} onClick={() => runCommand("edit.redo")} title="Ctrl+Y" />
           <SmallBtn icon={Trash2} label={t("modeller.clear")} onClick={dispatch("modeller:clear-view")} />
         </div>
       </Group>

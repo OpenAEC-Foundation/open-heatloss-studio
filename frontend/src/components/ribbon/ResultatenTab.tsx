@@ -7,7 +7,7 @@ import { reportIcon, exportIcon } from "./icons";
 import { useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
 import { useModellerStore } from "../modeller/modellerStore";
-import { exportIfcEnergy } from "../../lib/importExport";
+import { saveProject } from "../../lib/openProject";
 import { buildReportData } from "../../lib/reportBuilder";
 import { buildIsso53Report } from "../../lib/isso53ReportBuilder";
 import type { ProjectResult } from "../../types";
@@ -68,11 +68,6 @@ export default function ResultatenTab() {
     addToast,
   ]);
 
-  const handleExport = useCallback(() => {
-    exportIfcEnergy(project, result as ProjectResult | null);
-    addToast(i18next.t("projectExported"), "success");
-  }, [project, result, addToast]);
-
   return (
     <>
       <RibbonGroup label={t("resultaten.report")}>
@@ -87,7 +82,7 @@ export default function ResultatenTab() {
         <RibbonButton
           icon={exportIcon}
           label={t("resultaten.exportJson")}
-          onClick={handleExport}
+          onClick={() => void saveProject(true)}
         />
       </RibbonGroup>
     </>

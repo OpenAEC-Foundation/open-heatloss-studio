@@ -408,10 +408,9 @@ export function applyEditsToProject(
 // ---------------------------------------------------------------------------
 
 /**
- * Shape accepted by `modellerStore.ensureProjectConstruction`. Kept in sync
- * with the store's signature so we don't need to import the store type here.
+ * A project construction that has no id yet.
  */
-type EnsureProjectConstructionInput = {
+export type EnsureProjectConstructionInput = {
   name: string;
   category: CatalogueCategory;
   materialType: MaterialType;
@@ -422,7 +421,7 @@ type EnsureProjectConstructionInput = {
 
 /**
  * Convert thermal-import catalog entries to ProjectConstructions and add them
- * to the modellerStore via the `ensureProjectConstruction` callback. Returns a
+ * to the project via the `ensureProjectConstruction` callback. Returns a
  * Map from catalog entry id (e.g. "cat-3") to the assigned project
  * construction id (e.g. "proj-<uuid>").
  *

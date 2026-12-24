@@ -4,7 +4,8 @@
 // through the app as text: a number in JavaScript loses digits. A file that is not text is `data:;base64,…`.
 import type { By } from "./session";
 
-export const inApp = "__TAURI_INTERNALS__" in globalThis;
+/** This is the app, not a browser. A page in a frame of another Tauri app has its internals too, but not its commands. */
+export const inApp = "__TAURI_INTERNALS__" in globalThis && globalThis.self === globalThis.top;
 
 /** The file a document came from (openaec_file::Opened): its text, and what the tool made of it right then. */
 export interface Opened {
@@ -12,6 +13,16 @@ export interface Opened {
   text: string;
   base: string;
 }
+
+/** Where the browser version has its files when that is not the downloads, such as an app that has this one in a frame. */
+export interface Elsewhere {
+  /** Let the person choose one of these kinds; null when they did not. Without it, or without an answer, the browser asks. */
+  open?(kinds: string[]): Promise<{ path: string; text: string } | null> | undefined;
+  /** Gives the path it got, or null when the person did not choose one. A path that is new is one that `open` never gave. */
+  write(path: string, text: string): Promise<string | null>;
+}
+let elsewhere: () => Elsewhere | undefined = () => undefined;
+export const filesElsewhere = (where: () => Elsewhere | undefined) => void (elsewhere = where);
 
 const invoke = async <T>(command: string, params: Record<string, unknown>): Promise<T> => (await import("@tauri-apps/api/core")).invoke<T>(command, params);
 
@@ -35,7 +46,13 @@ const toText = (data: Uint8Array) => {
 const picked = new Map<string, Uint8Array>();
 export const downloaded = (name: string) => (picked.has(name) ? toText(picked.get(name)!) : undefined);
 
-function pick(kinds: string[]): Promise<string | null> {
+async function pick(kinds: string[]): Promise<string | null> {
+  const asked = elsewhere()?.open?.(kinds);
+  if (asked) {
+    const file = await asked;
+    if (file) picked.set(file.path, toBytes(file.text));
+    return file && file.path;
+  }
   return new Promise((resolve) => {
     const field = Object.assign(document.createElement("input"), { type: "file", accept: kinds.map((k) => `.${k}`).join() });
     field.onchange = async () => {
@@ -78,13 +95,16 @@ interface Save {
   by: By;
 }
 
-export async function saveDocument({ path, opened, ours, separate, overwrite, by }: Save): Promise<{ path: string; opened: Opened; merged: boolean }> {
+export async function saveDocument({ path, opened, ours, separate, overwrite, by }: Save): Promise<{ path: string; opened: Opened; merged: boolean } | null> {
   if (inApp) return invoke("document_save", { path, opened, ours, separate, overwrite, assistant: by === "assistant" });
   // A download is a new file, with everything that was in the opened one.
   const same = opened && /\.ifcx$/i.test(opened.path) && /\.ifcx$/i.test(path);
   const text = same ? await merged(opened, ours, separate) : ours;
-  download(path, toBytes(text));
-  return { path, opened: { path, text, base: ours }, merged: false };
+  const place = elsewhere();
+  const to = place ? await place.write(path, text) : path;
+  if (!to) return null;
+  if (!place) download(path, toBytes(text));
+  return { path: to, opened: { path: to, text, base: ours }, merged: false };
 }
 
 export async function readBytes(path: string, assistant: boolean): Promise<Uint8Array> {

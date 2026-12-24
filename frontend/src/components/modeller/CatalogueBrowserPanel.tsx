@@ -10,6 +10,7 @@ import {
   CATALOGUE_CATEGORY_LABELS,
   type CatalogueCategory,
 } from "../../lib/constructionCatalogue";
+import { copyFromCatalogue } from "../../lib/copyFromCatalogue";
 
 const CATEGORY_ORDER: CatalogueCategory[] = [
   "wanden",
@@ -23,7 +24,6 @@ export function CatalogueBrowserPanel() {
   const projectConstructions = useModellerStore(
     (s) => s.projectConstructions,
   );
-  const copyFromCatalogue = useModellerStore((s) => s.copyFromCatalogue);
   const [search, setSearch] = useState("");
 
   // Group by category

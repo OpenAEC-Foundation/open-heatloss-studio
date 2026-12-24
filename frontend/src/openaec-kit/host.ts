@@ -34,7 +34,7 @@ export const callInBrowser = (call: Call) => void (inBrowser = call);
 
 const inWindow: Files = {
   call: async <T,>(name: string, input: unknown = null) => {
-    if (!("__TAURI_INTERNALS__" in globalThis)) return (await inBrowser(name, input)) as T;
+    if (!(await import("./file")).inApp) return (await inBrowser(name, input)) as T;
     const { invoke } = await import("@tauri-apps/api/core");
     return JSON.parse(await invoke<string>("host_call", { name, input: JSON.stringify(input) })) as T;
   },

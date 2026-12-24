@@ -39,6 +39,7 @@ import {
 import { formatDecimals } from "../../lib/formatNumber";
 import { Button } from "../ui/Button";
 import { UnitCapacitySummary, flowDisplayLabel } from "./shared";
+import { Field } from "../../openaec-kit/Field";
 
 // ---------------------------------------------------------------------------
 // Props
@@ -468,16 +469,14 @@ export function UnitsCard({
                   {capacityLabel(u.capaciteitM3h)}
                 </td>
                 <td className="px-2 py-1.5 text-right">
-                  <input
+                  <Field
                     type="number"
                     min={1}
                     step={1}
                     value={aantal}
-                    onChange={(e) => {
-                      const n = Math.floor(Number(e.target.value));
-                      if (Number.isFinite(n) && n >= 1) {
-                        onSetAssignment(u.id, n);
-                      }
+                    parse={(text) => Math.floor(Number(text))}
+                    onSend={(n) => {
+                      if (n >= 1) onSetAssignment(u.id, n);
                     }}
                     className="w-14 rounded border border-primary/20 bg-surface px-1.5 py-0.5 text-right text-xs tabular-nums text-on-surface"
                   />

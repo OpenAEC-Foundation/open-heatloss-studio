@@ -1,0 +1,214 @@
+/** The one session behind the screen: tabs, the server, the Installer and what an older version left in the browser. */
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const stored = vi.hoisted(() => {
+  const items = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) });
+  return items;
+});
+vi.mock("./keepDocuments", async (original) => {
+  const { olderDocuments } = await original<typeof import("./keepDocuments")>();
+  return { olderDocuments, keepDocuments: { load: async () => olderDocuments(), save: async () => {} } };
+});
+
+import { EXAMPLE_ROOMS } from "../components/modeller/exampleData";
+import { useModellerStore } from "../components/modeller/modellerStore";
+import { emptyDocument } from "../module/document";
+import { makeEverything } from "../module/everything";
+import { getProject, write } from "../module/module";
+import { execute, getState } from "../openaec-kit/session";
+import { useProjectStore } from "../store/projectStore";
+import { useSaveStatusStore } from "../store/saveStatusStore";
+import { logoutRedirect } from "./auth";
+import { ConflictError, SessionExpiredError } from "./backend";
+import { browserCall, IncompleteError, isIncomplete } from "./browserCalls";
+import { acceptInstallerChannel, hasInstallerOpen, hasInstallerSave } from "./installerSave";
+import { openedProjectRoute, openProject, saveProject } from "./openProject";
+import { reloadServerProject, saveExistingServerProject, saveNewServerProject, showServerProject } from "./serverProjects";
+import { startHeatloss } from "./startSession";
+
+const shown = () => useProjectStore.getState();
+const status = () => useSaveStatusStore.getState().status;
+const answers = (...list: { body?: unknown; status?: number }[]) => {
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => {
+    const { body = {}, status = 200 } = list.length > 1 ? list.shift()! : list[0]!;
+    return { ok: status < 400, redirected: false, status, statusText: "", headers: { get: () => "application/json" }, json: async () => body };
+  });
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+};
+const bare = (name: string) => ({ ...emptyDocument("p").project, info: { name } });
+const show = (id: string, name: string, result: unknown = null) =>
+  showServerProject(id, { project_data: bare(name) as never, result_data: result as never, updated_at: "2026-06-10 10:00:00" });
+
+beforeAll(async () => {
+  const project = { project: bare("Vorige keer"), norm: "isso51", isDirty: false, activeProjectId: "srv-1", serverUpdatedAt: "toen" };
+  stored.set("isso51-project", JSON.stringify({ state: project }));
+  stored.set("isso51-modeller", JSON.stringify({ state: { rooms: EXAMPLE_ROOMS, windows: [], doors: [] } }));
+  stored.set("ohs-documents", JSON.stringify({ state: {
+    tabs: [{ id: "a", name: "A" }, { id: "b", name: "B" }], activeId: "b",
+    snapshots: { a: { project: { project: bare("Andere tab"), isDirty: true }, modeller: {} } },
+  } }));
+  await startHeatloss();
+});
+
+it("shows the tabs that an older version left in the browser", () => {
+  expect(getState().documents.map((d) => [d.name, d.unsaved])).toEqual([["Andere tab", true], ["Vorige keer", false]]);
+  expect(shown().project.info.name).toBe("Vorige keer");
+  expect(shown().activeProjectId).toBe("srv-1");
+  // Nobody drew the example rooms.
+  expect(useModellerStore.getState().rooms).toEqual([]);
+});
+
+describe("with a session", () => {
+  beforeEach(async () => {
+    vi.unstubAllGlobals();
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+    while (getState().documents.length) await execute("file.close", { discard: true });
+    await execute("file.new");
+    useSaveStatusStore.getState().resetStatus();
+  });
+
+  it("the server gets everything, and gives it back on another computer", async () => {
+    await makeEverything((id, params) => execute(id, params));
+    const before = JSON.parse(write("json"));
+    const fetch = answers({ body: { id: "nieuw", name: "x" } });
+    await saveNewServerProject("x");
+    const { project_data } = JSON.parse(String(fetch.mock.calls[0]![1]!.body));
+    expect(shown()).toMatchObject({ activeProjectId: "nieuw", isDirty: false });
+    expect(status()).toBe("saved");
+    await execute("file.close");
+    await showServerProject("nieuw", { project_data, result_data: null, updated_at: "nu" });
+    expect(shown()).toMatchObject({ activeProjectId: "nieuw", serverUpdatedAt: "nu", isDirty: false });
+    expect(JSON.parse(write("json"))).toEqual(before);
+  });
+
+  it("a row of an old version has its result beside it", async () => {
+    await show("oud", "Oud", { rooms: [], summary: { connection_capacity: 9999 } });
+    expect(shown().result).toMatchObject({ summary: { connection_capacity: 9999 } });
+    expect(shown()).toMatchObject({ norm: "isso51", isso53Rooms: {}, isDirty: false });
+  });
+
+  it("saving too late, after another tab came to the front, does nothing", async () => {
+    await show("A", "Project A");
+    await show("B", "Project B");
+    const fetch = answers({ body: { updated_at: "x" } });
+    expect(await saveExistingServerProject("A")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(status()).toBe("idle");
+    expect((await saveExistingServerProject("B"))?.updated_at).toBe("x");
+    expect(shown().serverUpdatedAt).toBe("x");
+    await execute("document.select", { index: 0 });
+    expect(shown()).toMatchObject({ activeProjectId: "A", serverUpdatedAt: "2026-06-10 10:00:00" });
+    expect(status()).toBe("idle");
+  });
+
+  it("what changes while it saves is still unsaved", async () => {
+    await show("A", "Project A");
+    let answer!: () => void;
+    vi.stubGlobal("fetch", () => new Promise((resolve) => {
+      answer = () => resolve({ ok: true, redirected: false, status: 200, headers: { get: () => "application/json" }, json: async () => ({ updated_at: "x" }) });
+    }));
+    const saving = saveExistingServerProject("A");
+    await vi.waitFor(() => expect(answer).toBeTypeOf("function"));
+    await execute("project.update", { name: "Later" });
+    answer();
+    await saving;
+    expect(shown().isDirty).toBe(true);
+  });
+
+  it("an expired session takes the tie with the server away, not the work", async () => {
+    await show("A", "Project van A");
+    await execute("project.update", { client: "K" });
+    answers({ status: 401 });
+    await expect(saveExistingServerProject("A")).rejects.toThrowError(SessionExpiredError);
+    expect(shown()).toMatchObject({ activeProjectId: null, serverUpdatedAt: null, hasConflict: false, isDirty: true });
+    expect(shown().project.info).toMatchObject({ name: "Project van A", client: "K" });
+    expect(status()).toBe("idle");
+  });
+
+  it("logging out does too", async () => {
+    await show("A", "Project van A");
+    const assign = vi.fn();
+    vi.stubGlobal("window", { location: { assign } });
+    logoutRedirect();
+    expect(shown().activeProjectId).toBeNull();
+    expect(shown().project.info.name).toBe("Project van A");
+    expect(assign).toHaveBeenCalledWith("/outpost.goauthentik.io/sign_out");
+  });
+
+  it("a conflict is shown, and loading the version of the server takes its place", async () => {
+    await show("A", "Van mij");
+    await execute("project.update", { client: "K" });
+    answers({ status: 409 });
+    await expect(saveExistingServerProject("A")).rejects.toThrowError(ConflictError);
+    expect(shown().hasConflict).toBe(true);
+    const tabs = getState().documents.length;
+    answers({ body: { project_data: bare("Van de server"), result_data: null, updated_at: "later" } });
+    await reloadServerProject("A");
+    expect(getState().documents).toHaveLength(tabs);
+    expect(shown()).toMatchObject({ hasConflict: false, serverUpdatedAt: "later", isDirty: false });
+    expect(shown().project.info.name).toBe("Van de server");
+  });
+
+  it("the page that opens fits what is in the file", async () => {
+    expect(openedProjectRoute()).toBe("/rooms");
+    const { id } = (await execute("construction.add", { name: "W", category: "wanden", materialType: "masonry", verticalPosition: "wall", layers: [{ materialId: "pir", thickness: 100 }] })) as { id: string };
+    expect(openedProjectRoute()).toBe(`/rc?editProject=${id}`);
+    await execute("rcSheet.update", { sheet: { layers: [], category: "wanden", materialType: "masonry" } });
+    expect(getProject().model.rcDraft).toBeTruthy();
+    expect(openedProjectRoute()).toBe("/rc");
+  });
+});
+
+it("in the Installer its files are used, also in more than one tab, and cancelling saves nothing", async () => {
+  const parent = {};
+  vi.stubGlobal("window", { parent });
+  const { port1, port2 } = new MessageChannel();
+  const saves: { id: string; suggested: string; json: string; saveAs: boolean }[] = [];
+  try {
+    const event = { data: { type: "openaec.heatloss.save.v1", open: true }, source: parent, ports: [port1], origin: "http://tauri.localhost" };
+    acceptInstallerChannel({ ...event, origin: "https://example.com" } as unknown as MessageEvent);
+    acceptInstallerChannel({ ...event, source: {} } as unknown as MessageEvent);
+    expect(hasInstallerSave()).toBe(false);
+    acceptInstallerChannel(event as unknown as MessageEvent);
+    expect(hasInstallerOpen()).toBe(true);
+
+    let cancel = false;
+    let opened = "";
+    port2.onmessage = ({ data, ports }) => {
+      if (data.action !== "open") saves.push(data);
+      ports[0]!.postMessage(data.action === "open" ? { opened: { id: opened, name: "zelfde.ifcenergy", json: saves[0]!.json } } : { name: cancel ? null : data.suggested });
+      ports[0]!.close();
+    };
+    await execute("file.new");
+    await execute("project.update", { name: "Woning" });
+    expect(await saveProject()).toBe(true);
+    expect(saves[0]).toMatchObject({ suggested: "Woning.ifcenergy", saveAs: true });
+    expect(getState().unsaved).toBe(false);
+
+    for (opened of ["een", "twee"]) expect(await openProject()).toBe("/rooms");
+    const [een, twee] = getState().documents.slice(-2);
+    expect([een!.path, twee!.path]).toEqual(["een/zelfde.ifcenergy", "twee/zelfde.ifcenergy"]);
+    await execute("project.update", { client: "K" });
+    cancel = true;
+    expect(await saveProject()).toBe(false);
+    expect(getState().unsaved).toBe(true);
+    cancel = false;
+    expect(await saveProject()).toBe(true);
+    expect(saves.at(-1)).toMatchObject({ id: "twee", saveAs: false });
+  } finally {
+    port1.close();
+    port2.close();
+  }
+});
+
+it("the server calculates in a browser, and says when input is missing", async () => {
+  const fetch = answers({ body: { ok: 1 } }, { status: 422, body: { detail: "geen energie" } }, { status: 500, body: { detail: "stuk" } });
+  expect(await browserCall("compute_beng", { project: 1 })).toEqual({ ok: 1 });
+  expect(fetch.mock.calls[0]![0]).toMatch(/\/beng\/calculate$/);
+  await expect(browserCall("compute_beng", {})).rejects.toThrowError(IncompleteError);
+  await expect(browserCall("compute_beng", {})).rejects.toThrowError("stuk");
+  expect(isIncomplete(new Error("Het energie-invoerblok ontbreekt"))).toBe(true);
+  expect(isIncomplete(new Error("stuk"))).toBe(false);
+});

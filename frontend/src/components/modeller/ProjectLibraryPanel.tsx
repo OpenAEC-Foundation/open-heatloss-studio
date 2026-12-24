@@ -11,6 +11,7 @@ import {
   type CatalogueCategory,
 } from "../../lib/constructionCatalogue";
 import { calculateRc } from "../../lib/rcCalculation";
+import { runCommand } from "../../openaec-kit/session";
 
 const CATEGORY_ORDER: CatalogueCategory[] = [
   "wanden",
@@ -19,12 +20,11 @@ const CATEGORY_ORDER: CatalogueCategory[] = [
   "kozijnen_vullingen",
 ];
 
+const removeProjectConstruction = (id: string) => runCommand("construction.remove", { id });
+
 export function ProjectLibraryPanel() {
   const projectConstructions = useModellerStore(
     (s) => s.projectConstructions,
-  );
-  const removeProjectConstruction = useModellerStore(
-    (s) => s.removeProjectConstruction,
   );
 
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);

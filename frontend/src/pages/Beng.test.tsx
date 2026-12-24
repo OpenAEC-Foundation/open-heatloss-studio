@@ -15,7 +15,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import nlCommon from "../i18n/locales/nl/common.json";
 import { Beng } from "./Beng";
-import { useProjectStore } from "../store/projectStore";
 
 beforeAll(async () => {
   await i18next.use(initReactI18next).init({
@@ -26,7 +25,6 @@ beforeAll(async () => {
     interpolation: { escapeValue: false },
     initImmediate: false,
   });
-  useProjectStore.getState().reset();
 });
 
 describe("BENG-pagina", () => {

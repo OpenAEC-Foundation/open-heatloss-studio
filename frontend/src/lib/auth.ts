@@ -6,7 +6,7 @@
  * endpoints — there is no JS-side session state to keep.
  */
 import { API_PREFIX } from "./constants";
-import { useProjectStore } from "../store/projectStore";
+import { clearServerBindings } from "../store/projectStore";
 
 /** User profile returned by `GET /api/v1/me`. */
 export interface AuthProfile {
@@ -65,6 +65,6 @@ export function logoutRedirect(): void {
   // `serverUpdatedAt` worden gepersisteerd in localStorage en zouden op een
   // gedeelde browser anders overerven naar de volgende ingelogde gebruiker.
   // Het project zelf blijft in de store — er gaat geen werk verloren.
-  useProjectStore.getState().clearServerBinding();
+  clearServerBindings();
   window.location.assign("/outpost.goauthentik.io/sign_out");
 }

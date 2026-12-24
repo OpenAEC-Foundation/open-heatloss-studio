@@ -11,7 +11,7 @@ import Konva from "konva";
 import type { ModelRoom, ModelWindow, ModelDoor, ModellerTool, Point2D, SnapSettings, Selection, WallBoundaryType } from "./types";
 import { pointInPolygon, polygonArea, polygonCenter, getSharedEdges, segmentsShareEdge, computeWallSegments, edgeToSegmentMap } from "./geometry";
 import type { WallSegment } from "./geometry";
-import type { UnderlayImage } from "./modellerStore";
+import type { UnderlayImage } from "./types";
 import type {
   VentilationTerminal,
   VentilationTerminalType,

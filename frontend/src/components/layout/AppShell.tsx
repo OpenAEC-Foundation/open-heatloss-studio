@@ -1,21 +1,13 @@
-import { useDocumentsStore } from "../../store/documentsStore";
 import { useState, useEffect, useCallback, type ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 
 import { isTauri } from "../../lib/backend";
-import {
-  exportIfcEnergy,
-  openProjectFile,
-  openedProjectRoute,
-  extractAndLinkConstructions,
-} from "../../lib/importExport";
+import { openProject, saveProject } from "../../lib/openProject";
+import { execute, runCommand } from "../../openaec-kit/session";
 import { useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
-import { useRecentFilesStore } from "../../store/recentFilesStore";
-import type { ProjectResult } from "../../types";
 import i18next from "../../i18n/config";
 import { getSetting } from "../../tauriStore";
-import { useModellerStore } from "../modeller/modellerStore";
 import TitleBar from "../TitleBar";
 import TabBar from "../TabBar";
 import Ribbon from "../ribbon/Ribbon";
@@ -70,8 +62,7 @@ export function AppShell({ children }: AppShellProps) {
 
   // ─── File-association handling ────────────────────────────────────────
   // When Windows opens a `.ifcenergy` file via double-click, Tauri's backend
-  // emits an `open-file` event with the absolute path. Listen once and run
-  // the same import pipeline as Bestand → Openen → Lokaal bestand.
+  // emits an `open-file` event with the absolute path.
   useEffect(() => {
     if (!isTauri()) return;
     let unlisten: (() => void) | undefined;
@@ -79,53 +70,14 @@ export function AppShell({ children }: AppShellProps) {
 
     (async () => {
       try {
-        const [{ listen }, { readTextFile }, { invoke }] = await Promise.all([
+        const [{ listen }, { invoke }] = await Promise.all([
           import("@tauri-apps/api/event"),
-          import("@tauri-apps/plugin-fs"),
           import("@tauri-apps/api/core"),
         ]);
 
-        // Helper that imports the project at `path` and routes the user
-        // to /rooms — identical to Backstage.handleFileSelected.
         const importPath = async (path: string) => {
-          try {
-            const text = await readTextFile(path);
-            const imported = openProjectFile(text, (p) =>
-              useDocumentsStore.getState().newTab(p.info?.name || path.split(/[\\/]/).pop()));
-            if (imported.type === "thermal") {
-              addToast(
-                "Thermal import — open via de wizard i.p.v. dubbelklik",
-                "info",
-              );
-              return;
-            }
-            extractAndLinkConstructions(imported.project);
-            useProjectStore.getState().setProject(imported.project, {
-              norm: imported.norm,
-              isso53Building: imported.isso53?.building,
-              isso53Rooms: imported.isso53?.rooms,
-              sharedExtra: imported.sharedExtra,
-              ventilation: imported.ventilation,
-            });
-            // setProject reset currentLocalPath naar null; daarna pas
-            // het echte pad zetten zodat Bestand → Opslaan stil terug-
-            // schrijft naar dit bestand.
-            useProjectStore.getState().setCurrentLocalPath(path);
-            if (imported.result) {
-              useProjectStore.getState().setResult(imported.result);
-            }
-            const fileName = path.split(/[\\/]/).pop() ?? "project.ifcenergy";
-            useRecentFilesStore.getState().push({
-              name: imported.project.info.name || fileName,
-              fileName,
-              path,
-            });
-            navigate(openedProjectRoute(imported.project));
-            addToast(i18next.t("backstage:opened"), "success");
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            addToast(`Openen mislukt: ${msg}`, "error");
-          }
+          const route = await openProject(path);
+          if (route) navigate(route);
         };
 
         // 1. Cold-launch: check if argv carried a path
@@ -146,7 +98,7 @@ export function AppShell({ children }: AppShellProps) {
           }
         });
       } catch {
-        // Event API or fs plugin failed to load — silently skip
+        // Event API failed to load — silently skip
       }
     })();
 
@@ -154,30 +106,13 @@ export function AppShell({ children }: AppShellProps) {
       cancelled = true;
       if (unlisten) unlisten();
     };
-  }, [navigate, addToast]);
+  }, [navigate]);
 
   // Bestand, werkbalk en sneltoetsen gebruiken dezelfde lokale opslag.
   // Alleen de expliciete serveroptie in het menu schrijft naar de server.
   const performSave = useCallback(async (saveAs = false) => {
-    const state = useProjectStore.getState();
-    try {
-      const targetPath = saveAs ? undefined : state.currentLocalPath;
-      const writtenPath = await exportIfcEnergy(
-        state.project,
-        state.result as ProjectResult | null,
-        targetPath,
-        saveAs,
-      );
-      if (writtenPath) {
-        useProjectStore.getState().setCurrentLocalPath(writtenPath);
-        addToast("Opgeslagen in " + writtenPath, "success", 6000);
-      }
-      setBackstageOpen(false);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      addToast(`Opslaan mislukt: ${msg}`, "error");
-    }
-  }, [addToast]);
+    if (await saveProject(saveAs)) setBackstageOpen(false);
+  }, []);
 
   // --- Global keyboard shortcuts ---
   const handleKeyDown = useCallback(
@@ -196,10 +131,10 @@ export function AppShell({ children }: AppShellProps) {
 
       if (ctrl && !e.shiftKey && e.key === "n") {
         e.preventDefault();
-        useProjectStore.getState().reset();
-        useModellerStore.getState().resetToExample();
-        navigate("/project");
-        addToast(i18next.t("newProject"), "info");
+        void execute("file.new").then(() => {
+          navigate("/project");
+          addToast(i18next.t("newProject"), "info");
+        });
         return;
       }
 
@@ -212,25 +147,17 @@ export function AppShell({ children }: AppShellProps) {
       // Undo/Redo
       if (ctrl && !e.shiftKey && e.key === "z") {
         e.preventDefault();
-        if (location.pathname === "/modeller") {
-          useModellerStore.getState().undo();
-        } else {
-          useProjectStore.getState().undo();
-        }
+        runCommand("edit.undo");
         return;
       }
 
       if (ctrl && (e.key === "y" || (e.shiftKey && e.key === "Z"))) {
         e.preventDefault();
-        if (location.pathname === "/modeller") {
-          useModellerStore.getState().redo();
-        } else {
-          useProjectStore.getState().redo();
-        }
+        runCommand("edit.redo");
         return;
       }
     },
-    [navigate, addToast, location.pathname, performSave],
+    [navigate, addToast, performSave],
   );
 
   useEffect(() => {

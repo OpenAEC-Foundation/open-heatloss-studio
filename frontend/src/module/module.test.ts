@@ -1,0 +1,338 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Params } from "../openaec-kit/session";
+import type { Room } from "../types";
+
+const rust = vi.hoisted(() => {
+  const answers: Record<string, unknown> = {};
+  (globalThis as Record<string, unknown>).openaecHost = {
+    call: async (name: string) => { if (!(name in answers)) throw new Error(`no ${name}`); return structuredClone(answers[name]); },
+    readBytes: async () => new Uint8Array([1, 2, 3]),
+  };
+  return answers;
+});
+
+import list from "./commands.json";
+import { commands } from "./commands";
+import { emptyDocument, inputHash, outdated } from "./document";
+import { makeEverything } from "./everything";
+import { create, getProject, open, run, write } from "./module";
+import { schemas } from "./schemas";
+
+const inspect = () => structuredClone(getProject());
+/** What is in the document, without what only the file knows. */
+const content = () => {
+  const { paths: _, older: __, ...rest } = inspect();
+  // The file has these with their room, so between rooms their order can change.
+  const byRoom = (a: { roomId: string; id?: string }, b: { roomId: string; id?: string }) => (a.roomId + a.id! < b.roomId + b.id! ? -1 : 1);
+  for (const items of [rest.ventilation.terminals, rest.model.windows, rest.model.doors]) items.sort(byRoom);
+  // A field without a value and one that is not there say the same.
+  return JSON.parse(JSON.stringify(rest, (_, value) => (value === null ? undefined : value)));
+};
+
+/** Save, open and compare: the text is the same, and so is the document. */
+function reopens() {
+  const before = content();
+  const text = write("ifcx");
+  open(text, "ifcx");
+  expect(content()).toEqual(before);
+  expect(write("ifcx")).toBe(text);
+}
+
+const isso51Result = (rooms: { id: string; name: string }[]) => ({
+  rooms: rooms.map((r) => ({
+    room_id: r.id, room_name: r.name, theta_i: 20, transmission: { h_t_exterior: 1.5, h_t_adjacent_rooms: 0, h_t_unheated: 0, h_t_adjacent_buildings: 0, h_t_ground: 0, phi_t: 450, norm_refs: ["§4.1"] },
+    infiltration: { h_i: 1, z_i: 1, phi_i: 30 }, ventilation: { h_v: 1, f_v: 1, q_v: 1, phi_v: 200, phi_vent: 200 }, heating_up: { phi_hu: 100, p: 5, a_g: 20 },
+    system_losses: { phi_floor_loss: 0, phi_wall_loss: 0, phi_ceiling_loss: 0, phi_system_total: 0 }, total_heat_loss: 780, basis_heat_loss: 680, extra_heat_loss: 100,
+  })),
+  summary: { total_envelope_loss: 1, total_neighbor_loss: 2, total_ventilation_loss: 3, total_heating_up: 4, total_system_losses: 5, connection_capacity: 6000, collective_contribution: 7 },
+});
+
+let ids: Record<string, string>;
+beforeEach(async () => {
+  create();
+  ids = await makeEverything((id, params) => run(id, params));
+  rust.calculate = isso51Result(getProject().project.rooms);
+  await run("calculation.run", {});
+});
+
+describe(".ifcx", () => {
+  it("keeps an empty project", () => {
+    create();
+    reopens();
+  });
+
+  it("keeps a project with everything in it", () => reopens());
+
+  it("keeps ISSO 53 with its results, also of a room that is gone", async () => {
+    await run("norm.switch", { norm: "isso53" });
+    const isso53Rooms = getProject().project.rooms.map((r) => ({ roomId: r.id, roomName: r.name, thetaI: 20, phiT: 1, phiV: 2, phiI: 3, phiHu: 4, phiSystem: 0, phiGain: 0, totalHeatLoss: 10, hTExterior: 1, hTAdjacentRooms: 0, hTUnheated: 0, hTAdjacentBuildings: 0, hTGround: 0, hV: 1, hI: 1, qV: 1 }));
+    rust.calculate_v2 = { rooms: isso53Rooms, summary: { totalTransmissionLoss: 1, totalBuildingHeatLoss: 20, infiltrationMethodOrigin: "isso53Norm" } };
+    await run("calculation.run", {});
+    reopens();
+    await run("room.remove", { id: ids.hall });
+    expect(getProject().result?.rooms).toHaveLength(2);
+    open(write("ifcx"), "ifcx");
+    expect(getProject().result?.rooms).toHaveLength(2);
+    expect(outdated(getProject())).toBe(true);
+  });
+
+  it("has a definition for each of its own attributes, a UUID for each path and no date", () => {
+    const file = JSON.parse(write("ifcx"));
+    const names = new Set<string>(file.data.flatMap((n: { attributes?: object }) => Object.keys(n.attributes ?? {})).filter((n: string) => n.startsWith("openaec::heatloss::")));
+    expect([...names].filter((n) => !(n in schemas))).toEqual([]);
+    expect(file.data.filter((n: { path: string }) => !/^[0-9a-f-]{36}$/.test(n.path))).toEqual([]);
+    expect(new Set(file.data.map((n: { path: string }) => n.path)).size).toBe(file.data.length);
+    expect(file.header.timestamp).toBe("");
+  });
+
+  it("has a node for every room, element and construction, and its numbers where other apps look", () => {
+    const { data } = JSON.parse(write("ifcx")) as { data: { path: string; attributes: Record<string, unknown> }[] };
+    const living = data.find((n) => n.path === ids.living)!;
+    expect(living.attributes).toMatchObject({ "bsi::ifc::class": { code: "IfcSpace" }, "bsi::ifc::prop::Name": "Woonkamer", "bsi::ifc::prop::NetFloorArea": 40.5 });
+    expect(living.attributes["openaec::heatloss::roomResult"]).toMatchObject({ total_heat_loss: 780 });
+    expect(data.find((n) => n.path === ids.facade)!.attributes["openaec::heatloss::element"]).toMatchObject({ area: 12.3, project_construction_id: ids.wall });
+  });
+
+  it("fits its own definitions", () => {
+    type Field = { dataType: string; optional?: true; objectRestrictions?: { values: Record<string, Field> }; arrayRestrictions?: { value: Field } };
+    const wrong: string[] = [];
+    const look = (field: Field, value: unknown, at: string) => {
+      const kind = { String: "string", Reference: "string", Real: "number", Integer: "number", Boolean: "boolean" }[field.dataType];
+      if (kind ? typeof value !== kind : field.dataType === "Array" ? !Array.isArray(value) : typeof value !== "object") return void wrong.push(`${at} is ${JSON.stringify(value)}`);
+      if (field.arrayRestrictions) (value as unknown[]).forEach((v, i) => look(field.arrayRestrictions!.value, v, `${at}[${i}]`));
+      const values = field.objectRestrictions?.values;
+      if (!values) return;
+      const given = value as Record<string, unknown>;
+      for (const [name, v] of Object.entries(given)) if (values[name]) look(values[name]!, v, `${at}.${name}`); else wrong.push(`${at}.${name} has no definition`);
+      for (const [name, f] of Object.entries(values)) if (!f.optional && !(name in given)) wrong.push(`${at}.${name} is missing`);
+    };
+    for (const node of JSON.parse(write("ifcx")).data) for (const [name, value] of Object.entries(node.attributes ?? {})) if (schemas[name]) look(schemas[name]!.value as Field, value, name);
+    expect(wrong).toEqual([]);
+  });
+
+  it("keeps fields that it does not know on the thing they belong to", () => {
+    const file = JSON.parse(write("ifcx"));
+    file.data.find((n: { path: string }) => n.path === ids.facade).attributes["openaec::heatloss::element"].colour = "red";
+    open(JSON.stringify(file), "ifcx");
+    expect(JSON.parse(write("ifcx")).data.find((n: { path: string }) => n.path === ids.facade).attributes["openaec::heatloss::element"].colour).toBe("red");
+  });
+
+  it("opens a file of another app as an empty project, on the project and the building in it", () => {
+    open(JSON.stringify({ header: { id: "x", ifcxVersion: "ifcx_alpha" }, data: [
+      { path: "the-project", children: { b: "the-building" }, attributes: { "bsi::ifc::class": { code: "IfcProject" }, "bsi::ifc::prop::Name": "Van een ander" } },
+      { path: "the-building", attributes: { "bsi::ifc::class": { code: "IfcBuilding" } } },
+      { path: "space", attributes: { "bsi::ifc::class": { code: "IfcSpace" } } },
+    ] }), "ifcx");
+    expect(getProject().project.rooms).toEqual([]);
+    expect(getProject().project.info.name).toBe("Van een ander");
+    const paths = JSON.parse(write("ifcx")).data.map((n: { path: string }) => n.path);
+    expect(paths).toEqual(["the-project", "the-building"]);
+  });
+
+  it("refuses what is no IFCX, and leaves the project as it was", () => {
+    const before = write("ifcx");
+    for (const text of ["", "{", "[]", '{"header": {}}']) expect(() => open(text, "ifcx")).toThrow();
+    expect(write("ifcx")).toBe(before);
+  });
+});
+
+/** For every command that changes the project: what to give it. */
+const CHANGES: Record<string, () => Params> = {
+  "project.update": () => ({ name: "Anders", client: null }),
+  "building.update": () => ({ qv10: 50, c_eff: null, frame_u_value: null }),
+  "climate.update": () => ({ theta_e: -7 }),
+  "ventilation.update": () => ({ system_type: "system_c", heat_recovery_efficiency: null }),
+  "location.update": () => ({ postcode: null, num_storeys: 2 }),
+  "norm.set": () => ({ norm: "isso53" }),
+  "norm.switch": () => ({ norm: "isso53" }),
+  "isso53.updateBuilding": () => ({ thetaMe: 10, heatingUp: { airChanges: "high" } }),
+  "isso53.updateRoom": () => ({ id: ids.hall, ruimteType: "verkeersruimte" }),
+  "zone.add": () => ({ name: "Zolder" }),
+  "zone.update": () => ({ id: ids.zone, name: "BG" }),
+  "zone.remove": () => ({ id: ids.zone }),
+  "room.add": () => ({ name: "Keuken", function: "kitchen", constructions: [{ description: "Gevel", area: 5 }] }),
+  "room.update": () => ({ id: ids.living, zoneId: null, floor_area: 41 }),
+  "room.remove": () => ({ id: ids.living }),
+  "room.setHeatingSystem": () => ({ system: "radiator_ht" }),
+  "element.add": () => ({ roomId: ids.hall, description: "Voordeur" }),
+  "element.update": () => ({ id: ids.facade, area: 13, layers: null }),
+  "element.remove": () => ({ id: ids.facade }),
+  "construction.add": () => ({ name: "Dak", category: "daken", materialType: "masonry", verticalPosition: "ceiling" }),
+  "construction.addAll": () => ({ constructions: [{ name: "Vloer", category: "vloeren_plafonds", materialType: "masonry", verticalPosition: "floor", uValue: 0.3 }] }),
+  "construction.update": () => ({ id: ids.wall, name: "Gevel nieuw", uValue: 0.18, elements: true }),
+  "construction.remove": () => ({ id: ids.wall }),
+  "rcSheet.update": () => ({ sheet: null }),
+  "ventilationBalance.setSystem": () => ({ system: "C" }),
+  "ventilationBalance.updateRoom": () => ({ id: ids.hall, occupancy: 2 }),
+  "terminal.add": () => ({ roomId: ids.hall, type: "supply" }),
+  "terminal.update": () => ({ id: getProject().ventilation.terminals[0]!.id, flowDm3s: 20 }),
+  "terminal.remove": () => ({ id: getProject().ventilation.terminals[0]!.id }),
+  "ventilationUnit.add": () => ({ type: "mv", fabrikant: "Itho", model: "CVE", capaciteitM3h: 400, count: 1 }),
+  "ventilationUnit.update": () => ({ id: "zehnder-q350", count: 0 }),
+  "ventilationUnit.remove": () => ({ id: "zehnder-q350" }),
+  "energy.update": () => ({ cooling: null, pv: [] }),
+  "energy.clear": () => ({}),
+  "beng.update": () => ({ window_defs: [{ kind: "deur", u_w_per_m2k: 1.4, area_m2: 2 }] }),
+  "beng.clear": () => ({}),
+  "calculation.run": () => { (rust.calculate as { summary: { connection_capacity: number } }).summary.connection_capacity = 1; return {}; },
+  "model.addRoom": () => ({ name: "Berging", polygon: [{ x: 0, y: 0 }], floor: 0 }),
+  "model.updateRoom": () => ({ id: ids.drawn, height: 3000 }),
+  "model.removeRoom": () => ({ id: ids.drawn }),
+  "model.changeRooms": () => ({ remove: [ids.drawn], add: [{ name: "A", polygon: [{ x: 0, y: 0 }], floor: 0 }, { name: "B", polygon: [{ x: 1, y: 0 }], floor: 0 }], update: [{ id: "1.01", name: "Kamer" }] }),
+  "model.addWindow": () => ({ roomId: "1.01", wallIndex: 0, offset: 10, width: 500 }),
+  "model.updateWindow": () => ({ id: ids.window, width: 1000 }),
+  "model.removeWindow": () => ({ id: ids.window }),
+  "model.addDoor": () => ({ roomId: "1.01", wallIndex: 1, offset: 10, width: 900 }),
+  "model.updateDoor": () => ({ id: ids.door, swing: "left" }),
+  "model.removeDoor": () => ({ id: ids.door }),
+  "model.assign": () => ({ roomId: "1.01", part: "wall", wallIndex: 2, boundary: "ground" }),
+  "model.import": () => ({ rooms: [{ name: "Uit IFC", polygon: [{ x: 0, y: 0 }], floor: 0, height: 2500, function: "custom" }], boundaries: { "0.01:0": "interior" } }),
+  "model.clear": () => ({}),
+  "model.setUnderlay": () => ({ dataUrl: "data:,", fileName: "x.png", width: 1, height: 1 }),
+  "model.updateUnderlay": () => ({ opacity: 0.7 }),
+  "model.removeUnderlay": () => ({}),
+  "project.import": () => ({
+    project: { ...inspect().project, info: { name: "Geïmporteerd" } }, constructions: inspect().model.projectConstructions,
+    boundaries: [{ id: "c-1", roomId: ids.living, adjacentRoomId: "outside", orientation: "wall", boundaryCondition: "exterior", area_m2: 12, compass: "N" }],
+    geometry: { roomPolygons: [{ roomId: ids.living, polygon: [[0, 0], [1, 0], [1, 1]], level: "BG", heightM: 2.6, floorZ: 0 }], trueNorthDeg: 12, constructionGeometries: [{ id: "c-1", vertices: [[0, 0, 0], [1, 0, 0], [1, 0, 1]] }], openingGeometries: [{ id: "c-1", vertices: [[0, 0, 0]] }] },
+  }),
+  "project.importVabi": () => { rust.import_vabi = { ...inspect().project, info: { name: "Vabi" } }; return { path: "a.vp" }; },
+  "project.importUniec": () => {
+    rust.import_uniec3 = { project: { schema_version: 2, shared: { name: "Uniec", building_type: { kind: "woning", subtype: "detached" } }, geometry: { spaces: [] }, calcs: {}, energy: { pv: [{ peak_power_kwp: 1, azimuth_degrees: 1, tilt_degrees: 1 }] }, beng_geometry: { zones: [{ id: "z", a_g_m2: 1, gevels: [] }] } }, certified: { beng1_kwh_m2_jr: 50, energy_label: "A+++" }, warnings: ["let op"] };
+    return { path: "a.uniec3" };
+  },
+};
+/** The session does these itself. */
+const SESSION = /^(file|edit|document|app)\./;
+
+describe("the commands", () => {
+  it("are the ones of the list, and every one that changes something is tried here", () => {
+    const own = list.filter((c) => !SESSION.test(c.id));
+    expect(Object.keys(commands).filter((id) => !SESSION.test(id)).sort()).toEqual(own.map((c) => c.id).sort());
+    expect(Object.keys(CHANGES).sort()).toEqual(own.filter((c) => c.changes).map((c) => c.id).sort());
+  });
+
+  it.each(Object.keys(CHANGES))("%s changes the project, and that is still there after saving", async (id) => {
+    const params = CHANGES[id]!();
+    const before = write("ifcx");
+    await run(id, params);
+    expect(write("ifcx")).not.toBe(before);
+    reopens();
+  });
+
+  it("can be taken back: the project opens again as it was", async () => {
+    const before = write("ifcx");
+    await run("room.remove", { id: ids.living });
+    open(before, "ifcx");
+    expect(write("ifcx")).toBe(before);
+  });
+
+  it.each([
+    ["room.update", { id: "nowhere", name: "x" }, /no room nowhere/],
+    ["element.add", { roomId: "nowhere" }, /no room nowhere/],
+    ["room.add", { constructions: [{ boundary_type: "wrong" }] }, /boundary_type is one of/],
+    ["energy.update", { heating: { generator: "steam" } }, /generator is one of/],
+    ["energy.update", { pv: [{ peak_power_kwp: 1 }] }, /azimuth_degrees/],
+    ["terminal.add", { roomId: "nowhere", type: "supply" }, /no room nowhere/],
+    ["model.changeRooms", { update: [{ id: "0.01", foor: 1 }] }, /no foor/],
+  ])("%s with %j says what is wrong", async (id, params, why) => {
+    const before = write("ifcx");
+    await expect(run(id, params as Params)).rejects.toThrow(why);
+    expect(write("ifcx")).toBe(before);
+  });
+
+  it("know when the result is of before the last change", async () => {
+    expect(outdated(getProject())).toBe(false);
+    await run("project.update", { notes: "Alleen tekst" });
+    expect(outdated(getProject())).toBe(false);
+    await run("element.update", { id: ids.facade, area: 99 });
+    expect(outdated(getProject())).toBe(true);
+    const hash = inputHash(getProject());
+    open(write("ifcx"), "ifcx");
+    expect(inputHash(getProject())).toBe(hash);
+  });
+
+  it("give a preview, also with odd names", async () => {
+    await run("room.update", { id: ids.hall, name: "<script>" });
+    const { html } = (await run("document.preview", {})) as { html: string };
+    expect(html).toContain("Woonkamer");
+    expect(html).toContain("780");
+    expect(html).not.toContain("<script>");
+  });
+});
+
+describe("the older formats", () => {
+  it.each(["ifcenergy", "json"])(".%s keeps everything, and its own text", (kind) => {
+    const before = content();
+    const text = write(kind);
+    open(text, kind);
+    const { id: _, ...rest } = content();
+    const { id: __, ...was } = before;
+    expect(rest).toEqual(was);
+    open(write("ifcx"), "ifcx");
+    const first = write(kind);
+    open(first, kind);
+    expect(write(kind)).toBe(first);
+    // Undo and tabs keep the document as .ifcx, and it still goes back into its own format.
+    open(write("ifcx"), "ifcx");
+    expect(JSON.parse(write(kind))).toEqual(JSON.parse(first));
+  });
+
+  it(".ifcenergy keeps what other software put around the project, and what it does not know in it", async () => {
+    const file = JSON.parse(write("ifcenergy"));
+    const project = file.data[0];
+    project.attributes["isso51::envelope::v1"].exportedAt = "2026-05-10T10:00:00.000Z";
+    project.attributes["isso51::envelope::v1"].later = { version: 2 };
+    project.attributes["isso51::envelope::v1"].modeller.layers = ["a"];
+    file.data.push({ path: "of-another", attributes: { "example::x": 1 } });
+    const text = JSON.stringify(file, null, 1).replace('"example::x": 1', '"example::x": 1.10000000000000000001');
+    open(text, "ifcenergy");
+    open(write("ifcx"), "ifcx");
+    await run("project.update", { name: "Anders" });
+    const after = write("ifcenergy");
+    expect(after).toContain("1.10000000000000000001");
+    const envelope = JSON.parse(after).data[0].attributes["isso51::envelope::v1"];
+    expect(envelope).toMatchObject({ exportedAt: "2026-05-10T10:00:00.000Z", later: { version: 2 }, project: { info: { name: "Anders" } } });
+    expect(envelope.modeller.layers).toEqual(["a"]);
+  });
+
+  it("does not make constructions again for a file that has them", () => {
+    open(write("ifcenergy"), "ifcenergy");
+    const count = getProject().model.projectConstructions.length;
+    open(write("ifcenergy"), "ifcenergy");
+    expect(getProject().model.projectConstructions).toHaveLength(count);
+  });
+
+  it("opens an .ifcenergy file that was called .ifcx", () => {
+    const text = write("ifcenergy");
+    open(text, "ifcx");
+    expect(getProject().project.rooms).toHaveLength(2);
+    reopens();
+  });
+
+  it("sends a thermal export to the import", () => {
+    expect(() => open(JSON.stringify({ source: "revit-eam", rooms: [] }), "json")).toThrow(/thermal/);
+  });
+
+  // The projects in the repository, all of them bare projects or envelopes of an older version.
+  const folders = ["tests/fixtures", "tests/verification"].map((f) => resolve(__dirname, "../../..", f));
+  const files = folders.flatMap((folder) => readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((f) => /\.(json|ifcenergy)$/.test(f)).map((f) => resolve(folder, f)))
+    .filter((f) => { const found = JSON.parse(readFileSync(f, "utf8")); return Array.isArray((found.project ?? found).rooms) && (found.project ?? found).building?.qv10 !== undefined; });
+  it("finds projects to open", () => expect(files.length).toBeGreaterThan(3));
+  it.each(files)("opens %s", (file) => {
+    const text = readFileSync(file, "utf8");
+    open(text, file.split(".").pop()!);
+    const raw = JSON.parse(text);
+    const rooms = (raw.project ?? raw).rooms as Room[];
+    expect(getProject().project.rooms.map((r) => [r.id, r.floor_area, r.constructions.length])).toEqual(rooms.map((r) => [r.id, r.floor_area, r.constructions.length]));
+    const same = write("ifcx");
+    open(text, file.split(".").pop()!);
+    expect(write("ifcx")).toBe(same);
+    reopens();
+  });
+});
+
+it("a new project is not the same project", () => expect(emptyDocument().id).not.toBe(emptyDocument().id));

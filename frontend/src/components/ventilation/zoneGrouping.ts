@@ -33,7 +33,7 @@ export function groupRoomsByZone<R extends { zoneId?: string }>(
   zones: Zone[],
 ): ZoneGroup<R>[] {
   // Defensief: een corrupt project-JSON (of een niet-getypte caller) kan een
-  // niet-array als `zones` binnenlaten. `importExport.validateProject` stript
+  // niet-array als `zones` binnenlaten. `readProject` (module/older.ts) stript
   // dat al bij import, maar deze guard voorkomt hoe dan ook een `.map`-crash.
   const zoneList = Array.isArray(zones) ? zones : [];
   const groups: ZoneGroup<R>[] = zoneList.map((zone) => ({ zone, rooms: [] }));

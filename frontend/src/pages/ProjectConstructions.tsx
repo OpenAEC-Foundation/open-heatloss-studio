@@ -25,7 +25,9 @@ import {
   type CatalogueCategory,
   type CatalogueEntry,
 } from "../lib/constructionCatalogue";
+import { copyFromCatalogue } from "../lib/copyFromCatalogue";
 import { calculateRc, roundUValue, type RcResult } from "../lib/rcCalculation";
+import { runCommand } from "../openaec-kit/session";
 
 const CATEGORY_ORDER: CatalogueCategory[] = [
   "wanden",
@@ -46,14 +48,12 @@ const FRAME_CATEGORY = "kozijnen_vullingen" as const;
 
 type ViewTab = "project" | "catalogus";
 
+const removeProjectConstruction = (id: string) => runCommand("construction.remove", { id });
+
 export function ProjectConstructions() {
   const projectConstructions = useModellerStore(
     (s) => s.projectConstructions,
   );
-  const removeProjectConstruction = useModellerStore(
-    (s) => s.removeProjectConstruction,
-  );
-  const copyFromCatalogue = useModellerStore((s) => s.copyFromCatalogue);
   const catalogueEntries = useCatalogueStore((s) => s.entries);
 
   const [tab, setTab] = useState<ViewTab>("project");
@@ -259,9 +259,6 @@ function ProjectConstructionCard({
   onDelete: () => void;
   onCancelDelete: () => void;
 }) {
-  const updateProjectConstruction = useModellerStore(
-    (s) => s.updateProjectConstruction,
-  );
   const navigate = useNavigate();
 
   const isFrame = pc.category === FRAME_CATEGORY;
@@ -307,7 +304,7 @@ function ProjectConstructionCard({
       cancelEditName();
       return;
     }
-    updateProjectConstruction(pc.id, { name: trimmed });
+    runCommand("construction.update", { id: pc.id, name: trimmed });
     setIsEditingName(false);
   };
 
@@ -345,7 +342,7 @@ function ProjectConstructionCard({
       cancelEditUValue();
       return;
     }
-    updateProjectConstruction(pc.id, { uValue: parsed });
+    runCommand("construction.update", { id: pc.id, uValue: parsed });
     setIsEditingUValue(false);
   };
 

@@ -28,6 +28,8 @@ import type {
   Isso53WindPressureType,
   Qv10Class,
 } from "../../types/projectV2";
+import { runCommand } from "../../openaec-kit/session";
+import type { Isso53BuildingState } from "../../types/projectV2";
 
 const BUILDING_SHAPES: Isso53BuildingShape[] = [
   "meerlaags",
@@ -84,10 +86,12 @@ const QV10_CLASSES: Qv10Class[] = [
   "GreaterThan100",
 ];
 
+const updateIsso53Building = (partial: Partial<Isso53BuildingState>) => runCommand("isso53.updateBuilding", { ...partial });
+const updateHeatingUp = (heatingUp: Partial<Isso53HeatingUpState>) => runCommand("isso53.updateBuilding", { heatingUp });
+
 export function Isso53BuildingFields() {
   const { t } = useTranslation();
   const isso53Building = useProjectStore((s) => s.isso53Building);
-  const updateIsso53Building = useProjectStore((s) => s.updateIsso53Building);
 
   const shapeOptions = BUILDING_SHAPES.map((v) => ({
     value: v,
@@ -121,12 +125,6 @@ export function Isso53BuildingFields() {
     value: v,
     label: t(`isso53.building.airChangeOptions.${v}`),
   }));
-
-  /** Partial merge op de heatingUp-sidecar (behoudt overige velden). */
-  const updateHeatingUp = (partial: Partial<Isso53HeatingUpState>) =>
-    updateIsso53Building({
-      heatingUp: { ...isso53Building.heatingUp, ...partial },
-    });
 
   return (
     <Card title={t("isso53.building.sectionTitle")}>

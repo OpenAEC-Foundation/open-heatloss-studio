@@ -6,6 +6,7 @@
  * De markup is byte-identiek aan de oorspronkelijke lokale definities.
  */
 import type { ReactNode } from "react";
+import { Field } from "../../openaec-kit/Field";
 
 /** Basis-styling voor tekst/number/select-invoer (spiegelt TojuliFull). */
 export const INPUT_CLASS =
@@ -50,14 +51,13 @@ export function NumberField({
 }) {
   return (
     <LabeledField label={unit ? `${label} [${unit}]` : label} hint={hint}>
-      <input
+      <Field
         type="number"
         step={step ?? "any"}
         value={value ?? ""}
         placeholder={placeholder}
-        onChange={(e) =>
-          onChange(e.target.value === "" ? null : Number(e.target.value))
-        }
+        parse={(text) => (text === "" ? "" : Number(text))}
+        onSend={(v) => onChange(v === "" ? null : Number(v))}
         className={INPUT_CLASS}
       />
     </LabeledField>
@@ -113,12 +113,13 @@ export function TextField({
 }) {
   return (
     <LabeledField label={label} hint={hint}>
-      <input
+      <Field
         type="text"
         value={value ?? ""}
         placeholder={placeholder}
         maxLength={maxLength}
-        onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
+        parse={String}
+        onSend={(text) => onChange(text === "" ? null : text)}
         className={INPUT_CLASS}
       />
     </LabeledField>

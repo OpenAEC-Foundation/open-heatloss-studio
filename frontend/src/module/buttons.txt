@@ -1,0 +1,165 @@
+# What a person does that gives no command, with the reason: only what is about the screen itself, or "not yet: …".
+src/components/StatusBar.tsx: retry # not yet: needs server.*
+src/components/TitleBar.tsx: handleDoubleClick # the window
+src/components/TitleBar.tsx: handleMinimize # the window
+src/components/TitleBar.tsx: handleMaximize # the window
+src/components/TitleBar.tsx: handleClose # the window
+src/components/TitleBar.tsx: login # logging in
+src/components/TitleBar.tsx: () => { setMenuOpen(false); logout(); } # logging in
+src/components/backstage/Backstage.tsx: () => void openAndShow() # file.open, in lib/openProject.ts
+src/components/backstage/Backstage.tsx: () => { addToast( "Vabi import is nog in ontwikkeling — werkt nog niet betrouwbaar.", "info", ); } # says that it is not there yet
+src/components/backstage/Backstage.tsx: () => clearRecent() # the list of recent files
+src/components/backstage/Backstage.tsx: () => handleOpenRecent(entry) # file.open, in lib/openProject.ts
+src/components/backstage/Backstage.tsx: (e) => { e.stopPropagation(); removeRecent(entry); } # the list of recent files
+src/components/backstage/Backstage.tsx: () => hasInstallerSave() ? void onSaveLocal(true) : setSaveAsExpanded((v) => !v) # file.save and file.saveAs, in lib/openProject.ts
+src/components/backstage/Backstage.tsx: handleSaveAsServer # not yet: needs server.*
+src/components/backstage/Backstage.tsx: () => actionAndClose(onOpenSettings) # opens a list, a field or a window
+src/components/backstage/Backstage.tsx: () => { onClose(); import("@tauri-apps/api/window") .then(({ getCurrentWindow }) => getCurrentWindow().close()) .catch(( # the window
+src/components/backstage/RecentFilesPanel.tsx: () => clear() # the list of recent files
+src/components/backstage/RecentFilesPanel.tsx: () => remove(entry) # the list of recent files
+src/components/beng/BengGeometryEditor.tsx: () => setGevels([ ...gevels, { id: uid("gevel"), omschrijving: "", vlak_type: "gevel", grenst_aan: makeAdjacency("buiten # gives it to the editor around it, that gives beng.update
+src/components/beng/BengGeometryEditor.tsx: (v) => onChange(makeAdjacency(v, orientatie)) # gives it to the editor around it, that gives beng.update
+src/components/beng/BengGeometryEditor.tsx: (v) => onChange(makeAdjacency(kind, v)) # gives it to the editor around it, that gives beng.update
+src/components/construction/LayerEditor.tsx: (e) => e.stopPropagation() # layers that are not applied yet; element.update or project.import has them
+src/components/construction/LayerEditor.tsx: () => handleOpenPicker(index) # layers that are not applied yet; element.update or project.import has them
+src/components/construction/MaterialPicker.tsx: (e) => e.stopPropagation() # keeps the click here
+src/components/errors/AppErrorBoundary.tsx: this.handleReset # after an error in the page
+src/components/errors/AppErrorBoundary.tsx: this.handleToggleDetails # after an error in the page
+src/components/feedback/FeedbackDialog.tsx: handleSubmit # sends a message to the makers
+src/components/feedback/FeedbackDialog.tsx: (e) => setMessage(e.target.value.slice(0, MAX_CHARS)) # sends a message to the makers
+src/components/ifc/IfcPreview.tsx: handleCopyStep # not yet: needs project.exportStep
+src/components/ifc/IfcPreview.tsx: handleDownloadStep # not yet: needs project.exportStep
+src/components/ifc/IfcPreview.tsx: handleCopyIfcx # the text of the file as it is; file.saveAs saves it
+src/components/ifc/IfcPreview.tsx: handleDownloadIfcx # the text of the file as it is; file.saveAs saves it
+src/components/ifcReconstruction/ReconstructionViewer3D.tsx: handleClick # only the view
+src/components/ifcReconstruction/ReconstructionViewer3D.tsx: () => toggleStorey(s.id) # only the view
+src/components/ifcReconstruction/SurfaceTable.tsx: () => toggleSpace(spaceIndex) # only the view
+src/components/import/ConstructionImportStep.tsx: handleLayerApply # one step of the import; project.import has the answer of all of them
+src/components/import/FileUploadStep.tsx: handleClick # one step of the import; project.import has the answer of all of them
+src/components/import/FileUploadStep.tsx: handleFileInput # one step of the import; project.import has the answer of all of them
+src/components/import/OpeningImportStep.tsx: handleUValueChange # one step of the import; project.import has the answer of all of them
+src/components/import/ThermalImportWizard.tsx: handleFileAccepted # one step of the import; project.import has the answer of all of them
+src/components/import/ThermalImportWizard.tsx: handleConstructionUValue # one step of the import; project.import has the answer of all of them
+src/components/layout/AppShell.tsx: performSave # file.save and file.saveAs, in lib/openProject.ts
+src/components/layout/AppShell.tsx: clearError # hides the message
+src/components/layout/AppShell.tsx: navigate # goes to another page or opens a window
+src/components/layout/Topbar.tsx: login # logging in
+src/components/layout/Topbar.tsx: logout # logging in
+src/components/modeller/CatalogueBrowserPanel.tsx: () => copyFromCatalogue(entry) # construction.add, in lib/copyFromCatalogue.ts
+src/components/modeller/FloorCanvas.tsx: h # drawing: Modeller gives the command when it is done
+src/components/modeller/FloorCanvas.tsx: handleStageClick # drawing: Modeller gives the command when it is done
+src/components/modeller/FloorCanvas.tsx: (wallIndex) => { const segIdx = edgeToSegmentMap(segs).get(wallIndex); const seg = segIdx !== undefined ? segs[segIdx] : # drawing: Modeller gives the command when it is done
+src/components/modeller/FloorCanvas.tsx: (wallIndex) => { const seg = segs.find((s) => s.edgeIndices.includes(wallIndex)); if (!seg) return; setEditingDim({ room # drawing: Modeller gives the command when it is done
+src/components/modeller/FloorCanvas3D.tsx: handleClick # only the view
+src/components/modeller/FloorCanvas3D.tsx: (e) => e.stopPropagation() # only the view
+src/components/modeller/IfcWallTypeReview.tsx: () => toggleSelect(wt.globalId) # what is chosen in the list
+src/components/modeller/IfcWallTypeReview.tsx: handleImport # construction.addAll, in pages/Modeller.tsx
+src/components/modeller/VentilationBalancePanel.tsx: (e) => e.stopPropagation() # keeps the click here
+src/components/rapport/RapportOpmaakDialog.tsx: () => inputRef.current?.click() # opens a list, a field or a window
+src/components/ribbon/ConstructiesTab.tsx: () => navigate("/rc") # goes to another page or opens a window
+src/components/ribbon/ConstructiesTab.tsx: () => navigate("/constructies") # goes to another page or opens a window
+src/components/ribbon/ModellerTab.tsx: dispatch("modeller:clear-view") # model.clear, in pages/Modeller.tsx
+src/components/ribbon/ModellerTab.tsx: () => setViewMode("2d") # the tools and the view of the plan
+src/components/ribbon/ModellerTab.tsx: () => setViewMode("3d") # the tools and the view of the plan
+src/components/ribbon/ModellerTab.tsx: (e) => setActiveFloor(Number(e.target.value)) # the tools and the view of the plan
+src/components/ribbon/ModellerTab.tsx: toggleSnapEnabled # the tools and the view of the plan
+src/components/ribbon/ModellerTab.tsx: () => toggleSnapMode(opt.mode) # the tools and the view of the plan
+src/components/ribbon/ModellerTab.tsx: (e) => setSnap({ ...snap, gridSize: Number(e.target.value) }) # the tools and the view of the plan
+src/components/ribbon/ModellerTab.tsx: dispatch("modeller:import-dwg") # says that it is not there yet
+src/components/ribbon/ModellerTab.tsx: dispatch("modeller:import-pdf") # chooses a picture; model.setUnderlay has it
+src/components/ribbon/ModellerTab.tsx: dispatch("modeller:import-ifc") # chooses an IFC and reads it; model.import has what is in it
+src/components/ribbon/ModellerTab.tsx: dispatch("modeller:export-ifc") # not yet: needs model.export; the drawing as an IFCX with geometry
+src/components/ribbon/ModellerTab.tsx: dispatch("modeller:import-json") # file.open, in pages/Modeller.tsx
+src/components/ribbon/ModellerTab.tsx: dispatch("modeller:export-json") # file.saveAs, in pages/Modeller.tsx
+src/components/ribbon/RapportTab.tsx # not yet: needs report.*
+src/components/ribbon/ResultatenTab.tsx: handleReport # not yet: needs report.*
+src/components/ribbon/ResultatenTab.tsx: () => void saveProject(true) # file.saveAs, in lib/openProject.ts
+src/components/ribbon/Ribbon.tsx: () => switchTab(tab) # goes to another page or opens a window
+src/components/ribbon/VertrekkenTab.tsx: () => navigate("/project") # goes to another page or opens a window
+src/components/ribbon/VertrekkenTab.tsx: handleCalculate # calculation.run, in hooks/useRunCalculation.ts
+src/components/rooms/ConstructionPicker.tsx: (e) => e.stopPropagation() # keeps the click here
+src/components/rooms/ConstructionPicker.tsx: () => handleSelectProject(pc) # gives it to RoomTable, that gives element.add, element.update or room.update
+src/components/rooms/ConstructionRow.tsx: (e) => handleSelectConstruction(e.target.value) # gives it to RoomTable, that gives element.add, element.update or room.update
+src/components/rooms/ConstructionRow.tsx: handleOpenUwCalculator # goes to another page or opens a window
+src/components/rooms/ConstructionRow.tsx: handleApplyLayers # gives it to RoomTable, that gives element.add, element.update or room.update
+src/components/rooms/RoomTable.tsx: (e) => e.stopPropagation() # keeps the click here
+src/components/rooms/RoomTable.tsx: handleOpenPicker # opens a list, a field or a window
+src/components/rooms/RoomTable.tsx: handleSelectProject # gives it to RoomTable, that gives element.add, element.update or room.update
+src/components/rooms/VentilationRow.tsx: handleAirSourceChange # gives it to RoomTable, that gives element.add, element.update or room.update
+src/components/settings/SettingsDialog.tsx: handleSave # a setting of the app
+src/components/ui/ChartZoomModal.tsx: (e) => e.stopPropagation() # keeps the click here
+src/components/ui/ConflictDialog.tsx: handleDismiss # hides the message
+src/components/ui/ConflictDialog.tsx: handleReload # not yet: needs server.*
+src/components/ui/Input.tsx: handleDraftChange # what is typed or shown until it is given to the page
+src/components/ui/NumberInputBare.tsx: (e) => { if (!isPartialDecimal(e.target.value)) return; setDraft(e.target.value); } # what is typed or shown until it is given to the page
+src/components/ui/Toast.tsx: () => { toast.action?.onClick(); removeToast(toast.id); } # what is typed or shown until it is given to the page
+src/components/ui/Toast.tsx: () => removeToast(toast.id) # what is typed or shown until it is given to the page
+src/components/ventilation/UnitsCard.tsx: handleSubmitForm # gives it to VentilationBalance, that gives ventilationUnit.add or update
+src/components/ventilation/UnitsCard.tsx: () => { setForm(unitToForm(u, unit)); setEditingId(u.id); setShowForm(true); } # opens a list, a field or a window
+src/components/ventilation/shared.tsx: () => setFlowUnit(unit) # the unit on the screen
+src/content/help/HelpVerificatie.tsx: handleVerify # calculates the examples of the norm, not the project
+src/pages/DoorGapCalculator.tsx: (e) => { const raw = e.target.value; setFlowText(raw); // Live meerekenen op de exacte invoer, maar de tekst niet // aan # a sum on the screen; nothing of it is kept
+src/pages/DoorGapCalculator.tsx: (e) => { const n = parseFloat(e.target.value); setDoorWidthMm(Number.isFinite(n) && n > 0 ? n : 0); } # a sum on the screen; nothing of it is kept
+src/pages/DoorGapCalculator.tsx: (e) => { const n = parseInt(e.target.value, 10); setDoorCount(Number.isFinite(n) && n >= 1 ? n : 1); } # a sum on the screen; nothing of it is kept
+src/pages/HellingbaanCalculator.tsx # not yet: needs ramp.*; its input is kept by the app, not in the project
+src/pages/HoekenCalculator.tsx: (e) => handleGradenChange(e.target.value) # a sum on the screen; nothing of it is kept
+src/pages/HoekenCalculator.tsx: (e) => handleProcentChange(e.target.value) # a sum on the screen; nothing of it is kept
+src/pages/HoekenCalculator.tsx: (e) => handleVerhoudingChange(e.target.value) # a sum on the screen; nothing of it is kept
+src/pages/HoekenCalculator.tsx: (e) => handleMmPerMChange(e.target.value) # a sum on the screen; nothing of it is kept
+src/pages/HoekenCalculator.tsx: () => handleRijKlik(rij) # a sum on the screen; nothing of it is kept
+src/pages/HwaCalculator.tsx # not yet: needs rainwater.*; its input is kept by the app, not in the project
+src/pages/IfcReconstruction.tsx # not yet: needs reconstruction.*; the result is not in the project
+src/pages/Library.tsx # not yet: needs catalogue.* and material.*; the library belongs to the app, not to the project
+src/pages/Modeller.tsx: setActiveFloor # the tools and the view of the plan
+src/pages/Modeller.tsx: () => setViewMode("2d") # the tools and the view of the plan
+src/pages/Modeller.tsx: () => setViewMode("3d") # the tools and the view of the plan
+src/pages/Modeller.tsx: () => setOrientationMode("north") # the tools and the view of the plan
+src/pages/Modeller.tsx: () => setOrientationMode("orthogonal") # the tools and the view of the plan
+src/pages/Modeller.tsx: setTool # the tools and the view of the plan
+src/pages/Modeller.tsx: handleChangeVentFunction # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
+src/pages/Modeller.tsx: handleChangeVentOccupancy # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
+src/pages/Modeller.tsx: setVentilationSystem # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
+src/pages/Modeller.tsx: handleImportWallTypes # construction.addAll, in pages/Modeller.tsx
+src/pages/ProjectConstructions.tsx: (e) => e.stopPropagation() # keeps the click here
+src/pages/ProjectConstructions.tsx: startEditUValue # opens a list, a field or a window
+src/pages/ProjectConstructions.tsx: () => navigate(`/rc?editProject=${pc.id}`) # goes to another page or opens a window
+src/pages/ProjectSetup.tsx: handleImport # file.open, in lib/openProject.ts
+src/pages/ProjectSetup.tsx: () => void saveProject(true) # file.saveAs, in lib/openProject.ts
+src/pages/ProjectSetup.tsx: handleSave # not yet: needs server.*
+src/pages/ProjectSetup.tsx: handleCalculate # calculation.run, in hooks/useRunCalculation.ts
+src/pages/Projects.tsx # not yet: needs server.*; the projects are on the server
+src/pages/Rapport.tsx: () => setPageSize(size) # not yet: needs report.*; what goes in the report is a setting of the app
+src/pages/Rapport.tsx: () => setOrientation(key) # not yet: needs report.*; what goes in the report is a setting of the app
+src/pages/Rapport.tsx: () => fileInputRef.current?.click() # opens the window to choose a picture; project.update has it
+src/pages/Rapport.tsx: resetSections # not yet: needs report.*; what goes in the report is a setting of the app
+src/pages/Rapport.tsx: (e) => setSection(key, e.target.checked) # not yet: needs report.*; what goes in the report is a setting of the app
+src/pages/RcCalculator.tsx: () => navigate("/library") # goes to another page or opens a window
+src/pages/RcCalculator.tsx: () => navigate("/constructies") # goes to another page or opens a window
+src/pages/RcCalculator.tsx: () => handleOpenPicker(index) # opens a list, a field or a window
+src/pages/RcCalculator.tsx: () => handleOpenStudPicker(index) # opens a list, a field or a window
+src/pages/RcCalculator.tsx: handleGenerateReport # not yet: needs report.*
+src/pages/Results.tsx: () => navigate("/project") # goes to another page or opens a window
+src/pages/Results.tsx: handleGenerateReport # not yet: needs report.*
+src/pages/Results.tsx: () => void saveProject(true) # file.saveAs, in lib/openProject.ts
+src/pages/RoomEditor.tsx: handleCalculate # calculation.run, in hooks/useRunCalculation.ts
+src/pages/Tojuli.tsx # not yet: needs the input of calculation.cooling in the project; now this page only has it on the screen
+src/pages/TojuliFull.tsx # not yet: needs the input of calculation.tojuli in the project; now this page only has it on the screen
+src/pages/UitzettingCalculator.tsx: handleOpenPicker # opens a list, a field or a window
+src/pages/UwCalculator.tsx: () => navigate("/constructies") # goes to another page or opens a window
+src/pages/UwCalculator.tsx: (e) => handleGlazingChange(e.target.value) # a sum that is not saved yet; element.update has it
+src/pages/UwCalculator.tsx: (e) => handleProfileChange(e.target.value) # a sum that is not saved yet; element.update has it
+src/pages/UwCalculator.tsx: (e) => handleToggleManual(e.target.checked) # a sum that is not saved yet; element.update has it
+src/pages/UwCalculator.tsx: (e) => handleSpacerChange(e.target.value as Spacer) # a sum that is not saved yet; element.update has it
+src/pages/UwCalculator.tsx: handleGenerateReport # not yet: needs report.*
+src/pages/VentilationBalance.tsx: (fn) => changeFunction(room.id, fn) # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
+src/pages/VentilationBalance.tsx: (n) => changeOccupancy(room.id, n) # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
+src/pages/VentilationBalance.tsx: handleGenerateReport # not yet: needs report.*
+src/pages/VentilationBalance.tsx: setSystem # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
+src/pages/VentilationBalance.tsx: assignCatalogUnit # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
+src/pages/VentilationBalance.tsx: addCustomUnit # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
+src/pages/VentilationBalance.tsx: updateUnit # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
+src/pages/VentilationBalance.tsx: removeUnit # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
+src/pages/VentilationBalance.tsx: setUnitAssignment # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
+src/pages/WarmteverliesInstellingen.tsx: handleCalculate # calculation.run, in hooks/useRunCalculation.ts
+src/pages/WarmteverliesInstellingen.tsx: openNormSwitch # goes to another page or opens a window
+src/pages/WarmteverliesInstellingen.tsx: () => navigate("/rooms") # goes to another page or opens a window
