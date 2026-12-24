@@ -13,7 +13,8 @@
 import { useCallback, useRef, useState } from "react";
 
 import RapportOpmaakDialog from "../components/rapport/RapportOpmaakDialog";
-import { useReportStore, type ReportSections } from "../store/reportStore";
+import { useReportOptions, useReportStore } from "../store/reportStore";
+import { DEFAULT_REPORT, type ReportSections } from "../types/inputs";
 import { useProjectStore } from "../store/projectStore";
 import { useToastStore } from "../store/toastStore";
 import { runCommand } from "../openaec-kit/session";
@@ -33,6 +34,8 @@ const SECTION_LABELS: ReadonlyArray<readonly [keyof ReportSections, string]> = [
   ["backcover", "Backcover"],
 ];
 
+const { pageSize: _, orientation: __, ...DEFAULT_SECTIONS } = DEFAULT_REPORT;
+
 const MAX_COVER_IMAGE_SIZE = 2 * 1024 * 1024; // 2 MB
 
 const updateProjectInfo = (partial: Partial<ProjectInfo>) => runCommand("project.update", { ...partial });
@@ -44,13 +47,8 @@ export function Rapport() {
   const project = useProjectStore((s) => s.project);
   const [optionsOpen, setOptionsOpen] = useState(true);
   const [opmaakOpen, setOpmaakOpen] = useState(false);
-  const sections = useReportStore((s) => s.sections);
-  const setSection = useReportStore((s) => s.setSection);
-  const resetSections = useReportStore((s) => s.resetSections);
-  const pageSize = useReportStore((s) => s.pageSize);
-  const setPageSize = useReportStore((s) => s.setPageSize);
-  const orientation = useReportStore((s) => s.orientation);
-  const setOrientation = useReportStore((s) => s.setOrientation);
+  const options = useReportOptions();
+  const { pageSize, orientation } = options;
   const addToast = useToastStore((s) => s.addToast);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -189,7 +187,7 @@ export function Rapport() {
                     <button
                       key={size}
                       type="button"
-                      onClick={() => setPageSize(size)}
+                      onClick={() => runCommand("report.update", { pageSize: size })}
                       className={`flex-1 rounded border px-3 py-1.5 text-xs transition-colors ${
                         pageSize === size
                           ? "border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] text-on-surface"
@@ -215,7 +213,7 @@ export function Rapport() {
                     <button
                       key={key}
                       type="button"
-                      onClick={() => setOrientation(key)}
+                      onClick={() => runCommand("report.update", { orientation: key })}
                       className={`flex-1 rounded border px-3 py-1.5 text-xs transition-colors ${
                         orientation === key
                           ? "border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] text-on-surface"
@@ -292,9 +290,9 @@ export function Rapport() {
               </h3>
               <button
                 type="button"
-                onClick={resetSections}
+                onClick={() => runCommand("report.update", DEFAULT_SECTIONS)}
                 className="text-[10px] text-on-surface-muted hover:text-on-surface-secondary"
-                title="Alles aan"
+                title="Standaard"
               >
                 reset
               </button>
@@ -310,8 +308,8 @@ export function Rapport() {
                 >
                   <input
                     type="checkbox"
-                    checked={sections[key]}
-                    onChange={(e) => setSection(key, e.target.checked)}
+                    checked={options[key]}
+                    onChange={(e) => runCommand("report.update", { [key]: e.target.checked })}
                     className="h-3.5 w-3.5 cursor-pointer accent-[var(--theme-accent)]"
                   />
                   <span>{label}</span>

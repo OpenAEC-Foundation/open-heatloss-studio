@@ -11,6 +11,8 @@ import type {
   RoomResult,
 } from "../types";
 import type { ProjectConstruction } from "../components/modeller/types";
+import { host } from "../openaec-kit/host";
+import { DEFAULT_REPORT, type ReportSections } from "../types/inputs";
 import {
   BOUNDARY_TYPE_LABELS,
   BUILDING_TYPE_LABELS,
@@ -69,38 +71,6 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-/** Welke top-level secties in de PDF terechtkomen.
- *
- * Default = alles aan; gebruiker schakelt secties uit via de Rapport-page
- * toggles. Cover staat ALTIJD aan (de PDF moet een voorblad hebben), dus
- * die zit hier niet bij.
- */
-export interface ReportSectionToggles {
-  colofon: boolean;
-  toc: boolean;
-  uitgangspunten: boolean;
-  constructies: boolean;
-  vertrekkenOverzicht: boolean;
-  perVertrek: boolean;
-  diagrammen: boolean;
-  gebouwresultaten: boolean;
-  tojuli: boolean;
-  backcover: boolean;
-}
-
-const ALL_SECTIONS_ON: ReportSectionToggles = {
-  colofon: true,
-  toc: true,
-  uitgangspunten: true,
-  constructies: true,
-  vertrekkenOverzicht: true,
-  perVertrek: true,
-  diagrammen: true,
-  gebouwresultaten: true,
-  tojuli: false,
-  backcover: true,
-};
-
 /** Build BM Reports JSON from project input + calculation result.
  *
  * `projectConstructions` is optioneel — wanneer aangeleverd voegt de
@@ -110,13 +80,13 @@ const ALL_SECTIONS_ON: ReportSectionToggles = {
  * `useModellerStore.projectConstructions`.
  *
  * `toggles` bepaalt welke top-level secties opgenomen worden in de PDF.
- * Default: alles aan.
+ * Het voorblad staat altijd aan.
  */
 export async function buildReportData(
   project: Project,
   result: ProjectResult,
   projectConstructions: ProjectConstruction[] = [],
-  toggles: ReportSectionToggles = ALL_SECTIONS_ON,
+  toggles: ReportSections = DEFAULT_REPORT,
 ): Promise<Record<string, unknown>> {
   const today = todayIso();
   const projectName = project.info.name || "Naamloos project";
@@ -349,7 +319,7 @@ function buildUitgangspuntenSection(project: Project): Record<string, unknown> {
 function buildVertrekkenChapter(
   project: Project,
   result: ProjectResult,
-  toggles: ReportSectionToggles,
+  toggles: ReportSections,
 ): Record<string, unknown>[] {
   if (!toggles.vertrekkenOverzicht && !toggles.perVertrek) {
     return [];
@@ -1202,9 +1172,8 @@ function deriveTojuliInputs(project: Project): {
 
 /** Bouw TO-juli rapport-sectie (Simplified — NTA 8800 bijlage AA).
  *
- * Roept `simplified_cooling` Tauri command aan met afgeleide inputs uit het
- * project; faalt graceful (geeft een placeholder-paragraaf) als Tauri niet
- * beschikbaar is of de berekening mislukt — het rapport moet altijd
+ * Rekent met afgeleide inputs uit het project; faalt graceful (geeft een
+ * placeholder-paragraaf) als de berekening mislukt — het rapport moet altijd
  * gegenereerd kunnen worden.
  */
 async function buildTojuliSection(
@@ -1215,10 +1184,7 @@ async function buildTojuliSection(
   let result: SimplifiedCoolingResult | null = null;
   let errorMessage: string | null = null;
   try {
-    const { invoke } = await import("@tauri-apps/api/core");
-    result = await invoke<SimplifiedCoolingResult>("simplified_cooling", {
-      req: inputs,
-    });
+    result = await host.call<SimplifiedCoolingResult>("simplified_cooling", inputs);
   } catch (err) {
     errorMessage =
       err instanceof Error ? err.message : String(err ?? "onbekende fout");

@@ -56,7 +56,6 @@ pub fn calculate_v2(project: ProjectV2) -> Result<serde_json::Value, String> {
 /// Return a JSON schema by name.
 ///
 /// Supported: "project", "result".
-#[tauri::command]
 pub fn get_schema(which: String) -> Result<String, String> {
     match which.as_str() {
         "project" => Ok(isso51_core::project_schema()),
@@ -124,33 +123,6 @@ pub async fn import_ifc(
     serde_json::from_str(&stdout).map_err(|e| format!("Invalid JSON from ifc-tool: {e}"))
 }
 
-/// Import a Vabi Elements `.vp` project file.
-///
-/// If `file_path` is empty, opens a native file dialog filtered on `.vp` first.
-/// Calls `isso51_core::import::import_vabi_project` and returns a Project
-/// ready to load into the frontend store.
-#[tauri::command]
-pub fn import_vabi(app: AppHandle, file_path: String) -> Result<Project, String> {
-    let path = if file_path.is_empty() {
-        use tauri_plugin_dialog::DialogExt;
-        let dialog_result = app
-            .dialog()
-            .file()
-            .add_filter("Vabi project", &["vp"])
-            .blocking_pick_file();
-        match dialog_result {
-            Some(file) => file
-                .into_path()
-                .map_err(|e| format!("Invalid file path: {e}"))?,
-            None => return Err("Geen bestand geselecteerd".to_string()),
-        }
-    } else {
-        std::path::PathBuf::from(file_path)
-    };
-
-    isso51_core::import::import_vabi_project(&path).map_err(|e| e.to_string())
-}
-
 /// Request shape for `simplified_cooling`. Mirrors the API endpoint body.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct SimplifiedCoolingRequest {
@@ -172,7 +144,6 @@ pub struct SimplifiedCoolingRequest {
 ///
 /// V1 lokale Tauri-aanroep van `nta8800_cooling::calculate_simplified_cooling`.
 /// Rekenzone/EFR/Climate/Window-parameters zijn V2-werk — voor nu placeholders.
-#[tauri::command]
 pub fn simplified_cooling(
     req: SimplifiedCoolingRequest,
 ) -> Result<SimplifiedCoolingResult, String> {
@@ -209,7 +180,6 @@ pub struct TojuliCalculateRequest {
 ///
 /// Roept `openaec_project_shared::compute_tojuli_full` aan en geeft de
 /// maandelijkse Q_C;use + jaarsom + intermediates terug.
-#[tauri::command]
 pub fn tojuli_calculate(req: TojuliCalculateRequest) -> Result<TojuliResult, String> {
     compute_tojuli_full(&req.project, &req.inputs).map_err(|e| e.to_string())
 }
@@ -228,7 +198,6 @@ pub struct BengCalculateRequest {
 /// Roept `openaec_project_shared::compute_beng` aan (fully-qualified om de
 /// naamsbotsing met dit command te vermijden) en geeft BENG 1/2/3 + TOjuli +
 /// label + service-breakdown terug.
-#[tauri::command]
 pub fn compute_beng(req: BengCalculateRequest) -> Result<BengResult, String> {
     openaec_project_shared::compute_beng(&req.project).map_err(|e| e.to_string())
 }
@@ -252,7 +221,6 @@ pub struct Uniec3ImportResponse {
 /// base64-gecodeerd binnen (client-dispatch-pariteit). `Uniec3ImportError` (incl.
 /// de multi-zone/utiliteit-afwijzing) komt letterlijk via de foutstring terug —
 /// de client classificeert die string voor de UI-melding.
-#[tauri::command]
 pub fn import_uniec3(file_base64: String) -> Result<Uniec3ImportResponse, String> {
     use base64::Engine;
     let bytes = base64::engine::general_purpose::STANDARD

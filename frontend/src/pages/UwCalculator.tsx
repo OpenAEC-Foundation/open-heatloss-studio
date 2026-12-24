@@ -4,7 +4,6 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { PageHeader } from "../components/layout/PageHeader";
 import { Button } from "../components/ui/Button";
-import { generateReportDirect } from "../lib/reportClient";
 import {
   calculateUw,
   computeGeometry,
@@ -16,7 +15,6 @@ import {
   type UwInput,
   type UwSources,
 } from "../lib/uwCalculation";
-import { buildUwReportData } from "../lib/uwReportBuilder";
 import {
   MANUAL_UW_ID,
   findUwGlazing,
@@ -28,7 +26,8 @@ import { SPACER_LABELS_NL, SPACER_ORDER, spacerPsiG } from "../lib/spacerTable";
 import { useProjectStore } from "../store/projectStore";
 import { useToastStore } from "../store/toastStore";
 import type { Spacer } from "../types/project";
-import { runCommand } from "../openaec-kit/session";
+import { chooseFile } from "../openaec-kit/file";
+import { execute, runCommand } from "../openaec-kit/session";
 
 // ---------- Constanten ----------
 
@@ -201,36 +200,20 @@ export function UwCalculator() {
 
   // ---------- Zelfstandig U_w-rapport ----------
 
-  const handleGenerateReport = useCallback(async () => {
+  const handleGenerateReport = async () => {
     if (!result) return;
+    const path = await chooseFile("save", ["pdf"], t("uw.reportName"));
+    if (!path) return;
     setIsGenerating(true);
-    const reportName = t("uw.reportName");
     try {
-      const reportData = await buildUwReportData({
-        name: reportName,
-        input,
-        result,
-        sources,
-      });
-      const blob = await generateReportDirect(reportData);
-
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${reportName}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
+      await execute("report.window", { path, overwrite: true, window: toUwBreakdown(input, result, sources) });
       addToast(t("uw.reportSuccess"), "success");
     } catch (err) {
-      const message = err instanceof Error ? err.message : t("uw.reportError");
-      addToast(`${t("uw.reportFailed")}: ${message}`, "error", 5000);
+      addToast(`${t("uw.reportFailed")}: ${err instanceof Error ? err.message : String(err)}`, "error", 5000);
     } finally {
       setIsGenerating(false);
     }
-  }, [result, input, sources, addToast, t]);
+  };
 
   // Spacer-keuze vult Ψ_g (en kantelt terug naar tabel-modus).
   const handleSpacerChange = (next: Spacer) => {

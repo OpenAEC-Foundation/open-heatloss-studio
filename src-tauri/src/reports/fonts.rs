@@ -1,10 +1,10 @@
 //! Embedded fonts. SIL OFL 1.1 — see resources/fonts/LICENSE.txt.
 use openaec_layout::{FontId, FontRegistry};
 
-const REGULAR: &[u8] = include_bytes!("../../resources/fonts/LiberationSans-Regular.ttf");
-const BOLD: &[u8] = include_bytes!("../../resources/fonts/LiberationSans-Bold.ttf");
-const ITALIC: &[u8] = include_bytes!("../../resources/fonts/LiberationSans-Italic.ttf");
-const BOLD_ITALIC: &[u8] = include_bytes!("../../resources/fonts/LiberationSans-BoldItalic.ttf");
+pub(super) const REGULAR: &[u8] = include_bytes!("../../resources/fonts/LiberationSans-Regular.ttf");
+pub(super) const BOLD: &[u8] = include_bytes!("../../resources/fonts/LiberationSans-Bold.ttf");
+pub(super) const ITALIC: &[u8] = include_bytes!("../../resources/fonts/LiberationSans-Italic.ttf");
+pub(super) const BOLD_ITALIC: &[u8] = include_bytes!("../../resources/fonts/LiberationSans-BoldItalic.ttf");
 
 pub struct Fonts {
     pub regular: FontId,

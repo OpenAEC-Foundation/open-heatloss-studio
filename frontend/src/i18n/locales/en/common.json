@@ -6,6 +6,12 @@
     "clash": "Not saved: someone else changed the same thing. Save it under another name, or open the file again.",
     "tab": "Another project came to the front. Nothing was done."
   },
+  "update": {
+    "ready": "Version {{version}} is ready",
+    "now": "Update",
+    "busy": "Downloading…",
+    "failed": "Updating failed"
+  },
   "ok": "OK",
   "cancel": "Cancel",
   "save": "Save",
@@ -53,6 +59,7 @@
   "projectNamePrompt": "Project name:",
   "calculationComplete": "Calculation complete",
   "calculationFailed": "Calculation failed",
+  "calculationsMoved": "The rainwater drains and the ramp belong to the project now. What you had filled in is in this project; Undo takes it out.",
   "reportGenerated": "Report generated",
   "reportFailed": "Report generation failed",
   "projectExported": "Project exported",
@@ -770,6 +777,8 @@
     "inputTitle": "IFC file",
     "ifcFile": "IFC file (.ifc)",
     "maaiveldOverride": "Ground-level override (mm)",
+    "choose": "Choose file…",
+    "stop": "Stop",
     "start": "Start reconstruction",
     "running": "Running…",
     "view3dTitle": "3D view",

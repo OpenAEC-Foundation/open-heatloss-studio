@@ -9,6 +9,8 @@
  * { data, media_type: "image/svg+xml", filename } in een block_image.
  */
 
+import { host } from "../openaec-kit/host";
+import { formatInteger } from "./formatNumber";
 import type {
   BoundaryType,
   BuildingSummary,
@@ -124,60 +126,10 @@ export function svgToBase64(svg: string): string {
 }
 
 /**
- * Rasterize een standalone SVG-string naar base64-encoded PNG data (geen
- * `data:` prefix), zodat BM Reports (PyMuPDF) het kan inserten.
- *
- * De BM Reports renderer ondersteunt `image/svg+xml` in het schema maar
- * de PyMuPDF backend kan SVG niet parsen — vandaar client-side rasterize.
- *
- * @param svg Standalone SVG string (inclusief `width`/`height` attributen)
- * @param scale DPI-multiplier voor scherpere output (default 2×)
+ * Een losse SVG als PNG in base64 (zonder `data:`), want de PDF-generator leest geen SVG. In de app en zonder venster maakt
+ * Rust hem (src-tauri/src/reports/picture.rs), in de browser een canvas (browserCalls.ts).
  */
-export async function rasterizeSvgToPng(
-  svg: string,
-  scale = 2,
-): Promise<{ data: string; widthPx: number; heightPx: number }> {
-  const widthMatch = svg.match(/<svg[^>]*\swidth="(\d+(?:\.\d+)?)"/);
-  const heightMatch = svg.match(/<svg[^>]*\sheight="(\d+(?:\.\d+)?)"/);
-  const widthStr = widthMatch?.[1];
-  const heightStr = heightMatch?.[1];
-  if (!widthStr || !heightStr) {
-    throw new Error("SVG zonder width/height attributen kan niet worden gerasterized");
-  }
-  const baseWidth = parseFloat(widthStr);
-  const baseHeight = parseFloat(heightStr);
-  const widthPx = Math.max(1, Math.round(baseWidth * scale));
-  const heightPx = Math.max(1, Math.round(baseHeight * scale));
-
-  // Blob URL is betrouwbaarder dan data: URL voor grotere SVGs en vermijdt
-  // dubbele base64 round-trips.
-  const blob = new Blob([svg], { type: "image/svg+xml" });
-  const url = URL.createObjectURL(blob);
-
-  try {
-    const img = new Image();
-    img.decoding = "sync";
-    img.src = url;
-    await img.decode();
-
-    const canvas = document.createElement("canvas");
-    canvas.width = widthPx;
-    canvas.height = heightPx;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      throw new Error("Canvas 2D context niet beschikbaar");
-    }
-    ctx.fillStyle = REPORT_COLORS.background;
-    ctx.fillRect(0, 0, widthPx, heightPx);
-    ctx.drawImage(img, 0, 0, widthPx, heightPx);
-
-    const dataUrl = canvas.toDataURL("image/png");
-    const data = dataUrl.replace(/^data:image\/png;base64,/, "");
-    return { data, widthPx, heightPx };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+export const rasterizeSvgToPng = async (svg: string, scale = 2) => host.call<{ data: string; widthPx: number; heightPx: number }>("svg_png", { svg, scale });
 
 /** Round up to a "nice" max value for Y-axis. */
 function niceMax(value: number): number {
@@ -201,7 +153,7 @@ function generateTicks(max: number): number[] {
 function formatWatts(w: number): string {
   const rounded = Math.round(w);
   if (rounded >= 10000) return `${(rounded / 1000).toFixed(1)}k W`;
-  return `${rounded.toLocaleString("nl-NL")} W`;
+  return `${formatInteger(rounded)} W`;
 }
 
 /** Describe an SVG arc path for a donut segment. */

@@ -40,7 +40,7 @@ import {
   checkUnitCapacity,
   resolveUnitAssignments,
 } from "./ventilationUnits";
-import { flowLabel, m3hLabel } from "../components/ventilation/shared";
+import { flowLabel, m3hLabel } from "./flowLabels";
 import { formatArea, formatDecimals } from "./formatNumber";
 
 /** ISO date string for today. */

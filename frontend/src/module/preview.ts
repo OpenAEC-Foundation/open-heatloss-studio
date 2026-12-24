@@ -1,10 +1,11 @@
 // What document.preview shows: the rooms, and where their heat goes. One piece of HTML without anything around it.
 import type { ProjectResult } from "../types";
 import type { Isso53ProjectResult } from "../types/isso53Result";
+import { formatInteger } from "../lib/formatNumber";
 import { outdated, type HeatlossDocument } from "./document";
 
 const safe = (value: unknown) => String(value ?? "").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-const watt = (value: number) => Math.round(value).toLocaleString("nl-NL");
+const watt = formatInteger;
 
 interface Row { id: string; theta: number; transmission: number; air: number; heatingUp: number; total: number }
 

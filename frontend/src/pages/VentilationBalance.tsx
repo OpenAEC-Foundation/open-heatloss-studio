@@ -15,15 +15,13 @@
  * conversie alleen aan de UI-rand, de store blijft dm³/s.
  */
 
-import { Fragment, useCallback, useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/layout/PageHeader";
 import { useVentilationBalance } from "../hooks/useVentilationBalance";
-import { generateReportDirect } from "../lib/reportClient";
-import { buildVentilationReportData } from "../lib/ventilationReportBuilder";
 import { useToastStore } from "../store/toastStore";
 import {
   FLOW_UNIT_LABELS,
@@ -58,6 +56,8 @@ import {
 import { formatArea } from "../lib/formatNumber";
 import type { Room } from "../types";
 import { Field } from "../openaec-kit/Field";
+import { chooseFile } from "../openaec-kit/file";
+import { execute } from "../openaec-kit/session";
 
 export function VentilationBalance() {
   const {
@@ -105,39 +105,19 @@ export function VentilationBalance() {
 
   // Zelfstandig ventilatiebalans-rapport — zelfde UX-patroon als de
   // uw/rc-rapport-knoppen (UwCalculator.handleGenerateReport).
-  const handleGenerateReport = useCallback(async () => {
+  const handleGenerateReport = async () => {
+    const path = await chooseFile("save", ["pdf"], t("ventilation.reportName"));
+    if (!path) return;
     setIsGenerating(true);
-    const reportName = t("ventilation.reportName");
     try {
-      const reportData = buildVentilationReportData({
-        info: project.info,
-        rooms: project.rooms,
-        ventilationRooms,
-        terminals: ventilation.terminals,
-        system: ventilation.system,
-        units: ventilation.units,
-        unitAssignments: ventilation.unitAssignments,
-      });
-      const blob = await generateReportDirect(reportData);
-
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${reportName}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
+      await execute("report.ventilation", { path, overwrite: true });
       addToast(t("ventilation.reportSuccess"), "success");
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : t("ventilation.reportError");
-      addToast(`${t("ventilation.reportFailed")}: ${message}`, "error", 5000);
+      addToast(`${t("ventilation.reportFailed")}: ${err instanceof Error ? err.message : String(err)}`, "error", 5000);
     } finally {
       setIsGenerating(false);
     }
-  }, [project, ventilationRooms, ventilation, addToast, t]);
+  };
 
   // Eén rij per vertrek — gedeeld tussen de platte en de zone-gegroepeerde
   // weergave (zelfde props, alleen de omringende structuur verschilt).

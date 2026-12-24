@@ -1,7 +1,9 @@
 //! What this tool is for the command line, assistants and the API (openaec/GIDS.md). What the commands do is in
 //! src/module, in TypeScript.
 use crate::commands;
+use base64::{engine::general_purpose::STANDARD, Engine};
 use openaec_command::{cli::Tool, Command, Folders, Host};
+use std::path::PathBuf;
 
 pub const APP: &str = "heatloss";
 
@@ -27,6 +29,10 @@ pub fn call(name: &str, input: &str) -> Result<String, String> {
         "import_uniec3" => answer(commands::import_uniec3(read(input)?)),
         "import_vabi" => answer(vabi(&read::<String>(input)?)),
         "get_schema" => commands::get_schema(read(input)?),
+        "report_pdf" => answer(crate::reports::generate_report_pdf_bytes(read(input)?).map(|pdf| STANDARD.encode(pdf))),
+        "svg_png" => answer(crate::reports::picture::png(&read(input)?)),
+        "library_read" => library_read(),
+        "library_write" => library_write(input),
         _ => Err(format!("There is no {name} in Rust.")),
     }
 }
@@ -39,12 +45,38 @@ fn answer<T: serde::Serialize>(result: Result<T, String>) -> Result<String, Stri
     serde_json::to_string(&result?).map_err(|e| e.to_string())
 }
 
+/// The library of the user: the materials and constructions of their own. It belongs to the app, not to a project, and is in one
+/// file for the window and the command line.
+fn library() -> Result<PathBuf, String> {
+    Ok(openaec_command::settings_dir(APP).ok_or("There is no settings folder.")?.join("library.json"))
+}
+
+fn library_read() -> Result<String, String> {
+    match std::fs::read_to_string(library()?) {
+        Ok(text) => Ok(text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok("null".into()),
+        Err(error) => Err(format!("The library cannot be read: {error}")),
+    }
+}
+
+/// In one go, so a crash halfway leaves the old one.
+fn library_write(input: &str) -> Result<String, String> {
+    let file = library()?;
+    let new = file.with_extension(format!("{}.tmp", std::process::id()));
+    let write = || {
+        std::fs::create_dir_all(file.parent().expect("a file has a folder"))?;
+        std::fs::write(&new, input)?;
+        std::fs::rename(&new, &file)
+    };
+    write().map_err(|e| format!("The library cannot be saved: {e}"))?;
+    Ok("null".into())
+}
+
 /// A Vabi Elements project, as base64: the module read it, so the folders of an assistant count. SQLite wants a file.
 fn vabi(base64: &str) -> Result<isso51_core::model::Project, String> {
-    use base64::Engine;
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    let bytes = base64::engine::general_purpose::STANDARD.decode(base64).map_err(|e| e.to_string())?;
+    let bytes = STANDARD.decode(base64).map_err(|e| e.to_string())?;
     let file = std::env::temp_dir().join(format!("heatloss-{}-{}.vp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
     std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
     let project = isso51_core::import::import_vabi_project(&file).map_err(|e| e.to_string());

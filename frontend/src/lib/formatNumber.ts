@@ -5,6 +5,9 @@
  * De onderliggende store-waarden blijven volledige precisie behouden.
  */
 
+/** Een heel getal zoals `toLocaleString("nl-NL")` het schrijft: 12.345. Zonder venster heeft JavaScript geen talen. */
+export const formatInteger = (value: number): string => String(Math.round(value)).replace(/\B(?=(\d{3})+$)/g, ".");
+
 /** Aantal decimalen voor oppervlakte-weergave (m²). */
 const AREA_DECIMALS = 2;
 
