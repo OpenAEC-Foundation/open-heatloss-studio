@@ -43,7 +43,7 @@
                             ],
                    "fileAssociations":  [
                                             {
-                                                "ext":  ["ifcenergy"],
+                                                "ext":  ["ifcx", "ifcenergy"],
                                                 "name":  "Open Heatloss Studio Project",
                                                 "description":  "Open Heatloss Studio warmteverliesproject (IFCX)",
                                                 "role":  "Editor"

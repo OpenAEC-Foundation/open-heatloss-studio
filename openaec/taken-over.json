@@ -1,0 +1,8 @@
+{
+  "source": "https://github.com/OpenAEC-Foundation/OpenAEC-Blueprint",
+  "commit": "94f4d11ab9390c602734eac0070a472acb9fc3c9",
+  "app": "heatloss",
+  "name": "Open Heatloss Studio",
+  "screen": "web",
+  "web": "frontend"
+}
