@@ -110,7 +110,7 @@ Standaard secties (allemaal afzonderlijk uit te schakelen):
 9. **Gebouwresultaten** — totalen + Aansluitvermogen met ISO 51:2023 referentie
 10. **Backcover** — projectmeta + GitHub URL + MIT license
 
-`gen_pdf` **standalone CLI** in `src-tauri/src/bin/gen_pdf.rs` voor PDF-generatie zonder UI. Wordt door de MCP server gebruikt en draait in CI op portiekwoning-fixture voor smoke-tests.
+Hetzelfde rapport **zonder venster**: `heatloss-cli run --in project.ifcx --cmd calculation.run --cmd 'report.export={"path":"rapport.pdf"}'`. CI maakt er zo een van de portiekwoning.
 
 ### Distributie en integratie
 
@@ -119,7 +119,6 @@ Standaard secties (allemaal afzonderlijk uit te schakelen):
 - **File-association** voor `.ifcx` en `.ifcenergy` — dubbelklikken opent app met het bestand geladen
 - **REST API** (`crates/isso51-api`) — public `/calculate`, `/calculate/ifcx`, `/schemas/*`; authenticated `/projects/*`, `/cloud/*`, `/report` (Authentik forward-auth)
 - **AI en scripts** — alles wat je in de app doet is een opdracht (`frontend/src/module/commands.json`). `heatloss-cli` geeft dezelfde opdrachten op de opdrachtregel, als MCP-server (`heatloss-cli mcp`) en als API (`heatloss-cli serve`). In de app: **Voorkeuren → Verbinden met AI**
-- **Oudere MCP server** (`mcp-server/`) — Model Context Protocol server voor Claude Desktop / Claude Code. Tools: `calculate` · `calculate_file` · `generate_pdf` · `parse_ifcenergy` · `get_schema` · `list_constructions`. Resources: `project://current` · `result://current`
 - **Cloud opslag** via Nextcloud (multi-tenant, group-folder mounts) — voor server-deployments
 
 ---
@@ -195,7 +194,7 @@ open-heatloss-studio/
 │   ├── src/lib/                  # Calc client, rcCalculation, reportBuilder
 │   └── src/store/                # Zustand stores (project · modeller · report · recentFiles)
 ├── src-tauri/                    # Tauri 2 desktop app
-│   ├── src/                      # Rust: commands, reports module, gen_pdf bin
+│   ├── src/                      # Rust: commands, reports module, heatloss-cli
 │   ├── icons/                    # App icons (huis + warmtegolven, OHS-teal)
 │   └── capabilities/             # Tauri 2 permissions (window · dialog · fs · shell)
 ├── libs/openaec-reports/         # Submodule — PDF rendering crates (openaec-layout)
@@ -205,7 +204,6 @@ open-heatloss-studio/
 │   ├── make-logo.ps1             # Genereert app-icon source.png
 │   └── check_pdf_overflow.py     # Regressie-detector voor PDF layout
 ├── api/                          # REST API documentatie
-├── mcp-server/                   # MCP server (TypeScript Node.js)
 ├── schemas/v1/                   # JSON schemas (Project, Result, IFCX)
 ├── tests/fixtures/               # Test JSON projecten
 └── docs/                         # Specs, plans, design docs
@@ -217,7 +215,7 @@ open-heatloss-studio/
 
 - **Spec + plan documenten:** [`docs/superpowers/specs/`](docs/superpowers/specs) en [`docs/superpowers/plans/`](docs/superpowers/plans)
 - **REST API:** [`api/README.md`](api/README.md)
-- **MCP server:** [`mcp-server/README.md`](mcp-server/README.md)
+- **Opdrachten, MCP en API:** [`openaec/GIDS.md`](openaec/GIDS.md)
 - **Installer building:** [`docs/building-installer.md`](docs/building-installer.md)
 - **CHANGELOG:** [`CHANGELOG.md`](CHANGELOG.md)
 

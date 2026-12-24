@@ -115,6 +115,11 @@ jobs:
           --change 'project.update={"name":"Ander huis"}'
           --change 'room.add={"name":"Zolder","floor_area":12,"height":2.4}'
           --change 'climate.update={"theta_e":-7}'
+          --change 'tojuli.update={"shading_factor":0.6}'
+          --change 'cooling.update={"living_area_m2":95}'
+          --change 'rainwater.addSurface={"name":"Dakkapel","lengthM":3,"widthM":2}'
+          --change 'ramp.update={"hoogteMm":2500}'
+          --change 'report.update={"tojuli":true}'
           --change 'model.addRoom={"name":"Berging","floor":0,"polygon":[{"x":0,"y":0},{"x":2000,"y":0},{"x":2000,"y":2000}]}'
 
       - name: Locate built AppImage
