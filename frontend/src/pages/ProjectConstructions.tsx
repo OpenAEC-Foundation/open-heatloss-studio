@@ -18,7 +18,7 @@ import { useNavigate } from "react-router-dom";
 
 import { useModellerStore } from "../components/modeller/modellerStore";
 import type { ProjectConstruction } from "../components/modeller/types";
-import { useCatalogueStore } from "../store/catalogueStore";
+import { useLibrary } from "../hooks/useLibrary";
 import { useProjectStore } from "../store/projectStore";
 import {
   CATALOGUE_CATEGORY_LABELS,
@@ -54,7 +54,7 @@ export function ProjectConstructions() {
   const projectConstructions = useModellerStore(
     (s) => s.projectConstructions,
   );
-  const catalogueEntries = useCatalogueStore((s) => s.entries);
+  const { catalogue: catalogueEntries } = useLibrary();
 
   const [tab, setTab] = useState<ViewTab>("project");
   const [search, setSearch] = useState("");
@@ -619,7 +619,6 @@ function CatalogueEntryCard({
   inProject: boolean;
   onCopy: () => void;
 }) {
-  const updateEntry = useCatalogueStore((s) => s.updateEntry);
 
   // Local edit state (niet in de store — UI state per card).
   const [isEditingName, setIsEditingName] = useState(false);
@@ -651,7 +650,7 @@ function CatalogueEntryCard({
       cancelEditName();
       return;
     }
-    updateEntry(entry.id, { name: trimmed });
+    runCommand("catalogue.update", { id: entry.id, name: trimmed });
     setIsEditingName(false);
   };
 

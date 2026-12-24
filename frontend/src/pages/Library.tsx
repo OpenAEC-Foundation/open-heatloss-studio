@@ -24,8 +24,9 @@ import {
   type Material,
   type MaterialCategory,
 } from "../lib/materialsDatabase";
-import { useCatalogueStore } from "../store/catalogueStore";
-import { useMaterialsStore } from "../store/materialsStore";
+import { useLibrary } from "../hooks/useLibrary";
+import { isModified } from "../module/library";
+import { runCommand } from "../openaec-kit/session";
 import type { MaterialType, VerticalPosition } from "../types";
 
 type LibrarySection = "constructies" | "materialen";
@@ -147,14 +148,7 @@ export function Library({ initialSection = "constructies" }: { initialSection?: 
 // ============================================================
 
 function ConstructionsView() {
-  const entries = useCatalogueStore((s) => s.entries);
-  const addEntry = useCatalogueStore((s) => s.addEntry);
-  const updateEntry = useCatalogueStore((s) => s.updateEntry);
-  const removeEntry = useCatalogueStore((s) => s.removeEntry);
-  const duplicateEntry = useCatalogueStore((s) => s.duplicateEntry);
-  const resetEntry = useCatalogueStore((s) => s.resetEntry);
-  const resetAll = useCatalogueStore((s) => s.resetAll);
-  const isModified = useCatalogueStore((s) => s.isModified);
+  const { catalogue: entries } = useLibrary();
 
   const [activeTab, setActiveTab] = useState<CatalogueCategory>("wanden");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -176,10 +170,10 @@ function ConstructionsView() {
 
   const handleAdd = useCallback(() => {
     if (!draft.name.trim()) return;
-    addEntry({ ...draft, category: activeTab });
+    runCommand("catalogue.add", { ...draft, category: activeTab });
     setDraft({ ...EMPTY_ENTRY, category: activeTab });
     setShowAddForm(false);
-  }, [addEntry, draft, activeTab]);
+  }, [draft, activeTab]);
 
   const handleStartAdd = useCallback(() => {
     setDraft({ ...EMPTY_ENTRY, category: activeTab });
@@ -202,7 +196,7 @@ function ConstructionsView() {
             type="button"
             onClick={() => {
               if (window.confirm("Alle aanpassingen ongedaan maken en standaardwaarden herstellen?")) {
-                resetAll();
+                runCommand("catalogue.resetAll");
                 setEditingId(null);
                 setShowAddForm(false);
               }
@@ -276,22 +270,22 @@ function ConstructionsView() {
                 key={entry.id}
                 entry={entry}
                 isEditing={editingId === entry.id}
-                modified={isModified(entry.id)}
+                modified={isModified("catalogue", entry.id)}
                 onEdit={() => {
                   setEditingId(entry.id);
                   setShowAddForm(false);
                 }}
                 onCancelEdit={() => setEditingId(null)}
                 onUpdate={(partial) => {
-                  updateEntry(entry.id, partial);
+                  runCommand("catalogue.update", { id: entry.id, ...partial });
                   setEditingId(null);
                 }}
-                onDuplicate={() => duplicateEntry(entry.id)}
+                onDuplicate={() => runCommand("catalogue.duplicate", { id: entry.id })}
                 onRemove={() => {
-                  removeEntry(entry.id);
+                  runCommand("catalogue.remove", { id: entry.id });
                   if (editingId === entry.id) setEditingId(null);
                 }}
-                onReset={entry.isBuiltIn ? () => resetEntry(entry.id) : undefined}
+                onReset={entry.isBuiltIn ? () => runCommand("catalogue.reset", { id: entry.id }) : undefined}
               />
             ))}
             {filtered.length === 0 && (
@@ -313,13 +307,7 @@ function ConstructionsView() {
 // ============================================================
 
 function MaterialsView() {
-  const materials = useMaterialsStore((s) => s.materials);
-  const addMaterial = useMaterialsStore((s) => s.addMaterial);
-  const updateMaterial = useMaterialsStore((s) => s.updateMaterial);
-  const removeMaterial = useMaterialsStore((s) => s.removeMaterial);
-  const resetMaterial = useMaterialsStore((s) => s.resetMaterial);
-  const resetAll = useMaterialsStore((s) => s.resetAll);
-  const isModified = useMaterialsStore((s) => s.isModified);
+  const { materials } = useLibrary();
 
   const [search, setSearch] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
@@ -351,7 +339,7 @@ function MaterialsView() {
 
   const handleAdd = useCallback(() => {
     if (!draft.name.trim()) return;
-    addMaterial({
+    runCommand("material.add", {
       name: draft.name.trim(),
       category: draft.category,
       brand: draft.brand.trim() || null,
@@ -366,7 +354,7 @@ function MaterialsView() {
     });
     setDraft({ ...EMPTY_MAT_DRAFT });
     setShowAddForm(false);
-  }, [addMaterial, draft]);
+  }, [draft]);
 
   return (
     <>
@@ -384,7 +372,7 @@ function MaterialsView() {
             type="button"
             onClick={() => {
               if (window.confirm("Alle aanpassingen ongedaan maken en standaardwaarden herstellen?")) {
-                resetAll();
+                runCommand("material.resetAll");
               }
             }}
             className="rounded-md border border-[var(--oaec-border)] px-3 py-1.5 text-sm text-on-surface-secondary hover:bg-surface-alt"
@@ -439,10 +427,10 @@ function MaterialsView() {
                 editingId={editingId}
                 onEdit={(id) => { setEditingId(id); setShowAddForm(false); }}
                 onCancelEdit={() => setEditingId(null)}
-                onUpdate={(id, partial) => { updateMaterial(id, partial); setEditingId(null); }}
-                onRemove={removeMaterial}
-                onReset={resetMaterial}
-                isModified={isModified}
+                onUpdate={(id, partial) => { runCommand("material.update", { id, ...partial }); setEditingId(null); }}
+                onRemove={(id) => runCommand("material.remove", { id })}
+                onReset={(id) => runCommand("material.reset", { id })}
+                isModified={(id) => isModified("materials", id)}
               />
             ))}
             {grouped.size === 0 && (

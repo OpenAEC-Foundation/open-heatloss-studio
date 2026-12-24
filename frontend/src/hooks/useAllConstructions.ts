@@ -6,7 +6,7 @@
  */
 import { useMemo } from "react";
 
-import { useCatalogueStore } from "../store/catalogueStore";
+import { useLibrary } from "./useLibrary";
 import { useModellerStore } from "../components/modeller/modellerStore";
 import { getProjectConstructionUValue } from "../components/modeller/projectConstructionUtils";
 import type { CatalogueEntry } from "../lib/constructionCatalogue";
@@ -16,7 +16,7 @@ export interface UnifiedConstructionEntry extends CatalogueEntry {
 }
 
 export function useAllConstructions(): UnifiedConstructionEntry[] {
-  const catalogueEntries = useCatalogueStore((s) => s.entries);
+  const { catalogue: catalogueEntries } = useLibrary();
   const projectConstructions = useModellerStore(
     (s) => s.projectConstructions,
   );

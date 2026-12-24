@@ -7,7 +7,7 @@ import {
   type CatalogueCategory,
   type CatalogueEntry,
 } from "../../lib/constructionCatalogue";
-import { useCatalogueStore } from "../../store/catalogueStore";
+import { useLibrary } from "../../hooks/useLibrary";
 import { useModellerStore } from "../modeller/modellerStore";
 import { getProjectConstructionUValue } from "../modeller/projectConstructionUtils";
 import type { ProjectConstruction } from "../modeller/types";
@@ -39,7 +39,7 @@ export function ConstructionPicker({
 
   useClickOutside(ref, onClose);
 
-  const catalogueEntries = useCatalogueStore((s) => s.entries);
+  const { catalogue: catalogueEntries } = useLibrary();
   const projectConstructions = useModellerStore((s) => s.projectConstructions);
 
   // Group catalogue by category

@@ -25,7 +25,7 @@ import {
   getMonthlyClimate,
   listClimateOptions,
 } from "../lib/climateData";
-import { useCatalogueStore } from "../store/catalogueStore";
+import { useLibrary } from "../hooks/useLibrary";
 import { useModellerStore } from "../components/modeller/modellerStore";
 import type { VerticalPosition } from "../types";
 
@@ -398,7 +398,7 @@ export function RcCompare() {
     encodeClimateValue(CLIMATE_DEFAULT_STATION, CLIMATE_DEFAULT_SELECTION),
   );
 
-  const catalogueEntries = useCatalogueStore((s) => s.entries);
+  const { catalogue: catalogueEntries } = useLibrary();
   const projectConstructions = useModellerStore((s) => s.projectConstructions);
 
   // Verenig bibliotheek + projectconstructies tot één pickerlijst. Alleen

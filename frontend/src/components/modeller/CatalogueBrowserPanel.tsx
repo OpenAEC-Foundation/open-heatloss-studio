@@ -4,7 +4,7 @@
  */
 import { useState } from "react";
 
-import { useCatalogueStore } from "../../store/catalogueStore";
+import { useLibrary } from "../../hooks/useLibrary";
 import { useModellerStore } from "./modellerStore";
 import {
   CATALOGUE_CATEGORY_LABELS,
@@ -20,7 +20,7 @@ const CATEGORY_ORDER: CatalogueCategory[] = [
 ];
 
 export function CatalogueBrowserPanel() {
-  const entries = useCatalogueStore((s) => s.entries);
+  const { catalogue: entries } = useLibrary();
   const projectConstructions = useModellerStore(
     (s) => s.projectConstructions,
   );
