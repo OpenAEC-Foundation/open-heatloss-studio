@@ -5,10 +5,15 @@
 import { EXAMPLE_ROOMS } from "../components/modeller/exampleData";
 import { writeIfcx } from "../module/ifcx";
 import { fromBrowser } from "../module/older";
-import type { Kept } from "../openaec-kit/session";
+import { execute, getState, restore, snapshot, subscribe, type Snapshot } from "../openaec-kit/session";
 import { bindServer } from "../store/projectStore";
 
 type Fields = Record<string, unknown>;
+export interface Kept {
+  documents: Snapshot;
+  /** The id of the one in front. */
+  front: string | null;
+}
 
 const database = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
@@ -39,6 +44,31 @@ export const keepDocuments = {
   save: async (kept: Kept) => void (await inStore("readwrite", (store) => store.put(kept, "documents"))),
 };
 
+/** Show what was open the last time, and keep what is open from now on. */
+export async function resumeDocuments(): Promise<void> {
+  const kept = await keepDocuments.load().catch((error) => void console.warn("The open documents were not read:", error));
+  // The last one is opened, the others when they come to the front. When it does not open another one goes first: nothing is thrown away.
+  for (let n = kept?.documents.length ?? 0; kept && n > 0; n--) {
+    try {
+      await restore(kept.documents);
+      const index = kept.documents.findIndex((d) => d.id === kept.front);
+      if (index >= 0) await execute("document.select", { index });
+      break;
+    } catch (error) {
+      console.warn("A kept document did not open:", error);
+      if (getState().documents.length) break;
+      kept.documents.unshift(kept.documents.pop()!);
+    }
+  }
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  subscribe(() => {
+    waiting ??= setTimeout(() => {
+      waiting = undefined;
+      keepDocuments.save({ documents: snapshot(), front: getState().front }).catch((error) => console.warn("The open documents were not kept:", error));
+    }, 300);
+  });
+}
+
 const stored = (key: string): Fields | undefined => {
   try {
     return JSON.parse(localStorage.getItem(key) ?? "null")?.state ?? undefined;
@@ -67,7 +97,7 @@ export function olderDocuments(): Kept | null {
       if (!rooms.length && !info.name && !model.rooms.length && !model.projectConstructions.length && !model.rcDraft && !model.underlay && !doc.energy && !doc.bengGeometry) return;
       const now = writeIfcx(doc);
       const onServer = typeof project.activeProjectId === "string";
-      documents.push({ id: doc.id, path: null, name: info.name || name, opened: null, now, saved: onServer && project.isDirty === false ? now : "" });
+      documents.push({ id: doc.id, name: info.name || name, path: null, opened: null, chosen: true, elsewhere: onServer, now, saved: onServer && project.isDirty === false ? now : "" });
       if (onServer) bindServer(doc.id, { activeProjectId: project.activeProjectId as string, serverUpdatedAt: (project.serverUpdatedAt as string | null) ?? null });
       if (shown) front = doc.id;
     } catch (error) {

@@ -134,6 +134,13 @@ impl Choice {
         file.apps.remove(app).map_or_else(own, |settings| Self { settings, launcher: true })
     }
 
+    /// The program of the launcher, when it is there and decides for the app with its settings in `dir`.
+    pub fn launcher(dir: &Path) -> Option<PathBuf> {
+        let file = std::fs::read(dir.with_file_name(LAUNCHER).join(SETTINGS_FILE)).ok()?;
+        let file = serde_json::from_slice::<Launcher>(&file).ok().filter(|file| file.version == 1)?;
+        Some(file.launcher).filter(|program| Self::now(dir).launcher && program.is_file())
+    }
+
     /// An error when assistants may not use the app.
     pub fn check(&self) -> Result<(), String> {
         let place = if self.launcher { "the OpenAEC launcher" } else { "the app, under Verbinden met AI" };

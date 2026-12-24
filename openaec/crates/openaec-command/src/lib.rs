@@ -15,6 +15,8 @@
 pub mod api;
 #[cfg(feature = "link")]
 pub mod cli;
+#[cfg(feature = "link")]
+pub mod connect;
 pub mod folders;
 #[cfg(feature = "link")]
 pub mod link;
@@ -102,19 +104,29 @@ pub fn check(command: &Command, params: &Value) -> Result<(), String> {
         Value::Object(given) => given,
         _ => return Err(format!("{}: the parameters are a JSON object.", command.id)),
     };
-    let known = command.params["properties"].as_object().unwrap_or(&empty);
-    for name in command.params["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+    members(&command.params, given, true).map_err(|why| format!("{}: {why}", command.id))
+}
+
+/// Whether an object has the parts it has to have, and no others. In a value a schema that names no parts, or leaves
+/// `additionalProperties` open, lets anything through; the parameters themselves are always closed.
+fn members(schema: &Value, given: &Map<String, Value>, closed: bool) -> Result<(), String> {
+    let empty = Map::new();
+    let known = schema["properties"].as_object().unwrap_or(&empty);
+    for name in schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         if given.get(name).is_none_or(Value::is_null) {
-            return Err(format!("{}: {name} is required.", command.id));
+            return Err(format!("{name} is required."));
         }
     }
     for (name, value) in given {
         let Some(schema) = known.get(name) else {
+            if !closed {
+                continue;
+            }
             let names: Vec<&str> = known.keys().map(String::as_str).collect();
-            return Err(format!("{}: {name} is not a parameter. {}", command.id, if names.is_empty() { "It takes none.".into() } else { format!("It takes: {}.", names.join(", ")) }));
+            return Err(format!("{name} is not a parameter. {}", if names.is_empty() { "It takes none.".into() } else { format!("It takes: {}.", names.join(", ")) }));
         };
         if !value.is_null() {
-            fits(schema, value).map_err(|why| format!("{}: {name} {why}.", command.id))?;
+            fits(schema, value).map_err(|why| if why.ends_with('.') { format!("{name}: {why}") } else { format!("{name} {why}.") })?;
         }
     }
     Ok(())
@@ -216,7 +228,10 @@ fn fits(schema: &Value, value: &Value) -> Result<(), String> {
     if let (Some(items), Some(values)) = (schema.get("items"), value.as_array()) {
         values.iter().try_for_each(|v| fits(items, v))?;
     }
-    Ok(())
+    match value.as_object() {
+        Some(given) => members(schema, given, schema["additionalProperties"] == false),
+        None => Ok(()),
+    }
 }
 
 /// Whatever carries out the commands of a tool: the open app ([`link::Window`]) or a session without a window.
@@ -264,6 +279,17 @@ mod tests {
             assert!(wrong.starts_with("report.moveSection: ") && wrong.contains(error), "{wrong}");
         }
         assert_eq!(check(command, &json!({ "index": 1, "to": "up" })), Ok(()));
+        // What is wrong deeper in a value is said just as well.
+        let heating = json!({ "type": "object", "properties": { "generator": { "type": "string", "enum": ["pump", "boiler"] } }, "required": ["generator"], "additionalProperties": false });
+        let command = Command::new("energy.update", "Change it.").param("heating", heating.clone()).param("rooms", json!({ "type": "array", "items": heating })).param("free", json!({ "type": "object" }));
+        for (params, error) in [
+            (json!({ "heating": { "generator": "steam" } }), "energy.update: heating: generator is one of [\"pump\",\"boiler\"]."),
+            (json!({ "heating": { "generator": "pump", "x": 1 } }), "energy.update: heating: x is not a parameter. It takes: generator."),
+            (json!({ "rooms": [{ "generator": "pump" }, {}] }), "energy.update: rooms: generator is required."),
+        ] {
+            assert_eq!(check(&command, &params).unwrap_err(), error);
+        }
+        assert_eq!(check(&command, &json!({ "heating": { "generator": "pump" }, "free": { "a": 1 } })), Ok(()));
         assert_eq!(check(&commands[1], &Value::Null), Ok(()));
         assert!(check(&commands[1], &json!({ "a": 1 })).unwrap_err().ends_with("It takes none."));
     }

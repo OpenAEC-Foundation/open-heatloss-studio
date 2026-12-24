@@ -12,7 +12,8 @@ interface Props<T> extends Omit<InputHTMLAttributes<HTMLInputElement>, Own>, Pic
 }
 
 /** A field that gives a command for every change. The document has the answer a moment later, so the field shows what was
- * typed itself: otherwise React puts the old text back first, the cursor jumps to the end and `1.` becomes `1`. */
+ * typed itself: otherwise React puts the old text back first, the cursor jumps to the end and `1.` becomes `1`. Give the
+ * command `"typing": true` in commands.json, so a word is one step to take back. */
 export function Field<T extends string | number>({ value, parse, onSend, multiline, ...rest }: Props<T>) {
   const [typed, setTyped] = useState<string | null>(null);
   const sent = useRef<T[]>([]);
@@ -27,6 +28,8 @@ export function Field<T extends string | number>({ value, parse, onSend, multili
     onChange: ({ target }: { target: { value: string } }) => {
       const next = parse(target.value);
       setTyped(target.value);
+      // A half typed number, such as `-`.
+      if (typeof next === "number" && !Number.isFinite(next)) return;
       if (next !== (sent.current.at(-1) ?? value)) sent.current.push(next);
       onSend(next);
     },

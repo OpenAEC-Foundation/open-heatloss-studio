@@ -14,16 +14,6 @@ export interface Opened {
   base: string;
 }
 
-/** Where the browser version has its files when that is not the downloads, such as an app that has this one in a frame. */
-export interface Elsewhere {
-  /** Let the person choose one of these kinds; null when they did not. Without it, or without an answer, the browser asks. */
-  open?(kinds: string[]): Promise<{ path: string; text: string } | null> | undefined;
-  /** Gives the path it got, or null when the person did not choose one. A path that is new is one that `open` never gave. */
-  write(path: string, text: string): Promise<string | null>;
-}
-let elsewhere: () => Elsewhere | undefined = () => undefined;
-export const filesElsewhere = (where: () => Elsewhere | undefined) => void (elsewhere = where);
-
 const invoke = async <T>(command: string, params: Record<string, unknown>): Promise<T> => (await import("@tauri-apps/api/core")).invoke<T>(command, params);
 
 const BINARY = "data:;base64,";
@@ -46,6 +36,16 @@ const toText = (data: Uint8Array) => {
 const picked = new Map<string, Uint8Array>();
 export const downloaded = (name: string) => (picked.has(name) ? toText(picked.get(name)!) : undefined);
 
+/** Where the browser version has its files when that is not the downloads, such as an app that has this one in a frame. */
+export interface Elsewhere {
+  /** Let the person choose one of these kinds; null when they did not. Without it, or without an answer, the browser asks. */
+  open?(kinds: string[]): Promise<{ path: string; text: string } | null> | undefined;
+  /** Gives the path it got, or null when the person did not choose one. A path that is new is one that `open` never gave. */
+  write(path: string, text: string): Promise<string | null>;
+}
+let elsewhere: () => Elsewhere | undefined = () => undefined;
+export const filesElsewhere = (where: () => Elsewhere | undefined) => void (elsewhere = where);
+
 async function pick(kinds: string[]): Promise<string | null> {
   const asked = elsewhere()?.open?.(kinds);
   if (asked) {
@@ -59,6 +59,7 @@ async function pick(kinds: string[]): Promise<string | null> {
       const file = field.files?.[0];
       if (!file) return resolve(null);
       picked.set(file.name, new Uint8Array(await file.arrayBuffer()));
+      if (/^\s*\{/.test(toText(picked.get(file.name)!.subarray(0, 64)))) readySaver().catch(() => {});
       resolve(file.name);
     };
     field.oncancel = () => resolve(null);
@@ -86,6 +87,17 @@ export async function readDocument(path: string, by: By): Promise<string> {
   return invoke<string>("document_read", { path, assistant: by === "assistant" });
 }
 
+/** By what is in it: an older format of a tool can be IFCX too, such as `.ifcenergy`. */
+function isIfcx(text: string): boolean {
+  if (!/^\s*\{/.test(text)) return false;
+  try {
+    const file = JSON.parse(text);
+    return Array.isArray(file.data) && typeof file.header === "object";
+  } catch {
+    return false;
+  }
+}
+
 interface Save {
   path: string;
   opened: Opened | null;
@@ -93,12 +105,15 @@ interface Save {
   separate: string[];
   overwrite: boolean;
   by: By;
+  /** A person opened or chose the file of the document, so an assistant may save it there too. */
+  chosen: boolean;
 }
 
-export async function saveDocument({ path, opened, ours, separate, overwrite, by }: Save): Promise<{ path: string; opened: Opened; merged: boolean } | null> {
-  if (inApp) return invoke("document_save", { path, opened, ours, separate, overwrite, assistant: by === "assistant" });
+export async function saveDocument({ path, opened, ours, separate, overwrite, by, chosen }: Save): Promise<{ path: string; opened: Opened; merged: boolean } | null> {
+  if (inApp) return invoke("document_save", { path, opened, ours, separate, overwrite, chosen, assistant: by === "assistant" });
   // A download is a new file, with everything that was in the opened one.
-  const same = opened && /\.ifcx$/i.test(opened.path) && /\.ifcx$/i.test(path);
+  const kind = (of: string) => /\.([^.]+)$/.exec(of)?.[1]?.toLowerCase();
+  const same = opened && kind(opened.path) === kind(path) && (kind(path) === "ifcx" || isIfcx(ours));
   const text = same ? await merged(opened, ours, separate) : ours;
   const place = elsewhere();
   const to = place ? await place.write(path, text) : path;
@@ -121,12 +136,19 @@ export async function writeBytes(path: string, kind: string, data: Uint8Array, o
 type Saver = { memory: WebAssembly.Memory; openaec_file_alloc(size: number): number; openaec_file_merged(at: number, size: number): number };
 let saver: Promise<Saver> | undefined;
 
+/** Get it when a file is opened: by the time of saving there may be no network, or a newer version on the server. */
+export const readySaver = () =>
+  (saver ??= fetch(new URL("./openaec-file.wasm", import.meta.url))
+    .then((file) => (file.ok ? file.arrayBuffer() : Promise.reject(new Error(`openaec-file.wasm: ${file.status}`))))
+    .then(async (code) => (await WebAssembly.instantiate(code)).instance.exports as unknown as Saver)
+    .catch((why) => {
+      saver = undefined;
+      throw new Error(`Nothing was saved. The part of the app that saves could not be loaded; try again. (${why instanceof Error ? why.message : why})`);
+    }));
+
 /** openaec_file::merged, as WebAssembly (openaec-file.wasm next to this file). */
 async function merged({ text, base }: Opened, ours: string, separate: string[]): Promise<string> {
-  saver ??= fetch(new URL("./openaec-file.wasm", import.meta.url))
-    .then((file) => file.arrayBuffer())
-    .then(async (code) => (await WebAssembly.instantiate(code)).instance.exports as unknown as Saver);
-  const { memory, openaec_file_alloc, openaec_file_merged } = await saver;
+  const { memory, openaec_file_alloc, openaec_file_merged } = await readySaver();
   const asked = new TextEncoder().encode(JSON.stringify({ text, base, ours, separate }));
   const at = openaec_file_alloc(asked.length);
   new Uint8Array(memory.buffer).set(asked, at);

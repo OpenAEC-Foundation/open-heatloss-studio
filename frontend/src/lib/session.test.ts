@@ -1,4 +1,5 @@
 /** The one session behind the screen: tabs, the server, the Installer and what an older version left in the browser. */
+import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const stored = vi.hoisted(() => {
@@ -7,8 +8,9 @@ const stored = vi.hoisted(() => {
   return items;
 });
 vi.mock("./keepDocuments", async (original) => {
-  const { olderDocuments } = await original<typeof import("./keepDocuments")>();
-  return { olderDocuments, keepDocuments: { load: async () => olderDocuments(), save: async () => {} } };
+  const all = await original<typeof import("./keepDocuments")>();
+  // No IndexedDB here: what an older version left is read, and nothing is written.
+  return { ...all, keepDocuments: Object.assign(all.keepDocuments, { load: async () => all.olderDocuments(), save: async () => {} }) };
 });
 
 import { EXAMPLE_ROOMS } from "../components/modeller/exampleData";
@@ -67,6 +69,16 @@ describe("with a session", () => {
     while (getState().documents.length) await execute("file.close", { discard: true });
     await execute("file.new");
     useSaveStatusStore.getState().resetStatus();
+  });
+
+  it.each([
+    ["room.add", { constructions: [{ boundary_type: "wrong" }] }, /boundary_type is one of/],
+    ["energy.update", { heating: { generator: "steam" } }, /generator is one of/],
+    ["energy.update", { pv: [{ peak_power_kwp: 1 }] }, /azimuth_degrees/],
+    ["model.changeRooms", { update: [{ id: "any", foor: 1 }] }, /foor is not/],
+  ])("%s with %j is refused, also deeper than the first level", async (id, params, why) => {
+    await expect(execute(id, params)).rejects.toThrow(why);
+    expect(getState().unsaved).toBe(false);
   });
 
   it("the server gets everything, and gives it back on another computer", async () => {
@@ -164,6 +176,9 @@ describe("with a session", () => {
 it("in the Installer its files are used, also in more than one tab, and cancelling saves nothing", async () => {
   const parent = {};
   vi.stubGlobal("window", { parent });
+  // An .ifcenergy is IFCX too, so what others put in it is kept: with openaec-file as WebAssembly.
+  const wasm = readFileSync("src/openaec-kit/openaec-file.wasm");
+  vi.stubGlobal("fetch", async () => new Response(wasm));
   const { port1, port2 } = new MessageChannel();
   const saves: { id: string; suggested: string; json: string; saveAs: boolean }[] = [];
   try {

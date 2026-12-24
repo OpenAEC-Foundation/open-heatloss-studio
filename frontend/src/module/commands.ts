@@ -18,10 +18,19 @@ import type { BengGeometry } from "../types/bengGeometry";
 import type { Uniec3ImportResult } from "../types/uniec";
 import { DEFAULT_ISSO53_BUILDING, DEFAULT_ISSO53_ROOM, DEFAULT_SHARED_EXTRA, type ActiveNorm, type Isso53RoomState } from "../types/projectV2";
 import { DEFAULT_BBL_FUNCTION, type VentilationRoomState, type VentilationState, type VentilationTerminal, type VentilationUnit } from "../types/ventilation";
+import list from "./commands.json";
 import { emptyDocument, emptyModel, inputHash, outdated, type HeatlossDocument, type Model, type Result } from "./document";
 import { pathOf, UUID } from "./ifcx";
 import { linkConstructions, normOf, readProject } from "./older";
 import { preview } from "./preview";
+
+const params = new Map((list as { id: string; params: { required?: string[] } }[]).map((c) => [c.id, c.params]));
+/** What a new thing cannot do without cannot be taken away from one either. A room and an element have a usual value for it. */
+export function needed(id: string, given: Params): void {
+  if (!id.includes(".update") || /^(room|element)\./.test(id)) return;
+  const gone = params.get(id.replace(".update", ".add"))?.required?.find((name) => name in given && given[name] == null);
+  if (gone) throw new Error(`${id}: ${gone} cannot be taken away.`);
+}
 
 type Doc = HeatlossDocument;
 /** The new document, and the answer when there is one. */

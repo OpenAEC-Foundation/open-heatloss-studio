@@ -10,8 +10,7 @@ import { useProjectStore } from "../store/projectStore";
 import { useToastStore } from "../store/toastStore";
 import { browserCall } from "./browserCalls";
 import { hasInstallerSave, installerFiles } from "./installerSave";
-import { keepDocuments } from "./keepDocuments";
-import { SEPARATE } from "../module/schemas";
+import { resumeDocuments } from "./keepDocuments";
 
 const KINDS = ["ifcx", "ifcenergy", "json"];
 
@@ -25,9 +24,7 @@ export async function startHeatloss(): Promise<void> {
     get kinds() {
       return hasInstallerSave() ? ["ifcenergy", "json"] : KINDS;
     },
-    separate: SEPARATE,
     tabs: true,
-    keep: keepDocuments,
     name: () => module.getProject().project.info.name.trim(),
     mayDrop: async () => window.confirm(i18next.t("unsavedChanges")),
     say: (message, wrong, about) => {
@@ -35,5 +32,6 @@ export async function startHeatloss(): Promise<void> {
       else useToastStore.getState().addToast(about ? i18next.t(`session.${about}`) : message, wrong ? "error" : "info", 8000);
     },
   });
+  await resumeDocuments();
   await startAgent();
 }

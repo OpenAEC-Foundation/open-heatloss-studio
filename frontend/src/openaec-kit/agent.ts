@@ -57,8 +57,9 @@ export interface AgentInfo {
   settings: AgentSettings;
   /** The OpenAEC launcher decided this: show it, and let nobody change it here. */
   launcher: boolean;
-  /** The line for Claude Code, and the block for other clients. */
-  cli: string;
+  /** The line for an assistant that connects itself, and the block for the settings of a client. The window shows the first
+   * in a sentence to copy: "Koppel jezelf aan Open Stair Studio. Voer dit uit: …". */
+  connect: string;
   json: string;
 }
 

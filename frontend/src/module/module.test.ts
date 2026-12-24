@@ -266,11 +266,7 @@ describe("the commands", () => {
   it.each([
     ["room.update", { id: "nowhere", name: "x" }, /no room nowhere/],
     ["element.add", { roomId: "nowhere" }, /no room nowhere/],
-    ["room.add", { constructions: [{ boundary_type: "wrong" }] }, /boundary_type is one of/],
-    ["energy.update", { heating: { generator: "steam" } }, /generator is one of/],
-    ["energy.update", { pv: [{ peak_power_kwp: 1 }] }, /azimuth_degrees/],
     ["terminal.add", { roomId: "nowhere", type: "supply" }, /no room nowhere/],
-    ["model.changeRooms", { update: [{ id: "any", foor: 1 }] }, /no foor/],
   ])("%s with %j says what is wrong", async (id, params, why) => {
     const before = write("ifcx");
     await expect(run(id, params as Params)).rejects.toThrow(why);

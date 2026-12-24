@@ -42,6 +42,10 @@ fn launched_with_file() -> Option<String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // As an AppImage the app is one file, and so its command line too.
+    if let Some(code) = openaec_command::cli::hand_over(tool::APP) {
+        std::process::exit(code)
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())

@@ -8,6 +8,7 @@
 //! export function open(text: string, kind: string): void      // read a file; throw when it is not understood
 //! export function write(kind: string): string                 // the document as the text of a file
 //! export function run(id: string, params: object): unknown    // one of the tool's own commands
+//! export const separate = ["openaec::stair::project"];        // may be left out: [`Module::separate`]
 //! ```
 //!
 //! The engine is V8, the one of Chrome and Node, so the language, `Intl` in every language and WebAssembly are the same as
@@ -33,6 +34,8 @@ type Answer = Result<String, String>;
 struct Ask {
     function: &'static str,
     args: Vec<String>,
+    /// What the command itself says about files that are there already.
+    overwrite: bool,
     folders: Folders,
     answer: Sender<Answer>,
 }
@@ -41,7 +44,10 @@ struct Ask {
 pub type Call = fn(&str, &str) -> Result<String, String>;
 
 /// The bundle of a tool, running on a thread of its own.
-pub struct Script(Sender<Ask>);
+pub struct Script {
+    asks: Sender<Ask>,
+    separate: Vec<String>,
+}
 
 impl Script {
     pub fn new(bundle: &'static str, call: Call) -> Result<Self, String> {
@@ -49,12 +55,14 @@ impl Script {
         let (ready, started) = channel();
         std::thread::Builder::new().name("module".into()).stack_size(STACK).spawn(move || serve(bundle, call, &ready, &asked)).map_err(|e| e.to_string())?;
         started.recv().map_err(|_| STOPPED.to_string())??;
-        Ok(Self(asks))
+        let mut script = Self { asks, separate: Vec::new() };
+        script.separate = serde_json::from_str(&script.call("separate", &[], &Folders::default(), false)?).map_err(|e| format!("separate in the module of this tool is a list of names: {e}"))?;
+        Ok(script)
     }
 
-    fn call(&self, function: &'static str, args: &[&str], folders: &Folders) -> Answer {
+    fn call(&self, function: &'static str, args: &[&str], folders: &Folders, overwrite: bool) -> Answer {
         let (answer, answered) = channel();
-        self.0.send(Ask { function, args: args.iter().map(|a| a.to_string()).collect(), folders: folders.clone(), answer }).map_err(|_| STOPPED)?;
+        self.asks.send(Ask { function, args: args.iter().map(|a| a.to_string()).collect(), overwrite, folders: folders.clone(), answer }).map_err(|_| STOPPED)?;
         answered.recv().map_err(|_| STOPPED)?
     }
 }
@@ -63,20 +71,25 @@ const STOPPED: &str = "The module of this tool stopped.";
 
 impl Module for Script {
     fn create(&mut self) -> Result<(), String> {
-        self.call("create", &[], &Folders::default()).map(|_| ())
+        self.call("create", &[], &Folders::default(), false).map(|_| ())
     }
 
     fn open(&mut self, text: &str, kind: &str) -> Result<(), String> {
-        self.call("open", &[text, kind], &Folders::default()).map(|_| ())
+        self.call("open", &[text, kind], &Folders::default(), false).map(|_| ())
     }
 
     fn write(&mut self, kind: &str) -> Result<String, String> {
-        self.call("write", &[kind], &Folders::default())
+        self.call("write", &[kind], &Folders::default(), false)
     }
 
     fn run(&mut self, id: &str, params: &Value, folders: &Folders) -> Result<Value, String> {
+        let overwrite = params["overwrite"] == true;
         let params = if params.is_null() { "{}".to_string() } else { params.to_string() };
-        serde_json::from_str(&self.call("run", &[id, &params], folders)?).map_err(|e| e.to_string())
+        serde_json::from_str(&self.call("run", &[id, &params], folders, overwrite)?).map_err(|e| e.to_string())
+    }
+
+    fn separate(&self) -> Vec<String> {
+        self.separate.clone()
     }
 }
 
@@ -107,7 +120,7 @@ fn serve(bundle: &'static str, call: Call, ready: &Sender<Result<(), String>>, a
         return;
     }
     for ask in asked {
-        scope.set_slot(Asked { function: ask.function, args: ask.args, folders: ask.folders, answer: None });
+        scope.set_slot(Asked { function: ask.function, args: ask.args, overwrite: ask.overwrite, folders: ask.folders, answer: None });
         let mut step = "__call()";
         let answer = loop {
             if let Err(e) = evaluate(scope, "step", step) {
@@ -147,6 +160,7 @@ fn evaluate(scope: &mut v8::PinScope, name: &str, code: &str) -> Result<(), Stri
 struct Asked {
     function: &'static str,
     args: Vec<String>,
+    overwrite: bool,
     folders: Folders,
     answer: Option<Answer>,
 }
@@ -164,7 +178,7 @@ fn host(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut resul
     };
     let what = text(scope, 0);
     let (first, second) = (text(scope, 1), text(scope, 2));
-    let folders = scope.get_slot::<Asked>().map(|asked| asked.folders.clone()).unwrap_or_default();
+    let (folders, replace) = scope.get_slot::<Asked>().map(|asked| (asked.folders.clone(), asked.overwrite)).unwrap_or_default();
     let answer = match what.as_str() {
         "asked" => scope.get_slot_mut::<Asked>().map_or(Ok(Give::Nothing), |asked| {
             let args = std::mem::take(&mut asked.args);
@@ -177,10 +191,10 @@ fn host(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut resul
             }
             Ok(Give::Nothing)
         }
-        "readText" => read(&folders, &first, |p| std::fs::read_to_string(p)).map(Give::Text),
+        "readText" => read(&folders, &first, |p| std::fs::read(p)).map(|data| Give::Text(String::from_utf8_lossy(data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&data)).into_owned())),
         "readBytes" => read(&folders, &first, |p| std::fs::read(p)).map(Give::Bytes),
-        "writeText" => write(&folders, &first, &second, text(scope, 3).as_bytes(), args.get(4).is_true()).map(Give::Text),
-        "writeBytes" => write(&folders, &first, &second, &bytes(3), args.get(4).is_true()).map(Give::Text),
+        "writeText" => write(&folders, &first, &second, text(scope, 3).as_bytes(), replace || args.get(4).is_true()).map(Give::Text),
+        "writeBytes" => write(&folders, &first, &second, &bytes(3), replace || args.get(4).is_true()).map(Give::Text),
         "call" => scope.get_slot::<Call>().copied().map_or(Ok("null".into()), |call| call(&first, &second)).map(Give::Text),
         // The output of the program belongs to whoever called it.
         "log" => {

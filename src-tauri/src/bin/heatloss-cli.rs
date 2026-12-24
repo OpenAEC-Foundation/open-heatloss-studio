@@ -7,23 +7,8 @@ use openaec_session::{js::Script, Session};
 /// src/module/module.ts and all it imports, bundled by build.rs (openaec_bundle.rs).
 const MODULE: &str = include_str!(concat!(env!("OUT_DIR"), "/module.js"));
 
-/// Attributes whose fields say something each by itself (SEPARATE in frontend/src/module/schemas.ts).
-const SEPARATE: &[&str] = &[
-    "openaec::project::metadata",
-    "openaec::heatloss::info",
-    "openaec::heatloss::building",
-    "openaec::heatloss::climate",
-    "openaec::heatloss::ventilation",
-    "openaec::heatloss::location",
-    "openaec::heatloss::isso53Building",
-    "openaec::heatloss::room",
-    "openaec::heatloss::isso53Room",
-    "openaec::heatloss::element",
-    "openaec::heatloss::construction",
-];
-
 fn session(folders: Folders, file: Option<&str>) -> Result<Box<dyn Host>, String> {
-    Ok(Box::new(Session::new(tool::APP, tool::commands(), Box::new(Script::new(MODULE, tool::call)?), SEPARATE, folders, file)?))
+    Ok(Box::new(Session::new(tool::APP, tool::commands(), Box::new(Script::new(MODULE, tool::call)?), folders, file)?))
 }
 
 fn main() {

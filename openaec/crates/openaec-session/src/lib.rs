@@ -25,6 +25,11 @@ pub trait Module {
     fn write(&mut self, kind: &str) -> Result<String, String>;
     /// Carry out one of the tool's own commands. It succeeds, or it changes nothing.
     fn run(&mut self, id: &str, params: &Value, folders: &Folders) -> Result<Value, String>;
+    /// Attributes whose fields say something each by itself, such as the name and the client of a project: two people may
+    /// change one of them each.
+    fn separate(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// The most text that undo keeps.
@@ -36,8 +41,6 @@ pub struct Session {
     app: &'static str,
     commands: Vec<Command>,
     module: Box<dyn Module>,
-    /// Attributes whose fields say something each by itself: two people may change one of them each.
-    separate: &'static [&'static str],
     folders: Folders,
     path: Option<PathBuf>,
     /// The file the person started with: it may be saved, also outside the folders.
@@ -52,8 +55,8 @@ pub struct Session {
 
 impl Session {
     /// An empty document, or `file`, which the person named and may be anywhere.
-    pub fn new(app: &'static str, commands: Vec<Command>, module: Box<dyn Module>, separate: &'static [&'static str], folders: Folders, file: Option<&str>) -> Result<Self, String> {
-        let mut session = Self { app, commands, module, separate, folders: Folders::everywhere(), path: None, given: None, opened: None, now: String::new(), saved: String::new(), undo: Vec::new(), redo: Vec::new() };
+    pub fn new(app: &'static str, commands: Vec<Command>, module: Box<dyn Module>, folders: Folders, file: Option<&str>) -> Result<Self, String> {
+        let mut session = Self { app, commands, module, folders: Folders::everywhere(), path: None, given: None, opened: None, now: String::new(), saved: String::new(), undo: Vec::new(), redo: Vec::new() };
         match file {
             Some(file) => _ = session.open(file)?,
             None => session.create()?,
@@ -65,18 +68,19 @@ impl Session {
 
     fn create(&mut self) -> Result<(), String> {
         self.module.create()?;
+        let now = self.module.write(IFCX)?;
         self.opened = None;
-        self.shown(None)
+        self.shown(None, now);
+        Ok(())
     }
 
     /// The module has another document: from here on it is not changed, and there is nothing to take back.
-    fn shown(&mut self, path: Option<PathBuf>) -> Result<(), String> {
-        self.now = self.module.write(IFCX)?;
-        self.saved = self.now.clone();
+    fn shown(&mut self, path: Option<PathBuf>, now: String) {
+        self.saved = now.clone();
+        self.now = now;
         self.path = path;
         self.undo.clear();
         self.redo.clear();
-        Ok(())
     }
 
     fn may_drop(&self, params: &Value) -> Result<(), String> {
@@ -90,10 +94,27 @@ impl Session {
         let path = self.folders.reading(path)?;
         let text = file::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let kind = kind(&path);
-        self.module.open(&text, &kind).map_err(|why| format!("{}: {why}", path.display()))?;
-        self.opened = Some(Opened::new(&path, text, self.module.write(&kind)?));
-        self.shown(Some(path.clone()))?;
+        let read = self.module.open(&text, &kind).and_then(|()| Ok((self.module.write(&kind)?, self.module.write(IFCX)?)));
+        let base = match read {
+            Ok((base, now)) => {
+                self.shown(Some(path.clone()), now);
+                base
+            }
+            Err(why) => {
+                self.put_back();
+                return Err(format!("{}: {why}", path.display()));
+            }
+        };
+        self.opened = Some(Opened::new(&path, text, base));
         Ok(json!({ "path": path }))
+    }
+
+    /// Something went wrong halfway: the module gets the document again as it was.
+    fn put_back(&mut self) {
+        if !self.now.is_empty() {
+            // It wrote this text itself. Why it failed before says more than why it would fail now.
+            _ = self.module.open(&self.now, IFCX);
+        }
     }
 
     /// The file of the document, to write it again.
@@ -118,7 +139,9 @@ impl Session {
         }
         let ours = self.module.write(&kind(&path))?;
         let own = self.opened.as_ref().is_some_and(|o| file::same(&o.path, &path));
-        let saved = save(&path, self.opened.as_ref(), ours, self.separate, overwrite).map_err(|why| if own && why.clash { format!("{why} (overwrite: true replaces what is there now.)") } else { why.to_string() })?;
+        let separate = self.module.separate();
+        let separate: Vec<&str> = separate.iter().map(String::as_str).collect();
+        let saved = save(&path, self.opened.as_ref(), ours, &separate, overwrite).map_err(|why| if own && why.clash { format!("{why} (overwrite: true replaces what is there now.)") } else { why.to_string() })?;
         self.opened = Some(saved.opened);
         self.saved = self.now.clone();
         self.path = Some(path.clone());
@@ -147,14 +170,16 @@ impl Session {
     }
 
     fn change(&mut self, id: &str, params: &Value) -> Result<Value, String> {
-        let result = self.module.run(id, params, &self.folders);
-        let now = self.module.write(IFCX)?;
-        if now != self.now {
-            if result.is_err() {
+        let done = self.module.run(id, params, &self.folders).and_then(|answer| Ok((answer, self.module.write(IFCX)?)));
+        let (answer, now) = match done {
+            Ok(done) => done,
+            Err(why) => {
                 // A command that fails changes nothing, also when the module got halfway.
-                self.module.open(&self.now, IFCX)?;
-                return result;
+                self.put_back();
+                return Err(why);
             }
+        };
+        if now != self.now {
             self.undo.push(std::mem::replace(&mut self.now, now));
             self.redo.clear();
             let mut size: usize = self.undo.iter().map(String::len).sum();
@@ -162,7 +187,7 @@ impl Session {
                 size -= self.undo.remove(0).len();
             }
         }
-        result
+        Ok(answer)
     }
 }
 

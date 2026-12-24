@@ -96,7 +96,7 @@ export default function AiTab() {
       </div>
       {settings.allow && (
         <div className="settings-section">
-          <CopyBlock label={t("ai.cli")} text={info.cli} />
+          <CopyBlock label={t("ai.connect")} text={t("ai.say", { command: info.connect })} />
           <CopyBlock label={t("ai.json")} text={info.json} />
         </div>
       )}

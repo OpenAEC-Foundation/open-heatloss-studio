@@ -2,12 +2,13 @@
 // API all come here (openaec/GIDS.md). It runs in the window and without one, so nothing here or in what it imports
 // touches window, document, React, a store of the screen or @tauri-apps.
 import type { Params } from "../openaec-kit/session";
-import { check } from "./check";
-import { commands } from "./commands";
+import { commands, needed } from "./commands";
 import { emptyDocument } from "./document";
-import { readIfcx, writeIfcx } from "./ifcx";
+import { isOurs, readIfcx, writeIfcx } from "./ifcx";
 import { ENVELOPE_NS, readOlder, writeOlder } from "./older";
-import { isOurs } from "./ifcx";
+import { SEPARATE } from "./schemas";
+
+export const separate = SEPARATE;
 
 let project = emptyDocument();
 
@@ -31,7 +32,7 @@ export function write(kind: string): string {
 export async function run(id: string, params: Params): Promise<unknown> {
   const command = commands[id];
   if (!command) throw new Error(`Unknown command ${id}.`);
-  check(id, params);
+  needed(id, params);
   const done = await command(project, params);
   if (!Array.isArray(done)) return void (project = done);
   project = done[0];

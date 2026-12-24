@@ -84,16 +84,16 @@ pub fn agent_reply(ticket: u64, ok: Option<Value>, error: Option<String>, state:
 pub struct AgentInfo {
     #[serde(flatten)]
     choice: Choice,
-    /// The line for Claude Code, and the block for other clients.
-    cli: String,
+    /// The line for an assistant that connects itself, and the block for the settings of a client.
+    connect: String,
     json: String,
 }
 
 #[tauri::command]
 pub fn agent_info() -> Result<AgentInfo, String> {
     let (program, args) = cli::registration(&tool(|_, _| Err("Only the program next to the app works without a window.".into())));
-    let (cli, json) = cli::registration_texts(&format!("openaec-{APP}"), &program, &args);
-    Ok(AgentInfo { choice: Choice::now(&dir()?), cli, json })
+    let (connect, json) = cli::registration_texts(&format!("openaec-{APP}"), &program, &args);
+    Ok(AgentInfo { choice: Choice::now(&dir()?), connect, json })
 }
 
 /// Keep what the person chose, unless the launcher decides. An assistant has no command for this.
@@ -129,12 +129,15 @@ pub struct Done {
 
 /// Save the document, with what someone else put in the file.
 #[tauri::command(async)]
-pub fn document_save(path: String, opened: Option<Opened>, ours: String, separate: Vec<String>, overwrite: bool, assistant: bool) -> Result<Done, String> {
+pub fn document_save(path: String, opened: Option<Opened>, ours: String, separate: Vec<String>, overwrite: bool, chosen: bool, assistant: bool) -> Result<Done, String> {
     let path = PathBuf::from(path);
-    // The person opened that file to change it, so an assistant may save it too.
     let own = opened.as_ref().is_some_and(|o| openaec_file::same(&o.path, &path));
-    let path = if own || !assistant {
+    // A person opened that file to change it, so an assistant may save it too. One it opened itself has to be in its folder.
+    let path = if !assistant || (own && chosen) {
         path
+    } else if own {
+        let kind = path.extension().unwrap_or_default().to_string_lossy().into_owned();
+        folders()?.writing(&path.display().to_string(), &kind, true)?
     } else {
         let path = if path.extension().is_some() { path } else { path.with_extension(openaec_file::IFCX) };
         folders()?.writing(&path.display().to_string(), openaec_file::IFCX, overwrite)?

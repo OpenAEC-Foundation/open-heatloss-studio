@@ -1,7 +1,7 @@
 //! The command line of a tool: `<tool>-cli commands`, `run`, `send`, `mcp` and `serve`. The same commands as on the screen.
 use crate::api::{digest, Api};
-use crate::link::{secret, OpenApp, WhenClosed};
-use crate::{check, find, list, mcp, route::Live, Command, Folders, Host};
+use crate::link::{secret, Choice, OpenApp, WhenClosed};
+use crate::{check, connect, find, list, mcp, route::Live, Command, Folders, Host};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -28,6 +28,9 @@ Usage: {cli} <what> [options]
   run [--in FILE] [--cmd 'ID={JSON}']... [--script FILE] [--out FILE] [--overwrite]
                                         run commands on a file, without a window; each result is one line of JSON
   send ID [JSON]                        run one command in the open app
+  connect [claude|codex|gemini|cursor|claude-desktop]
+                                        for an AI assistant: connect yourself to this tool. Without a name it is the
+                                        assistant that runs this
   mcp [--headless] [--in FILE] [--when-closed launch|headless|error] [--read-root DIR]... [--write-root DIR]...
                                         the MCP server for an AI assistant: the open app, or what --when-closed says.
                                         The folders count for work without a window; in the app, those chosen there do
@@ -200,6 +203,31 @@ fn run(tool: &Tool, args: Vec<String>, out: &mut dyn std::io::Write) -> Result<(
             };
             say(open_app(tool)?.execute(&id, &params)?.to_string())
         }
+        "connect" => {
+            let options = Options::read(rest, &[], &[])?;
+            let named = match options.rest.as_slice() {
+                [] => None,
+                [one] => Some(one.as_str()),
+                _ => return Err(Stop::Usage("connect takes one assistant".into())),
+            };
+            let (program, args) = registration(tool);
+            let server = format!("openaec-{}", tool.app);
+            let other = || format!("For another assistant, put this in its settings:\n{}", registration_texts(&server, &program, &args).1);
+            let found = connect::client(named, |mark| std::env::var_os(mark).is_some());
+            let launcher = crate::settings_dir(tool.app).and_then(|dir| Choice::launcher(&dir));
+            match launcher.and_then(|launcher| connect::through_launcher(&launcher, named.or(found.as_ref().ok().map(|c| c.id)))) {
+                Some(0) => return Ok(()),
+                Some(_) => return Err(Stop::Failed("the OpenAEC launcher did not connect this assistant".into())),
+                None => {}
+            }
+            let client = found.map_err(|why| Stop::Usage(format!("{why}\n{}", other())))?;
+            connect::connect(client, &server, &program, &args).map_err(|why| Stop::Failed(format!("{why}\n{}", other())))?;
+            say(connected(tool, client.name, &server, &call_line(&program, &args)))?;
+            if crate::settings_dir(tool.app).is_some_and(|dir| !Choice::now(&dir).settings.allow) {
+                say(format!("One thing is up to the person: {} does not let assistants in yet. They turn it on in the app under Verbinden met AI, or in the OpenAEC launcher.", tool.name))?;
+            }
+            Ok(())
+        }
         // `--mcp` is how an app was registered before it had a command line of its own.
         "mcp" | "--mcp" => {
             let options = Options::read(rest, &["--when-closed", "--read-root", "--write-root", "--in"], &["--headless"])?;
@@ -266,6 +294,38 @@ pub fn asked(first: Option<&str>) -> bool {
     matches!(first, Some("--cli" | "--mcp"))
 }
 
+/// For an app of which the command line is another program next to it: when it is started as its command line ([`asked`]),
+/// that program does it, and this is its exit status. An AppImage and an app that was registered with `--mcp` need it. Call
+/// it first of all in the app, before there is a window.
+pub fn hand_over(app: &str) -> Option<i32> {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if !asked(args.first().and_then(|a| a.to_str())) {
+        return None;
+    }
+    let program = std::env::current_exe().ok()?.with_file_name(format!("{app}-cli{}", std::env::consts::EXE_SUFFIX));
+    let mut call = std::process::Command::new(&program);
+    call.args(args);
+    // It takes the place of the app, so whoever stops that one stops this.
+    #[cfg(unix)]
+    let done: std::io::Result<std::process::ExitStatus> = Err(std::os::unix::process::CommandExt::exec(&mut call));
+    #[cfg(not(unix))]
+    let done = call.status();
+    Some(match done {
+        Ok(status) => status.code().unwrap_or(1),
+        Err(error) => {
+            eprintln!("error: {}: {error}", program.display());
+            1
+        }
+    })
+}
+
+/// The command of a snap for a program in it. The path of the program has the number of this version in it, and started by
+/// that path it is outside the snap, with another settings folder than the app. A snap hands its variables on too.
+fn snap_command(program: &std::path::Path, folder: Option<PathBuf>, snap: Option<String>) -> Option<String> {
+    let name = program.file_name()?.to_str()?;
+    snap.filter(|_| folder.is_some_and(|f| program.starts_with(f))).map(|snap| format!("/snap/bin/{snap}.{name}"))
+}
+
 /// The AppImage this program runs from. An AppImage hands its variables on to whatever it starts, so they only count for
 /// a program that is in it.
 fn app_image() -> Option<PathBuf> {
@@ -286,14 +346,34 @@ pub fn registration(tool: &Tool) -> (String, Vec<String>) {
     }
     let name = format!("{}-cli{}", tool.app, std::env::consts::EXE_SUFFIX);
     let program = std::env::current_exe().ok().and_then(|here| here.parent().map(|folder| folder.join(&name)));
-    (program.map_or(name, |p| p.display().to_string()), vec!["mcp".into()])
+    let snap = program.as_deref().and_then(|p| snap_command(p, std::env::var_os("SNAP").map(PathBuf::from), std::env::var("SNAP_INSTANCE_NAME").ok()));
+    (snap.unwrap_or_else(|| program.map_or(name, |p| p.display().to_string())), vec!["mcp".into()])
 }
 
-/// The line for Claude Code and the block for other clients.
-pub fn registration_texts(server: &str, program: &str, args: &[String]) -> (String, String) {
+/// The command line itself, as in a terminal: `"C:\Program Files\Open Pile\pile-cli.exe"`.
+fn call_line(program: &str, args: &[String]) -> String {
     let quoted = if program.contains(' ') { format!("\"{program}\"") } else { program.to_string() };
+    // An AppImage is one file: its command line is behind a word of its own.
+    if args.first().is_some_and(|a| a == "--mcp") { format!("{quoted} --cli") } else { quoted }
+}
+
+fn connected(tool: &Tool, client: &str, server: &str, cli: &str) -> String {
+    format!(
+        "{name} is connected to {client} as {server}. A new session has the tools {app}_command_search and {app}_command_run.\n\
+         You do not have to wait for that. The same commands work now:\n  \
+         {cli} commands --search WORDS     find a command and its parameters\n  \
+         {cli} send ID '{{JSON}}'            run it in the open app\n  \
+         {cli} run --in FILE --cmd 'ID={{JSON}}' --out FILE     run it on a file, without the app",
+        name = tool.name,
+        app = tool.app
+    )
+}
+
+/// The line a person gives to an assistant, which connects itself with it ([`connect`]), and the block for the settings of
+/// a client that has no command line.
+pub fn registration_texts(server: &str, program: &str, args: &[String]) -> (String, String) {
     let json = json!({ "mcpServers": { server: { "command": program, "args": args } } });
-    (format!("claude mcp add {server} -- {quoted} {}", args.join(" ")), serde_json::to_string_pretty(&json).unwrap_or_default())
+    (format!("{} connect", call_line(program, args)), serde_json::to_string_pretty(&json).unwrap_or_default())
 }
 
 /// Start the app, on its own: it stays open when the assistant leaves.
@@ -405,6 +485,15 @@ mod tests {
         assert_eq!(in_image(&program, own, image.clone()), image);
         assert_eq!(in_image(&program, other, image.clone()), None);
         assert_eq!(in_image(&program, None, image), None);
+    }
+
+    #[test]
+    fn a_snap_is_registered_by_its_command() {
+        let program = std::path::Path::new("/snap/open-x-studio/12/usr/bin/x-cli");
+        let snap = |folder: &str| snap_command(program, Some(folder.into()), Some("open-x-studio".into()));
+        assert_eq!(snap("/snap/open-x-studio/12").as_deref(), Some("/snap/bin/open-x-studio.x-cli"));
+        assert_eq!(snap("/snap/code/3"), None, "started from another snap");
+        assert_eq!(snap_command(program, None, None), None);
     }
 
     #[test]

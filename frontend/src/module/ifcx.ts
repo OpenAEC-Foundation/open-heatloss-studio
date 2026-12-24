@@ -451,14 +451,16 @@ export function readIfcx(text: string): HeatlossDocument {
 
   // The drawing
   const { model } = doc;
-  model.rooms = drawn.map(({ id, name, fields: { walls, floorConstruction, roofConstruction, ...rest } }) => {
+  model.rooms = drawn.map(({ node, id, name, fields: { walls, floorConstruction, roofConstruction, ...rest } }) => {
     if (floorConstruction) model.floorConstructions[id] = from("construction", floorConstruction)!;
     if (roofConstruction) model.roofConstructions[id] = from("construction", roofConstruction)!;
     for (const { wall, construction, boundary } of list<{ wall: number; construction?: string; boundary?: WallBoundaryType }>(walls)) {
       if (construction) model.wallConstructions[`${id}:${wall}`] = from("construction", construction)!;
       if (boundary) model.wallBoundaryTypes[`${id}:${wall}`] = boundary;
     }
-    return { ...rest, id, name } as unknown as ModelRoom;
+    // The number of a room of an older file that somebody else gave out too.
+    const twice = id === node.path && node.attributes[`${OWN}id`];
+    return { ...(typeof twice === "string" && { number: twice }), ...rest, id, name } as unknown as ModelRoom;
   });
   model.windows = things("drawnWindow").map(({ id, fields }) => ({ id, ...pointing(fields, { roomId: "drawnRoom" }) }) as unknown as HeatlossDocument["model"]["windows"][number]);
   model.doors = things("drawnDoor").map(({ id, fields }) => ({ id, ...pointing(fields, { roomId: "drawnRoom" }) }) as unknown as HeatlossDocument["model"]["doors"][number]);

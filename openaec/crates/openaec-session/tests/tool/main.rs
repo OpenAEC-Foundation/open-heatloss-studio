@@ -17,7 +17,8 @@ fn commands() -> Vec<Command> {
         Command::new("document.inspect", "Read the document."),
         Command::new("wall.add", "Add a wall.").required("length", json!({ "type": "number" })).param("name", text("Its name.")).changes(),
         Command::new("wall.update", "Change a wall.").required("id", text("Which.")).param("length", json!({ "type": "number" })).param("name", text("Its name.")).changes(),
-        Command::new("wall.export", "Write a list.").required("path", path()),
+        Command::new("wall.export", "Write a list.").required("path", path()).param("overwrite", json!({ "type": "boolean" })),
+        Command::new("wall.import", "Read a list.").required("path", path()).changes(),
         Command::new("view.fit", "All in view.").needs_app(),
     ]
 }
@@ -27,7 +28,7 @@ fn call(name: &str, input: &str) -> Result<String, String> {
 }
 
 fn session(folders: Folders, file: Option<&str>) -> Session {
-    Session::new("openaec-session-test", commands(), Box::new(Script::new(BUNDLE, call).unwrap()), &[], folders, file).unwrap()
+    Session::new("openaec-session-test", commands(), Box::new(Script::new(BUNDLE, call).unwrap()), folders, file).unwrap()
 }
 
 #[test]
@@ -56,6 +57,8 @@ fn a_tool_in_typescript_works_without_a_window() {
     assert!(does("wall.export", json!({ "path": "/x.csv" })).unwrap_err().contains("outside the folders"));
     does("wall.export", json!({ "path": path("lijst.csv") })).unwrap();
     assert_eq!(read("lijst.csv"), "Gevel é;2.5");
+    assert!(does("wall.export", json!({ "path": path("lijst.csv") })).unwrap_err().contains("overwrite: true"));
+    does("wall.export", json!({ "path": path("lijst.csv"), "overwrite": true })).unwrap();
     does("file.save", json!({ "path": path("huis") })).unwrap();
 
     // Other software and a colleague put something in the file; saving without a change leaves every byte.
@@ -106,6 +109,16 @@ fn a_tool_in_typescript_works_without_a_window() {
     assert_eq!(read("oud.walls"), "{\"walls\":[{\"id\":\"a\",\"length\":9}]}");
     s.execute("file.save", &json!({ "path": path("nieuw.ifcx") })).unwrap();
     assert!(read("nieuw.ifcx").contains("test::wall"));
+    // A list out of Excel starts with a mark that is no text.
+    std::fs::write(path("in.csv"), "\u{feff}Gevel").unwrap();
+    s.execute("wall.import", &json!({ "path": path("in.csv") })).unwrap();
+    assert_eq!(s.execute("document.inspect", &json!({})).unwrap()["walls"][0]["name"], "Gevel");
+    s.execute("edit.undo", &json!({})).unwrap();
+    // It opens, or it changes, and then cannot be written: the document is as it was, and works.
+    std::fs::write(path("x.old"), "{}").unwrap();
+    assert!(s.execute("file.open", &json!({ "path": path("x.old"), "discard": true })).unwrap_err().contains("cannot be written"));
+    assert_eq!(s.execute("wall.update", &json!({ "id": "a", "name": "stuk" })).unwrap_err(), "This cannot be written.");
+    assert_eq!(s.execute("document.inspect", &json!({})).unwrap()["walls"][0]["length"], 9);
     // Not understood: an error, and the document stays.
     std::fs::write(path("stuk.ifcx"), "{}").unwrap();
     assert!(s.execute("file.open", &json!({ "path": path("stuk.ifcx") })).unwrap_err().contains("not an IFCX file"));

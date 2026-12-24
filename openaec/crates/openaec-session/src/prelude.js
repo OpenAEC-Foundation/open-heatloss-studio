@@ -162,6 +162,7 @@
     // What an earlier command left running is not part of this one.
     timers = [];
     const [name, ...args] = host("asked");
+    if (name === "separate") return host("answer", true, JSON.stringify(g.openaec?.separate ?? []));
     (async () => {
       const run = g.openaec?.[name];
       if (typeof run !== "function") throw new Error(`The module of this tool has no ${name}().`);

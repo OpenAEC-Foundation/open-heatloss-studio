@@ -4,9 +4,9 @@
     python openaec/check/check_buttons.py            check
     python openaec/check/check_buttons.py --write    put what is not a command yet in src/module/buttons.txt
 
-It looks at clicks, fields (onChange), keys (keydown) and what a component is given to do (onSave={…}). Each is right when it
+It looks at clicks, fields (onChange, onBlur), keys (onKeyDown, keydown) and what a component is given to do (onSave={…}). Each is right when it
 calls runCommand("group.name") or execute("group.name"), itself or in the functions of the same file that it calls. Any other has a line in
-src/module/buttons.txt with the reason, such as "opens a menu" or "not yet: needs report.*". A line for something that is
+src/module/buttons.txt with the reason, such as "opens a menu", "gives project.update" (when a hook in another file does) or "not yet: needs report.*". A line for something that is
 gone is wrong too, and so is one without a reason. A big app that is not done yet may give one reason for a whole file:
 "src/pages/Report.tsx # not yet: needs report.*". What only changes a useState of its own component is left out: the
 document may not be in one.
@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 # Moving the mouse, focus and the like say nothing about the document by themselves.
-QUIET = r"(?:Mouse|Pointer|Touch|Drag|Drop|Key|Focus|Blur|Scroll|Wheel|Load|Error|Animation|Transition|Composition|Resize|Open|Close|Cancel|Hover|Toggle|Select\b|Copy|Paste)"
+QUIET = r"(?:Mouse|Pointer|Touch|Drag|Focus|Scroll|Wheel|Load|Error|Animation|Transition|Composition|Resize|Open|Close|Cancel|Hover|Toggle|Select\b|Copy|Paste)"
 CLICK = re.compile(rf"""(?<![\w.])(?:on(?!{QUIET})[A-Z]\w*|on:(?:click|change|input)|@(?:click|change|input)|on(?:click|change|input))(?:[|.]\w+)*\s*=\s*(?=[{{"'])|addEventListener\(\s*["'](?:click|dblclick|contextmenu|keydown|keyup)["']\s*,""")
 ID = r"[a-z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*"
 GIVES = re.compile(r"\b(?:runCommand|execute)\s*\(")
@@ -44,6 +44,10 @@ def value(text, at):
                 at += 1
             elif c == quote:
                 quote = None
+        elif text.startswith("//", at):
+            at = text.find("\n", at) if "\n" in text[at:] else len(text)
+        elif text.startswith("/*", at):
+            at = text.find("*/", at) + 1 or len(text)
         elif c in "\"'`":
             quote = c
         elif c in END:
@@ -137,10 +141,14 @@ def main():
     problems += [f"{listed.name}: {place}\n      is not there any more: take the line away" for place in reasons if place not in others]
     if not right and not others:
         problems.append(f"no button at all in {options.root / options.source}: give the right folder with --root and --source")
+    # A handler out of a hook in another file: the reason names the command.
+    gives = {place: m[1] for place, reason in reasons.items() if (m := re.match(rf"gives ({ID})\b", reason))}
+    problems += [f"{listed.name}: {place}\n      gives {id}, which is not in {options.commands}" for place, id in gives.items() if id not in known]
+    right += len(gives)
     for problem in problems:
         print("WRONG", problem)
     later = sum(r.lower().startswith("not yet") for r in reasons.values())
-    print(f"{right} give a command, {len(reasons) - later} are about the screen itself, {later} not yet." + (f" {len(problems)} wrong." if problems else ""))
+    print(f"{right} give a command, {len(reasons) - later - len(gives)} are about the screen itself, {later} not yet." + (f" {len(problems)} wrong." if problems else ""))
     return 1 if problems else 0
 
 

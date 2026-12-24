@@ -222,6 +222,14 @@ def the_assistant(tool, found, work):
         good, text = mcp.call(run, commands=[{"command": "document.inspect"}])
         check(not good, "off in the launcher is off", text[:300])
     check(tool.run("commands", "--json")[0] == 0, "the list of commands is there while AI is off")
+    code, _, text = tool.run("connect")
+    check(code == 2 and "claude" in text and "mcpServers" in text, "connect says which assistants it knows", text)
+    # On Windows it would find the real settings of the person at this computer.
+    if os.name != "nt":
+        code, text, error = tool.run("connect", "cursor")
+        settings = tool.home / ".cursor/mcp.json"
+        server = json.loads(settings.read_text(encoding="utf-8"))["mcpServers"].get(f"openaec-{app}", {}) if settings.exists() else {}
+        check(code == 0 and f"{app}_command_search" in text and Path(server.get("command", "")).resolve() == Path(tool.program).resolve() and server.get("args") == ["mcp"], "an assistant connects itself with connect", text + error + str(server))
     own.unlink()
     listed.unlink()
 
@@ -314,13 +322,24 @@ def the_file(tool, found, work, given, changes):
             text = file.read_text(encoding="utf-8")
             meanwhile.write_text(with_a_node(text), encoding="utf-8")
             shutil.copy(meanwhile, file)
-            if source == SHARED or not check(changes, "--change: a command that changes the document is given"):
+            if not check(changes, "--change: a command that changes the document is given"):
                 continue
-            good, text = mcp.call(find_run, commands=[*map(command, changes), {"command": "file.save"}])
+            # A file of someone else has not the things some changes are about.
+            works = [change for change in map(command, changes) if mcp.call(find_run, commands=[change])[0] or source != SHARED]
+            if source == SHARED and not works:
+                print("      none of the --change commands works in a file of someone else: give one that adds something")
+                continue
+            shutil.copy(opened, file)
+            mcp.call(find_run, commands=[{"command": "file.open", "params": {"path": str(file), "discard": True}}])
+            shutil.copy(meanwhile, file)
+            good, text = mcp.call(find_run, commands=works)
+            if not check(good, f"{name}: the --change commands work", text):
+                continue
+            good, text = mcp.call(find_run, commands=[{"command": "file.save"}])
             if check(good, f"{name}: a change is saved while someone else saved it too", text):
                 gone = lossless.overwritten(*map(lossless.load, (opened, meanwhile, file)))
                 check(not gone, f"{name}: what someone else saved in the meantime stays", gone)
-                check(file.read_bytes() != meanwhile.read_bytes(), "the change is in the file")
+                check(file.read_bytes() != meanwhile.read_bytes(), f"{name}: the change is in the file")
                 state = lambda: json.loads(mcp.call(find_run, commands=[{"command": "document.inspect"}])[1])["results"][0]
                 check(state().get("unsaved") is False, "document.inspect says that nothing is unsaved", state().get("unsaved"))
                 good, text = mcp.call(find_run, commands=[{"command": "edit.undo"}])
@@ -337,6 +356,7 @@ def main():
     parser.add_argument("program")
     parser.add_argument("--file")
     parser.add_argument("--change", action="append", default=[])
+    parser.add_argument("--app", help="the app itself: as an AppImage it is its command line too")
     parser.add_argument("--commands-only", action="store_true")
     parser.add_argument("--ifcx-only", action="store_true")
     options = parser.parse_args()
@@ -347,6 +367,11 @@ def main():
         tool, work = Tool(program, home), Path(home).resolve() / "work"
         work.mkdir()
         found = the_list(tool)
+        if found and options.app and not options.ifcx_only:
+            here, tool.program = tool.program, str(Path(options.app).resolve())
+            code, text, err = tool.run("--cli", "commands", "--json")
+            check(code == 0 and is_json(text), "the app with --cli is its command line, without a window (openaec_command::cli::hand_over)", err)
+            tool.program = here
         if found:
             parts = [] if options.ifcx_only else [("run", lambda: the_line(tool, found, work)), ("mcp", lambda: the_assistant(tool, found, work)), ("serve", lambda: the_api(tool, found, work))]
             parts += [] if options.commands_only else [(".ifcx", lambda: the_file(tool, found, work, options.file, options.change))]

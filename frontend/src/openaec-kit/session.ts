@@ -4,22 +4,37 @@
 // is what is the same in every tool: opening, saving without losing anything, undo and who may do what. Without a window
 // the crate openaec-session does the same around the same module.
 import { chooseFile, downloaded, inApp, readDocument, saveDocument, type Opened } from "./file";
-import { as } from "./host";
+import { as, hostFor, type Files } from "./host";
 import { newId } from "./ids";
 
 export type Params = Record<string, unknown>;
 /** A person at the screen may get a window, such as the one to choose a file. An assistant or a script gets an answer. */
 export type By = "person" | "assistant";
 
+interface Schema {
+  type?: string;
+  description?: string;
+  format?: string;
+  enum?: unknown[];
+  minimum?: number;
+  maximum?: number;
+  items?: Schema;
+  properties?: Record<string, Schema>;
+  required?: string[];
+  additionalProperties?: boolean;
+}
+
 /** As in openaec_command::Command. */
 export interface Command {
   id: string;
   description: string;
-  params: { type: "object"; properties?: Record<string, { type?: string; description?: string; format?: string }>; required?: string[]; additionalProperties: false };
+  params: { type: "object"; properties?: Record<string, Schema>; required?: string[]; additionalProperties: false };
   /** It works on the screen, so it needs the open app; `onCommand` says what it does. */
   needsApp: boolean;
   /** It changes the document. */
   changes: boolean;
+  /** A text field or a slider gives it again and again: what a person does within a second is one step to take back. */
+  typing?: boolean;
   keywords?: string[];
 }
 
@@ -33,6 +48,9 @@ export interface Module {
   write(kind: string): string | Promise<string>;
   /** One of the tool's own commands. It succeeds, or it throws. */
   run(id: string, params: Params): unknown;
+  /** Attributes whose fields say something each by itself, such as the name and the client of a project: two people may
+   * change one of them each. */
+  separate?: string[];
 }
 
 export interface Options {
@@ -40,26 +58,16 @@ export interface Options {
   module: Module;
   /** What the app saves, the first one for something new: `["ifcx", "oeco"]`. */
   kinds?: string[];
-  /** Attributes whose fields say something each by itself: two people may change one of them each. */
-  separate?: string[];
   /** The name for a document that has no file yet. */
   name?: () => string;
   /** The app has a tab for every document: `file.new` and `file.open` come beside the others, `file.close` closes the one
    * in front, and `document.select` brings another to the front. */
   tabs?: boolean;
-  /** Keep the open documents, so they are there again after a reload or a crash. The app has the place, such as IndexedDB. */
-  keep?: { load(): Promise<Kept | null>; save(kept: Kept): Promise<void> };
   /** Ask the person whether the unsaved changes may go. */
   mayDrop: () => Promise<boolean>;
   /** Tell the person that something went wrong, or what happened. The message is in English; `about` says which one it is
    * when it comes from here, for an app that has more languages. */
-  say: (message: string, wrong: boolean, about?: "merged" | "clash" | "tab") => void;
-}
-
-/** The open documents as {@link Options.keep} has them. `now` is an `.ifcx`; it has unsaved changes when `saved` is not the same. */
-export interface Kept {
-  documents: { id: string; path: string | null; name: string; opened: Opened | null; now: string; saved: string; elsewhere?: boolean }[];
-  front: string | null;
+  say: (message: string, wrong: boolean, about?: About) => void;
 }
 
 /** What the screen shows about the document. A new object after every change. */
@@ -75,11 +83,13 @@ export interface State {
 
 /** One open document. Only the one in front is in the module; the others wait here as the text of an `.ifcx`. */
 interface Doc {
-  /** Also the same after a reload, when the app keeps the documents. */
+  /** Also the same after `restore`, so the app can keep something with it, such as which project of a server it is. */
   id: string;
   path: string | null;
   name: string;
   opened: Opened | null;
+  /** A person opened or chose its file. */
+  chosen: boolean;
   /** It is kept in another place than a file, such as on a server. */
   elsewhere?: boolean;
   /** The document as it is now, and as it was saved. */
@@ -95,8 +105,15 @@ interface Doc {
 /** The command has nothing to do now, such as deleting while nothing is selected. A person hears nothing of it. */
 export class NotNow extends Error {}
 
+/** What goes wrong here, in this code, can be said in the language of the app: `about` tells which one it is. */
+export type About = "merged" | "clash" | "tab" | "unsaved";
+export class Told extends Error {
+  constructor(message: string, readonly about: About) {
+    super(message);
+  }
+}
+
 const IFCX = "ifcx";
-const OTHER_TAB = "Another document is in front now. Nothing was done.";
 /** The most text that undo keeps. */
 const UNDO = 128 * 1024 * 1024;
 
@@ -108,7 +125,9 @@ let doc: Doc;
 let seen = 0;
 
 const listeners = new Set<() => void>();
-const handlers = new Map<string, (params: Params, by: By) => unknown>();
+/** `host` is the way to files for whoever gave the command. */
+type Handler = (params: Params, by: By, host: Files) => unknown;
+const handlers = new Map<string, Handler>();
 
 /** Hear about every change of the document or its file; returns the function that stops it. In React:
  * `useSyncExternalStore(subscribe, getState)`. */
@@ -125,21 +144,10 @@ function tell() {
   const documents = docs.map(({ id, path, name, now, saved }) => ({ id, path, name, unsaved: now !== saved }));
   state = { path: doc.path, unsaved: doc.now !== doc.saved, canUndo: doc.undo.length > 0, canRedo: doc.redo.length > 0, documents, front: docs.includes(doc) ? doc.id : null };
   listeners.forEach((listener) => listener());
-  keep();
-}
-
-let keeping: ReturnType<typeof setTimeout> | undefined;
-function keep() {
-  if (!options.keep || keeping) return;
-  keeping = setTimeout(() => {
-    keeping = undefined;
-    const documents = docs.map(({ id, path, name, opened, now, saved, elsewhere }) => ({ id, path, name, opened, now, saved, elsewhere }));
-    options.keep!.save({ documents, front: state.front }).catch((error) => console.warn("The open documents were not kept:", error));
-  }, 300);
 }
 
 /** What a command does that needs the window; returns the function that removes it again. */
-export function onCommand(id: string, handler: (params: Params, by: By) => unknown): () => void {
+export function onCommand(id: string, handler: Handler): () => void {
   handlers.set(id, handler);
   return () => void (handlers.get(id) === handler && handlers.delete(id));
 }
@@ -152,30 +160,46 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
   return done;
 }
 
-/** Start with the documents that were kept, or with an empty one. */
+/** Start with an empty document. */
 export async function startSession(with_: Options): Promise<void> {
   options = with_;
   await inTurn(async () => {
     docs = [];
-    const kept = await options.keep?.load().catch((error) => void console.warn("The open documents were not read:", error));
-    docs = (kept?.documents ?? []).map((d) => ({ ...d, undo: [], redo: [], last: { of: "", at: 0 }, seen: ++seen }));
-    // One that does not open stays in its tab: nothing is thrown away.
-    for (const one of [...docs].sort((a, b) => Number(b.id === kept?.front) - Number(a.id === kept?.front))) {
-      try {
-        return await front(one);
-      } catch (error) {
-        console.warn("A kept document did not open:", error);
-      }
-    }
     await options.module.create();
-    await shown(null, null, docs.length);
+    await shown(null, null, "person");
   });
 }
 
+/** What is open, to keep for after a crash. It is plain data: write it wherever the app keeps its own things. */
+export type Snapshot = Pick<Doc, "id" | "name" | "path" | "opened" | "chosen" | "elsewhere" | "now" | "saved">[];
+export const snapshot = (): Snapshot => docs.map(({ id, name, path, opened, chosen, elsewhere, now, saved }) => ({ id, name, path, opened, chosen, elsewhere, now, saved }));
+
+/** Show what was open again, unsaved work too, instead of what is open now. */
+export const restore = (kept: Snapshot) =>
+  inTurn(async () => {
+    const front = kept.at(-1);
+    if (!front) return;
+    await orPutBack(() => options.module.open(front.now, IFCX));
+    docs = (options.tabs ? kept : [front]).map((one) => ({ ...one, undo: [], redo: [], last: { of: "", at: 0 }, seen: ++seen }));
+    doc = docs.at(-1)!;
+    tell();
+  });
+
+/** When something goes wrong halfway, the module gets the document again as it was. */
+async function orPutBack<T>(work: () => T | Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    // The module wrote this text itself; what went wrong first says more than what goes wrong now.
+    if (doc) await Promise.resolve(options.module.open(doc.now, IFCX)).catch(() => {});
+    throw error;
+  }
+}
+
 /** The module has another document: from here on it is not changed. `place` is where its tab goes; none for no tab. */
-async function shown(path: string | null, opened: Opened | null, place: number | null = 0) {
+async function shown(path: string | null, opened: Opened | null, by: By, place: number | null = 0) {
   const now = await options.module.write(IFCX);
-  doc = { id: newId(), path, name: "", opened, now, saved: now, undo: [], redo: [], last: { of: "", at: 0 }, seen: ++seen };
+  doc = { id: newId(), path, name: "", opened, chosen: by === "person", now, saved: now, undo: [], redo: [], last: { of: "", at: 0 }, seen: ++seen };
   if (place !== null) docs[place] = doc;
   tell();
 }
@@ -191,19 +215,24 @@ function place() {
 async function front(to: Doc | undefined) {
   if (!to) throw new Error("There is no tab at this place. document.inspect gives them in documents.");
   if (to === doc) return;
-  await options.module.open(to.now, IFCX);
+  await orPutBack(() => options.module.open(to.now, IFCX));
   doc = to;
   doc.seen = ++seen;
   doc.last.of = "";
   tell();
 }
 
-async function close() {
-  docs = docs.filter((d) => d !== doc);
-  // The one that was in front before this one.
-  if (docs.length) return front(docs.reduce((a, b) => (a.seen > b.seen ? a : b)));
+async function close(by: By) {
+  const rest = docs.filter((d) => d !== doc);
+  if (rest.length) {
+    // The one that was in front before this one.
+    await front(rest.reduce((a, b) => (a.seen > b.seen ? a : b)));
+    docs = rest;
+    return tell();
+  }
   await options.module.create();
-  await shown(null, null, options.tabs ? null : 0);
+  docs = [];
+  await shown(null, null, by, options.tabs ? null : 0);
 }
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value : null);
@@ -211,21 +240,18 @@ const kindOf = (path: string) => /\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase() 
 export const nameOf = (path: string) => (path.split(/[/\\]/).pop() ?? path).replace(/\.[^.]+$/, "");
 const kinds = () => options.kinds ?? [IFCX];
 
-async function mayDrop(params: Params, by: By) {
-  if (!state.unsaved || params.discard === true) return;
-  if (by === "assistant") throw new Error("The document has unsaved changes. Save it first, or pass discard: true.");
-  if (!(await options.mayDrop())) throw new NotNow();
-}
-
 /** Show the document in this file. `file` is its text when it did not come from this computer, such as from the browser. */
 async function open(path: string, by: By, file?: string) {
   // In a browser a path is only a name, and two files can have the same.
   const there = options.tabs && inApp && docs.find((d) => d.path === path);
-  if (there) return void (await front(there)), { path };
+  if (there && there.now !== there.saved) return void (await front(there)), { path };
   const content = file ?? (await readDocument(path, by));
   const kind = kindOf(path);
-  await options.module.open(content, kind);
-  await shown(path, { path, text: content, base: await options.module.write(kind) }, place());
+  await orPutBack(async () => {
+    await options.module.open(content, kind);
+    // Opened already and nothing changed here: read it again, for what someone else did.
+    await shown(path, { path, text: content, base: await options.module.write(kind) }, there && there.chosen ? "person" : by, there ? docs.indexOf(there) : place());
+  });
   return { path };
 }
 
@@ -233,9 +259,10 @@ async function open(path: string, by: By, file?: string) {
  * Gives the id of the document in `getState`. */
 export function openText(text: string, kind: string, saved = false): Promise<string> {
   return inTurn(async () => {
-    const to = place();
-    await options.module.open(text, kind);
-    await shown(null, null, to);
+    await orPutBack(async () => {
+      await options.module.open(text, kind);
+      await shown(null, null, "person", place());
+    });
     if (saved) doc.elsewhere = true;
     else doc.saved = "";
     tell();
@@ -255,11 +282,17 @@ export async function saveElsewhere<T>(kind: string, work: (text: string, id: st
 }
 
 async function save(path: string, params: Params, by: By) {
+  if (!kindOf(path)) path += `.${kinds()[0]}`;
   const ours = await options.module.write(kindOf(path));
-  const done = await saveDocument({ path, opened: doc.opened, ours, separate: options.separate ?? [], overwrite: params.overwrite === true, by });
+  const done = await saveDocument({ path, opened: doc.opened, ours, separate: options.module.separate ?? [], overwrite: params.overwrite === true, by, chosen: doc.chosen }).catch((error: unknown) => {
+    const why = String(error instanceof Error ? error.message : error);
+    throw why.startsWith("Nothing was saved. Someone else") ? new Told(why, "clash") : new Error(why);
+  });
   if (!done) throw new NotNow();
+  if (by === "person" || done.path !== doc.path) doc.chosen = by === "person";
   doc.opened = done.opened;
   doc.saved = doc.now;
+  doc.last.of = "";
   doc.path = done.path;
   tell();
   if (!done.merged) return { path: done.path };
@@ -272,7 +305,7 @@ async function takeBack(from: string[], to: string[]) {
   const before = from.pop();
   if (before === undefined) throw new NotNow("There is nothing to take back.");
   try {
-    await options.module.open(before, IFCX);
+    await orPutBack(() => options.module.open(before, IFCX));
   } catch (error) {
     from.push(before);
     throw error;
@@ -284,106 +317,148 @@ async function takeBack(from: string[], to: string[]) {
   return null;
 }
 
-async function change(id: string, params: Params) {
-  try {
-    const answer = await options.module.run(id, params);
-    const after = await options.module.write(IFCX);
-    if (after !== doc.now) {
-      // Dragging a slider or typing a name is one step to take back.
-      const of = `${id} ${String(params.id ?? "")} ${Object.keys(params).join()}`;
-      const { undo, last } = doc;
-      if (of !== last.of || Date.now() - last.at > 1000 || undo.length === 0) undo.push(doc.now);
-      doc.last = { of, at: Date.now() };
-      doc.now = after;
-      doc.redo = [];
-      for (let size = undo.reduce((sum, one) => sum + one.length, 0); size > UNDO && undo.length > 1; ) size -= undo.shift()!.length;
-      tell();
-    }
-    return answer;
-  } catch (error) {
-    // A command that fails changes nothing, also when the module got halfway.
-    if ((await options.module.write(IFCX)) !== doc.now) await options.module.open(doc.now, IFCX);
-    tell();
-    throw error;
+async function change({ id, typing }: Command, params: Params, by: By) {
+  // A command that fails changes nothing, also when the module got halfway.
+  const [answer, after] = await orPutBack(async () => [await options.module.run(id, params), await options.module.write(IFCX)] as const);
+  if (after === doc.now) return answer;
+  const of = typing && by === "person" ? `${id} ${String(params.id ?? "")} ${Object.keys(params).join()}` : "";
+  const { undo, last } = doc;
+  if (!of || of !== last.of || Date.now() - last.at > 1000 || undo.length === 0) undo.push(doc.now);
+  doc.last = { of, at: Date.now() };
+  doc.now = after;
+  doc.redo = [];
+  for (let size = undo.reduce((sum, one) => sum + one.length, 0); size > UNDO && undo.length > 1; ) size -= undo.shift()!.length;
+  tell();
+  return answer;
+}
+
+/** Why a value is not what the command asks (openaec_command::check). */
+function wrong(schema: Schema, value: unknown): string | null {
+  if (schema.enum && !schema.enum.includes(value)) return `is one of ${JSON.stringify(schema.enum)}`;
+  const is = typeof value;
+  const right = {
+    string: is === "string",
+    // The number of an empty or half typed field, NaN, is no number.
+    number: Number.isFinite(value),
+    integer: Number.isInteger(value),
+    boolean: is === "boolean",
+    array: Array.isArray(value),
+    object: is === "object" && !Array.isArray(value),
+  }[schema.type ?? ""];
+  if (right === false) return `is a ${schema.type}`;
+  if (is === "number" && (value as number) < (schema.minimum ?? -Infinity)) return `is at least ${schema.minimum}`;
+  if (is === "number" && (value as number) > (schema.maximum ?? Infinity)) return `is at most ${schema.maximum}`;
+  if (schema.items && Array.isArray(value)) return value.map((one) => wrong(schema.items!, one)).find(Boolean) ?? null;
+  return value && is === "object" && !Array.isArray(value) ? members(schema, value as Params, schema.additionalProperties === false) : null;
+}
+
+/** Whether an object has the parts it has to have, and no others. */
+function members({ properties = {}, required = [] }: Schema, given: Params, closed: boolean, chosen = false): string | null {
+  const missing = required.find((name) => (given[name] ?? null) === null && !(chosen && properties[name]?.format));
+  if (missing) return `${missing} is required.`;
+  for (const [name, value] of Object.entries(given)) {
+    if (value === undefined) continue;
+    const part = properties[name];
+    if (!part && closed) return `${name} is not a parameter.`;
+    const why = part && value !== null ? wrong(part, value) : null;
+    if (why) return why.endsWith(".") ? `${name}: ${why}` : `${name} ${why}.`;
   }
+  return null;
 }
 
 /** A button with a wrong parameter says so too, as the backend does for an assistant. A person still chooses the file. */
-function fits({ id, params: { properties = {}, required = [] } }: Command, params: Params, by: By) {
-  const given = Object.keys(params).filter((name) => params[name] !== undefined);
-  const unknown = given.filter((name) => !(name in properties));
-  const missing = required.filter((name) => !given.includes(name) && !(by === "person" && properties[name]?.format));
-  if (unknown.length) throw new Error(`${id} has no parameter ${unknown.join(", ")}.`);
-  if (missing.length) throw new Error(`${id} needs ${missing.join(", ")}.`);
+function check({ id, params: schema }: Command, params: Params, by: By) {
+  const why = members(schema, params, true, by === "person");
+  if (why) throw new Error(`${id}: ${why}`);
 }
+
+/** The document changed while the person was asked something: ask again. */
+const AGAIN = Symbol();
 
 /** The one way in for everything the app does. */
 export async function execute(id: string, params: Params = {}, by: By = "person"): Promise<unknown> {
   const command = options.commands.find((c) => c.id === id);
   if (!command) throw new Error(`Unknown command ${id}.`);
-  fits(command, params, by);
+  check(command, params, by);
   const handler = handlers.get(id);
-  if (handler) return (await handler(params, by)) ?? null;
-  if (command.needsApp && id !== "document.select") throw new NotNow(`${id} has nothing to do now.`);
+  if (command.needsApp && !handler && id !== "document.select") throw new NotNow(`${id} has nothing to do now.`);
 
-  // What a person has to choose or answer comes first, so nobody waits for that.
-  let given = text(params.path);
   const format = command.params.properties?.path?.format;
-  const own = state.path;
-  const asked = doc;
-  if (id === "file.close" || (!options.tabs && (id === "file.new" || id === "file.open"))) await mayDrop(params, by);
-  if (!given && by === "assistant" && (id === "file.open" || id === "file.saveAs" || (id === "file.save" && !own))) throw new Error("path is needed: only the person can choose a file on the screen.");
-  if (!given && by === "person") {
-    const name = own ? nameOf(own) : (options.name?.() ?? "");
-    if (id === "file.open") given = await chooseFile("open", kinds(), name);
-    else if (id === "file.saveAs" || (id === "file.save" && !own)) given = await chooseFile("save", kinds(), name || "document", own);
-    else if (format) given = await chooseFile(format.startsWith("open") ? "open" : "save", format.split(":")[1]!.split(","), name || "document");
-    if (!given && (id === "file.open" || id === "file.saveAs" || (id === "file.save" && !own) || format)) throw new NotNow();
-  }
-  if (given) params = { ...params, path: given, ...(by === "person" && { overwrite: true }) };
-
-  return inTurn(async () => {
-    // While the person chose a file or answered, another document can have come to the front.
-    if (doc !== asked && id !== "file.new" && id !== "file.open") throw new Error(OTHER_TAB);
-    switch (id) {
-      case "file.new":
-        await options.module.create();
-        await shown(null, null, options.tabs ? docs.length : 0);
-        return null;
-      case "file.close":
-        await close();
-        return null;
-      case "document.select":
-        await front(docs[Number(params.index)]);
-        return null;
-      case "file.open":
-        return open(given!, by, downloaded(given!));
-      case "file.save":
-      case "file.saveAs":
-        // The file of the document itself is merged; what a person chose in the window may be replaced.
-        return save(given ?? own!, given && given !== own ? params : { overwrite: by === "assistant" && params.overwrite }, by);
-      case "edit.undo":
-        return takeBack(doc.undo, doc.redo);
-      case "edit.redo":
-        return takeBack(doc.redo, doc.undo);
+  const drops = id === "file.close" || (!options.tabs && (id === "file.new" || id === "file.open"));
+  let given = text(params.path);
+  const discard = params.discard === true;
+  for (;;) {
+    // The commands before this one come first: the question is about what they leave.
+    for (let seen; !handler && seen !== turn; ) await (seen = turn);
+    // What a person has to choose or answer is outside the turn, so nobody waits for that.
+    const asked = doc;
+    const before = doc.now;
+    let waited = false;
+    const needsFile = !handler && (id === "file.open" || id === "file.saveAs" || (id === "file.save" && !doc.path));
+    if (!handler && drops && !discard && doc.now !== doc.saved) {
+      if (by === "assistant") throw new Told("The document has unsaved changes. Save it first, or pass discard: true.", "unsaved");
+      waited = true;
+      if (!(await options.mayDrop())) throw new NotNow();
     }
-    const { overwrite, ...rest } = params;
-    const allowed = command.params.properties?.overwrite ? params : rest;
-    return as(by, overwrite === true, async () => {
-      if (command.changes) return (await change(id, allowed)) ?? null;
-      const answer = (await options.module.run(id, allowed)) ?? null;
-      if (id !== "document.inspect") return answer;
-      const documents = options.tabs && { documents: docs.map((d, index) => ({ index, path: d.path, unsaved: d.now !== d.saved, shown: d === doc })) };
-      return { ...(answer as object), ...documents, path: state.path, files: inApp ? docs.flatMap((d) => d.path ?? []) : [], unsaved: state.unsaved };
+    if (!given && (needsFile || (format && by === "person"))) {
+      if (by === "assistant") throw new Error("path is needed: only the person can choose a file on the screen.");
+      waited = true;
+      const name = asked.path ? nameOf(asked.path) : (options.name?.() ?? "");
+      if (id === "file.open") given = await chooseFile("open", kinds(), name);
+      else if (needsFile) given = await chooseFile("save", kinds(), name || "document", asked.path);
+      else given = await chooseFile(format!.startsWith("open") ? "open" : "save", format!.split(":")[1]!.split(","), name || "document");
+      if (!given) throw new NotNow();
+    }
+    const all = given ? { ...params, path: given, ...(by === "person" && { overwrite: true }) } : params;
+    const overwrite = all.overwrite === true;
+    const allowed = Object.fromEntries(Object.entries(all).filter(([name]) => name !== "overwrite" || command.params.properties?.overwrite));
+    if (handler) return (await handler(allowed, by, hostFor(by, overwrite))) ?? null;
+
+    const answer = await inTurn(async () => {
+      // While the person chose a file or answered, another document can have come to the front.
+      if (doc !== asked && waited && id !== "file.new" && id !== "file.open") throw new Told("Another document is in front now. Nothing was done.", "tab");
+      if (drops && !discard && (doc !== asked || doc.now !== before) && doc.now !== doc.saved) return AGAIN;
+      switch (id) {
+        case "file.new":
+          await orPutBack(async () => {
+            await options.module.create();
+            await shown(null, null, by, options.tabs ? docs.length : 0);
+          });
+          return null;
+        case "file.close":
+          await close(by);
+          return null;
+        case "document.select":
+          await front(docs[Number(params.index)]);
+          return null;
+        case "file.open":
+          return open(given!, by, downloaded(given!));
+        case "file.save":
+        case "file.saveAs":
+          if (!given && !doc.path) return AGAIN;
+          // The file of the document itself is merged; what a person chose in the window may be replaced.
+          return save(given ?? doc.path!, given && given !== doc.path ? all : { overwrite: by === "assistant" && overwrite }, by);
+        case "edit.undo":
+          return takeBack(doc.undo, doc.redo);
+        case "edit.redo":
+          return takeBack(doc.redo, doc.undo);
+      }
+      return as(by, overwrite, async () => {
+        if (command.changes) return (await change(command, allowed, by)) ?? null;
+        const answer = (await options.module.run(id, allowed)) ?? null;
+        if (id !== "document.inspect") return answer;
+        const documents = options.tabs && { documents: docs.map((d, index) => ({ index, path: d.path, unsaved: d.now !== d.saved, shown: d === doc })) };
+        return { ...(answer as object), ...documents, path: state.path, files: inApp ? docs.flatMap((d) => d.path ?? []) : [], unsaved: state.unsaved };
+      });
     });
-  });
+    if (answer !== AGAIN) return answer;
+  }
 }
 
 /** A command that the person gives, with a button or a key. */
 export function runCommand(id: string, params?: Params): void {
   execute(id, params).catch((error) => {
     if (error instanceof NotNow) return;
-    const message = String(error instanceof Error ? error.message : error);
-    options.say(message, true, message === OTHER_TAB ? "tab" : message.startsWith("Nothing was saved. Someone else") ? "clash" : undefined);
+    options.say(String(error instanceof Error ? error.message : error), true, error instanceof Told ? error.about : undefined);
   });
 }

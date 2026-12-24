@@ -62,3 +62,4 @@ dist/installer/
 # Stray working files
 mockup-brandbook.html
 PROMPTS.md
+__pycache__/

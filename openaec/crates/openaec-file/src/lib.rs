@@ -77,10 +77,10 @@ pub fn same(a: &Path, b: &Path) -> bool {
 /// file only what the person changed is changed; what someone else saved there in the meantime stays, and what both
 /// changed is an error, unless `overwrite`. `separate` names attributes whose fields say something each by itself.
 ///
-/// A file that is not `.ifcx` cannot be merged: when someone else saved it in the meantime, nothing is written.
+/// A file that is not IFCX, whatever it is called, cannot be merged: when someone else saved it in the meantime, nothing is written.
 pub fn save(path: &Path, opened: Option<&Opened>, ours: String, separate: &[&str], overwrite: bool) -> Result<Saved, Refused> {
     let at = |e: std::io::Error| refused(format!("{}: {e}", path.display()));
-    let ifcx = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(IFCX));
+    let ifcx = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(IFCX)) || is_ifcx(&ours);
     let from = opened.filter(|o| same_kind(&o.path, path));
     let current = match from.filter(|o| !overwrite && same(&o.path, path)) {
         Some(_) => match read(path) {
@@ -117,6 +117,17 @@ pub fn merged(text: &str, base: &str, ours: &str, current: Option<&str>, separat
         Some(now) => Ok((ifcx_save::save_onto(now, text, &base, &ours, separate).map_err(merging)?, ifcx_save::save(text, &base, &ours).map_err(merging)?)),
         None => ifcx_save::save_copy(text, &base, &ours).map(|text| (text.clone(), text)).map_err(merging),
     }
+}
+
+/// By what is in it: an older format of a tool can be IFCX too, such as `.ifcenergy`.
+fn is_ifcx(text: &str) -> bool {
+    #[derive(Deserialize)]
+    #[allow(dead_code)]
+    struct File {
+        header: serde::de::IgnoredAny,
+        data: Vec<serde::de::IgnoredAny>,
+    }
+    text.trim_start().starts_with('{') && serde_json::from_str::<File>(text).is_ok()
 }
 
 fn same_kind(a: &Path, b: &Path) -> bool {
@@ -188,4 +199,36 @@ fn write(path: &Path, text: &str) -> std::io::Result<()> {
         Err(_) => Ok(()),
     });
     done.and_then(|()| std::fs::rename(&new, &path)).inspect_err(|_| _ = std::fs::remove_file(&new))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn an_older_format_that_is_ifcx_keeps_what_others_put_in_it() {
+        let folder = std::env::temp_dir().join(format!("openaec-file-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("house.ifcenergy");
+        let ours = |rooms: u32| json!({ "header": { "id": "a" }, "imports": [], "schemas": {}, "data": [{ "path": "x", "attributes": { "test::rooms": rooms } }] });
+        let mut there = ours(1);
+        there["data"][0]["attributes"]["other::color"] = json!("red");
+        write(&path, &there.to_string()).unwrap();
+
+        let opened = Opened::new(&path, read(&path).unwrap(), ours(1).to_string());
+        save(&path, Some(&opened), ours(2).to_string(), &[], false).unwrap();
+        let after: Value = serde_json::from_str(&read(&path).unwrap()).unwrap();
+        assert_eq!(after["data"][0]["attributes"], json!({ "test::rooms": 2, "other::color": "red" }));
+
+        // What is not IFCX is written whole, and not over the work of someone else.
+        let path = folder.join("list.csv");
+        write(&path, "a;b").unwrap();
+        let opened = Opened::new(&path, "a;b".into(), "a;b".into());
+        let done = save(&path, Some(&opened), "a;c".into(), &[], false).unwrap();
+        assert_eq!(read(&path).unwrap(), "a;c");
+        write(&path, "z").unwrap();
+        assert!(save(&path, Some(&done.opened), "a;d".into(), &[], false).unwrap_err().clash);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 }
