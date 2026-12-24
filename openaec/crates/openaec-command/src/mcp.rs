@@ -3,6 +3,11 @@
 use crate::{run, search, Command, Host, Stopped, BATCH, FOUND};
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
+use std::sync::mpsc::{channel, RecvTimeoutError};
+use std::time::Duration;
+
+/// How soon the open app has the document of a session without a window ([`Host::idle`]).
+const IDLE: Duration = Duration::from_secs(1);
 
 /// The versions of the protocol this server speaks, the newest first.
 pub(crate) const PROTOCOLS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -71,6 +76,14 @@ impl Server<'_> {
         }
     }
 
+    /// How to begin. Not every app has documents or files, so this names only commands that are there.
+    fn instructions(&self) -> String {
+        let begin = [("document.inspect", "reads the open document"), ("app.folders", "says where you may open and save files")];
+        let begin: Vec<String> = begin.iter().filter(|(id, _)| self.commands.iter().any(|c| c.id == *id)).map(|(id, what)| format!("{id} {what}")).collect();
+        let begin = if begin.is_empty() { String::new() } else { format!(": {}", begin.join(", ")) };
+        format!("{} does everything through commands. Find them with {app}_command_search and run them with {app}_command_run{begin}.", self.name, app = self.app)
+    }
+
     /// Answer one JSON-RPC message; `None` for a notification.
     pub fn handle(&mut self, message: &Value) -> Option<Value> {
         let id = message.get("id")?.clone();
@@ -82,7 +95,7 @@ impl Server<'_> {
                     "protocolVersion": if PROTOCOLS.contains(&asked) { asked } else { PROTOCOLS[0] },
                     "capabilities": { "tools": {} },
                     "serverInfo": { "name": format!("openaec-{}", self.app), "title": self.name, "version": self.version },
-                    "instructions": format!("{} does everything through commands. Find them with {app}_command_search and run them with {app}_command_run: document.inspect reads the open document, app.folders says where you may open and save files.", self.name, app = self.app),
+                    "instructions": self.instructions(),
                 }))
             }
             "ping" => Ok(json!({})),
@@ -101,9 +114,18 @@ impl Server<'_> {
     }
 
     /// Serve until the assistant closes the connection.
-    pub fn serve(&mut self, input: impl BufRead, mut output: impl Write) {
-        for line in input.lines() {
-            let Ok(line) = line else { break };
+    pub fn serve(&mut self, input: impl BufRead + Send + 'static, mut output: impl Write) {
+        let (lines, read) = channel();
+        std::thread::spawn(move || input.lines().map_while(Result::ok).try_for_each(|line| lines.send(line)));
+        loop {
+            let line = match read.recv_timeout(IDLE) {
+                Ok(line) => line,
+                Err(RecvTimeoutError::Timeout) => {
+                    self.host.idle();
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            };
             if line.trim().is_empty() {
                 continue;
             }

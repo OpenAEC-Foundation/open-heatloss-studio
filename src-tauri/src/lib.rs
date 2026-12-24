@@ -2,6 +2,7 @@
 
 pub mod commands;
 mod openaec_agent;
+mod openaec_update;
 pub mod reports;
 pub mod tool;
 
@@ -50,10 +51,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(openaec_agent::AgentState::default())
+        .manage(openaec_update::Ready::default())
         .invoke_handler(tauri::generate_handler![
             openaec_agent::agent_start,
             openaec_agent::agent_reply,
+            openaec_agent::agent_front,
             openaec_agent::agent_info,
             openaec_agent::agent_settings,
             openaec_agent::agent_folders,
@@ -62,18 +66,13 @@ pub fn run() {
             openaec_agent::host_read,
             openaec_agent::host_write,
             openaec_agent::host_call,
+            openaec_update::update_check,
+            openaec_update::update_prepare,
+            openaec_update::update_now,
             commands::calculate,
             commands::calculate_v2,
-            commands::get_schema,
             commands::import_ifc,
-            commands::import_vabi,
-            commands::simplified_cooling,
-            commands::tojuli_calculate,
-            commands::compute_beng,
-            commands::import_uniec3,
             launched_with_file,
-            reports::generate_report_pdf,
-            reports::generate_report_pdf_bytes,
         ])
         .setup(|app| {
             // Emit `open-file` event on startup if argv carries a project

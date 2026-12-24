@@ -6,25 +6,31 @@ command line, the MCP server, the API and the .ifcx of the tool work as in every
 
 --file    a document of the tool with everything a person can make in it, as the tool saved it
 --change  a command that changes that document; give it more than once to try more
+--app     the app itself: opened and closed while an assistant works, and looking for a newer version
 --commands-only, --ifcx-only   for a pull request about one of the two
 
 It runs the real program on settings of its own, without a screen and without Node, and touches nothing of this computer.
 Next to this file it needs check_ifcx_lossless.py and shared.ifcx. Standard library only. Exit status: 0 all fine, 1 not.
 """
 import argparse
+import contextlib
 import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE))
 import check_ifcx_lossless as lossless  # noqa: E402
 
@@ -172,6 +178,141 @@ def the_line(tool, found, work):
     if screen:
         code, _, err = tool.run("run", "--cmd", screen)
         check(code == 1 and err.strip(), f"{screen} says that it needs the open app", f"exit {code}: {err}")
+
+
+@contextlib.contextmanager
+def a_screen():
+    """The settings for a program with a window, on a screen nobody sees when that is possible; None when there is none."""
+    if not sys.platform.startswith("linux"):
+        yield {}
+        return
+    quiet = {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent", "GTK_USE_PORTAL": "0", "NO_AT_BRIDGE": "1", "WEBKIT_DISABLE_DMABUF_RENDERER": "1"}
+    number = str(100 + os.getpid() % 500)
+    for program, args, its in (("Xvfb", [f":{number}", "-screen", "0", "1280x800x24", "-nolisten", "tcp"], {"DISPLAY": f":{number}", "GDK_BACKEND": "x11"}), ("broadwayd", ["--address", "127.0.0.1", "--port", str(9000 + int(number)), f":{number}"], {"GDK_BACKEND": "broadway", "BROADWAY_DISPLAY": f":{number}"})):
+        if found := shutil.which(program):
+            screen = subprocess.Popen([found, *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            time.sleep(1)
+            try:
+                yield quiet | its | ({"XDG_RUNTIME_DIR": os.environ["XDG_RUNTIME_DIR"]} if "XDG_RUNTIME_DIR" in os.environ else {})
+            finally:
+                screen.kill()
+                screen.wait()
+            return
+    yield quiet | {k: os.environ[k] for k in ("DISPLAY", "XAUTHORITY") if k in os.environ} if os.environ.get("DISPLAY") else None
+
+
+def the_switch(tool, found, work, app, given, changes):
+    """The app opens and closes while an assistant works: the document moves along (openaec_command::route)."""
+    run = f"{found['app']}_command_run"
+    file = work / "moves.ifcx"
+    shutil.copy(given, file)
+    tool.settings(found["app"], {"allow": True, "whenAppClosed": "headless", "readFolder": str(work), "writeFolder": str(work)})
+    with a_screen() as screen:
+        if screen is None:
+            print("      not tried: there is no screen for the app here (install xvfb)")
+            return
+        with Assistant(tool) as mcp:
+            def do(text):
+                good, answer = mcp.call(run, commands=[command(text)])
+                return json.loads(answer)["results"][0] if good else {"error": answer}
+
+            do("file.open=" + json.dumps({"path": str(file)}))
+            done = do(changes[0]) or {}
+            if not check("error" not in done, "an assistant changes a file without a window", done):
+                return
+            window = subprocess.Popen([app], env=tool.env | screen, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                seen, since = "", time.monotonic()
+                while time.monotonic() - since < TIMEOUT:
+                    code, out, err = tool.run("send", "document.inspect")
+                    seen = out if code == 0 else err
+                    if code == 0 and json.loads(out).get("path"):
+                        break
+                    time.sleep(0.5)
+                state = json.loads(seen) if is_json(seen.encode()) else {}
+                if not check(state.get("path") == str(file) and state.get("unsaved") is True, "the app opens: it goes on with that document, unsaved work too", f"{seen[:300]} (is the app built with --features tauri/custom-protocol, does it start, and is agent_front in generate_handler?)"):
+                    return
+                check("error" not in (do("file.save") or {}), "the assistant goes on in the app")
+                # As when the person closes it.
+                time.sleep(1)
+            finally:
+                window.terminate()
+                try:
+                    window.wait(10)
+                except subprocess.TimeoutExpired:
+                    window.kill()
+            state = do("document.inspect")
+            check(state.get("path") == str(file) and state.get("unsaved") is False, "the app closes: the assistant goes on in the same file", state)
+
+
+def updater():
+    """The id of the app in the launcher and the computer its updates come from, out of tauri.conf.json."""
+    root = HERE.parents[1]
+    for path in (p for deep in ("", "*/", "*/*/") for p in sorted(root.glob(f"{deep}src-tauri/tauri.conf.json")) if "node_modules" not in p.parts):
+        plugins = json.loads(path.read_text(encoding="utf-8")).get("plugins", {})
+        ends = plugins.get("updater", {}).get("endpoints") or [""]
+        return plugins.get("openaec-update", {}).get("id"), urllib.parse.urlsplit(ends[0]).hostname
+    return None
+
+
+def the_updates(tool, app):
+    """The app looks for a newer version itself, unless the launcher keeps this copy up to date (openaec_update.rs)."""
+    found = updater()
+    if not found:
+        print("      not tried: only for an app with a src-tauri")
+        return
+    id, host = found
+    if not check(id and host, "tauri.conf.json has plugins.openaec-update.id and plugins.updater.endpoints"):
+        return
+    # The app gets this as its way to the internet: it hears where the app wants to go, and lets nothing through.
+    asked, ear = [], socket.create_server(("127.0.0.1", 0))
+
+    def listen():
+        while True:
+            try:
+                line, _ = ear.accept()
+            except OSError:
+                return
+            with line:
+                line.settimeout(5)
+                with contextlib.suppress(OSError):
+                    asked.append((line.recv(1000).split() or [b"", b""])[1].decode("latin-1"))
+                    line.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+
+    threading.Thread(target=listen, daemon=True).start()
+    base = {"win32": "OpenAEC", "darwin": "Library/Application Support/OpenAEC"}.get(sys.platform, ".local/state/openaec")
+    status = tool.home / base / "installer/updates.json"
+    status.parent.mkdir(parents=True, exist_ok=True)
+    launcher, started = status.with_name("openaec-installer"), status.with_name("started")
+    launcher.write_text(f'#!/bin/sh\necho "$@" > "{started}"\n', encoding="utf-8")
+    launcher.chmod(0o755)
+
+    def looks_itself(screen, patience):
+        asked.clear()
+        way = f"http://127.0.0.1:{ear.getsockname()[1]}"
+        window = subprocess.Popen([app], env=tool.env | screen | {"HTTPS_PROXY": way, "https_proxy": way}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        since = time.monotonic()
+        try:
+            while time.monotonic() - since < patience and not any(to.split(":")[0] == host for to in asked):
+                time.sleep(0.1)
+            return time.monotonic() - since if any(to.split(":")[0] == host for to in asked) else None
+        finally:
+            window.terminate()
+            try:
+                window.wait(10)
+            except subprocess.TimeoutExpired:
+                window.kill()
+
+    with a_screen() as screen, ear:
+        if screen is None:
+            print("      not tried: there is no screen for the app here (install xvfb)")
+            return
+        took = looks_itself(screen, 30)
+        if not check(took, "without the launcher the app looks for a newer version itself", f"it did not go to {host} when it started: lookForUpdate() at the start, and what openaec_update.rs says at the top"):
+            return
+        status.write_text(json.dumps({"version": 2, "installer": str(launcher), "apps": {id: {"latest": "9999.1.0", "checked_at": int(time.time()), "copies": [app]}}}), encoding="utf-8")
+        check(not looks_itself(screen, 2 * took + 3), "with the launcher the app leaves it to the launcher")
+        check(not started.exists(), "the app does not start the launcher by itself")
 
 
 def is_json(text):
@@ -356,7 +497,7 @@ def main():
     parser.add_argument("program")
     parser.add_argument("--file")
     parser.add_argument("--change", action="append", default=[])
-    parser.add_argument("--app", help="the app itself: as an AppImage it is its command line too")
+    parser.add_argument("--app", help="the app itself: it is started and closed while an assistant works, on a screen nobody sees")
     parser.add_argument("--commands-only", action="store_true")
     parser.add_argument("--ifcx-only", action="store_true")
     options = parser.parse_args()
@@ -375,6 +516,10 @@ def main():
         if found:
             parts = [] if options.ifcx_only else [("run", lambda: the_line(tool, found, work)), ("mcp", lambda: the_assistant(tool, found, work)), ("serve", lambda: the_api(tool, found, work))]
             parts += [] if options.commands_only else [(".ifcx", lambda: the_file(tool, found, work, options.file, options.change))]
+            if options.app and options.file and options.change and not options.ifcx_only:
+                parts.append(("open and closed", lambda: the_switch(tool, found, work, str(Path(options.app).resolve()), options.file, options.change)))
+            if options.app and not options.commands_only and not options.ifcx_only:
+                parts.append(("updating", lambda: the_updates(tool, str(Path(options.app).resolve()))))
             for name, part in parts:
                 print(f"\n{name}")
                 try:

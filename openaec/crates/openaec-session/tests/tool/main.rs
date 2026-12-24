@@ -53,6 +53,10 @@ fn a_tool_in_typescript_works_without_a_window() {
     assert_eq!(does("document.inspect", json!({})).unwrap()["walls"], json!([]));
     does("edit.redo", json!({})).unwrap();
     assert!(does("file.new", json!({})).unwrap_err().contains("unsaved"));
+    // The app opens: this is what it goes on with.
+    let kept = s.kept().unwrap();
+    assert_eq!((&kept["path"], &kept["chosen"], kept["now"] != kept["saved"], kept["undo"].as_array().unwrap().len()), (&Value::Null, &json!(false), true, 1));
+    let mut does = |id: &str, params: Value| s.execute(id, &params);
     assert!(does("view.fit", json!({})).unwrap_err().contains("needs the open app"));
     assert!(does("wall.export", json!({ "path": "/x.csv" })).unwrap_err().contains("outside the folders"));
     does("wall.export", json!({ "path": path("lijst.csv") })).unwrap();

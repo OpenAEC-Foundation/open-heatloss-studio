@@ -201,6 +201,12 @@ pub fn run(commands: &[Command], host: &mut dyn Host, calls: &Value) -> Result<V
 
 /// Whether a value fits the part of JSON Schema that commands use.
 fn fits(schema: &Value, value: &Value) -> Result<(), String> {
+    if let Some(ways) = schema["anyOf"].as_array() {
+        let why: Vec<_> = ways.iter().map(|way| fits(way, value)).collect();
+        if !why.iter().any(Result::is_ok) {
+            why.into_iter().next().unwrap_or(Ok(()))?;
+        }
+    }
     if let Some(choices) = schema["enum"].as_array() {
         if !choices.contains(value) {
             return Err(format!("is one of {}", Value::from(choices.clone())));
@@ -237,6 +243,13 @@ fn fits(schema: &Value, value: &Value) -> Result<(), String> {
 /// Whatever carries out the commands of a tool: the open app ([`link::Window`]) or a session without a window.
 pub trait Host {
     fn execute(&mut self, id: &str, params: &Value) -> Result<Value, String>;
+    /// The document with its unsaved work and what can be taken back, for the app to go on with ([`link::CONTINUE`]).
+    /// None when there is no way to hand it over.
+    fn kept(&self) -> Option<Value> {
+        None
+    }
+    /// Nobody asks anything for a moment.
+    fn idle(&mut self) {}
 }
 
 /// The settings folder of an app, the same one `openaec-ui` uses: `%APPDATA%\OpenAEC\<app>`,
@@ -281,15 +294,16 @@ mod tests {
         assert_eq!(check(command, &json!({ "index": 1, "to": "up" })), Ok(()));
         // What is wrong deeper in a value is said just as well.
         let heating = json!({ "type": "object", "properties": { "generator": { "type": "string", "enum": ["pump", "boiler"] } }, "required": ["generator"], "additionalProperties": false });
-        let command = Command::new("energy.update", "Change it.").param("heating", heating.clone()).param("rooms", json!({ "type": "array", "items": heating })).param("free", json!({ "type": "object" }));
+        let command = Command::new("energy.update", "Change it.").param("heating", heating.clone()).param("rooms", json!({ "type": "array", "items": heating })).param("free", json!({ "type": "object" })).param("way", json!({ "anyOf": [{ "type": "number" }, { "enum": ["auto"] }] }));
         for (params, error) in [
             (json!({ "heating": { "generator": "steam" } }), "energy.update: heating: generator is one of [\"pump\",\"boiler\"]."),
             (json!({ "heating": { "generator": "pump", "x": 1 } }), "energy.update: heating: x is not a parameter. It takes: generator."),
+            (json!({ "way": "x" }), "energy.update: way is a number."),
             (json!({ "rooms": [{ "generator": "pump" }, {}] }), "energy.update: rooms: generator is required."),
         ] {
             assert_eq!(check(&command, &params).unwrap_err(), error);
         }
-        assert_eq!(check(&command, &json!({ "heating": { "generator": "pump" }, "free": { "a": 1 } })), Ok(()));
+        assert_eq!(check(&command, &json!({ "heating": { "generator": "pump" }, "free": { "a": 1 }, "way": "auto" })), Ok(()));
         assert_eq!(check(&commands[1], &Value::Null), Ok(()));
         assert!(check(&commands[1], &json!({ "a": 1 })).unwrap_err().ends_with("It takes none."));
     }

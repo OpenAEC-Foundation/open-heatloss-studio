@@ -241,11 +241,11 @@ fn run(tool: &Tool, args: Vec<String>, out: &mut dyn std::io::Write) -> Result<(
             let mut host: Box<dyn Host> = if options.has("--headless") || file.is_some() {
                 headless(folders, file)?
             } else {
-                let mut live = Live::new(tool.name, dir, Box::new(move || launch(program)), Box::new(move |folders| headless(folders, None)));
+                let mut live = Live::new(tool.name, dir, Box::new(move || launch(program)), Box::new(headless));
                 (live.when_closed, live.folders) = (when_closed, folders);
                 Box::new(live)
             };
-            mcp::Server { app: tool.app, name: tool.name, version: tool.version, commands: &tool.commands, host: host.as_mut() }.serve(std::io::stdin().lock(), std::io::stdout());
+            mcp::Server { app: tool.app, name: tool.name, version: tool.version, commands: &tool.commands, host: host.as_mut() }.serve(std::io::BufReader::new(std::io::stdin()), std::io::stdout());
             Ok(())
         }
         "serve" => {

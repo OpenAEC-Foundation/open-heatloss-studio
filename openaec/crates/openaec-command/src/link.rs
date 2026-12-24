@@ -6,6 +6,9 @@
 //! Both ends prove that they know the token without sending it, so a program that took over the port learns nothing. The
 //! token is new at every start and its file can only be read by the user. After that every line is one request or one
 //! answer in JSON: `{"command": "report.addSection", "params": {}}` and `{"ok": …}` or `{"error": "…"}`.
+//!
+//! The document moves along when the app opens or closes ([`crate::route`]). The app says in `agent-document-<port>.json`
+//! which one is in front ([`Front`]); that stays when it closes. [`CONTINUE`] gives it one to go on with.
 use crate::{folders::SETTINGS as SETTINGS_FILE, Folders, Host};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
@@ -19,6 +22,12 @@ use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
 const CONNECTION: &str = "agent-connection-";
+const FRONT: &str = "agent-document-";
+/// How long it is of use to know what was in front in an app that closed.
+const FRONT_KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
+/// The request to go on with a document. It is in no list of commands: [`crate::route::Live`] gives it and no assistant can.
+/// Either `path` and `chosen`, for a file, or all of [`Host::kept`]. The app refuses when it would lose something.
+pub const CONTINUE: &str = "document.continue";
 /// The settings folder of the launcher, next to those of the apps.
 const LAUNCHER: &str = "launcher";
 /// An update takes the program of the launcher away for a moment, or gives it another name. The launcher writes its file
@@ -159,6 +168,25 @@ struct Connection {
     app: String,
 }
 
+/// The document in front in an app.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Front {
+    pub path: Option<PathBuf>,
+    /// A person opened or chose this file, so an assistant may save it wherever it is.
+    pub chosen: bool,
+    /// It is kept in another place than a file, such as on a server.
+    pub elsewhere: bool,
+    pub unsaved: bool,
+}
+
+impl Front {
+    /// What was in front in the app that listens, or listened, there.
+    pub(crate) fn of(dir: &Path, port: u16) -> Option<Self> {
+        serde_json::from_slice(&std::fs::read(front_file(dir, port)).ok()?).ok()
+    }
+}
+
 /// A command from outside the app. The app carries it out like a click on the button, and answers.
 pub struct Request {
     pub command: String,
@@ -191,6 +219,13 @@ impl Server {
         let port = listener.local_addr()?.port();
         let token_file = token_file(dir, port);
         replace(&token_file, token.as_bytes())?;
+        // Nothing of an app that was here before.
+        let _ = std::fs::remove_file(front_file(dir, port));
+        for old in std::fs::read_dir(dir)?.flatten().filter(|f| f.file_name().to_string_lossy().starts_with(FRONT)) {
+            if old.metadata().and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age > FRONT_KEPT)) {
+                let _ = std::fs::remove_file(old.path());
+            }
+        }
         let stop = Arc::new(AtomicBool::new(false));
         let (settings, stopped, carry_out, open) = (dir.to_path_buf(), stop.clone(), Arc::new(carry_out), Arc::new(AtomicUsize::new(0)));
         std::thread::spawn(move || {
@@ -213,6 +248,11 @@ impl Server {
         let connection = Connection { version: 1, pid: std::process::id(), port, token_file, app: version.into() };
         replace(&connection_file(dir, port), serde_json::to_string_pretty(&connection)?.as_bytes())?;
         Ok(Self { dir: dir.into(), port, stop })
+    }
+
+    /// Say which document is in front: whenever it is another one, or it is saved or not any more.
+    pub fn front(&self, front: &Front) -> std::io::Result<()> {
+        replace(&front_file(&self.dir, self.port), serde_json::to_string(front)?.as_bytes())
     }
 }
 
@@ -258,6 +298,8 @@ fn serve(stream: TcpStream, dir: &Path, token: &str, stopped: &AtomicBool, carry
 
 /// The open app, as a client sees it.
 pub struct Window {
+    /// Another one after every start of the app.
+    pub(crate) port: u16,
     input: BufReader<TcpStream>,
     output: TcpStream,
 }
@@ -292,7 +334,7 @@ impl Window {
         };
         stream.set_nodelay(true).ok()?;
         stream.set_read_timeout(Some(HANDSHAKE)).ok()?;
-        let mut window = Self { input: BufReader::new(stream.try_clone().ok()?), output: stream };
+        let mut window = Self { port: connection.port, input: BufReader::new(stream.try_clone().ok()?), output: stream };
         let ours = secret();
         say(&mut window.output, &json!({ "hello": ours })).ok()?;
         let answer = line(&mut window.input, HELLO_BYTES).ok()?;
@@ -334,6 +376,10 @@ impl Host for Window {
 
 fn connection_file(dir: &Path, port: u16) -> PathBuf {
     dir.join(format!("{CONNECTION}{port}.json"))
+}
+
+fn front_file(dir: &Path, port: u16) -> PathBuf {
+    dir.join(format!("{FRONT}{port}.json"))
 }
 
 fn token_file(dir: &Path, port: u16) -> PathBuf {

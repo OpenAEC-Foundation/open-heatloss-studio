@@ -195,7 +195,20 @@ fn kind(path: &Path) -> String {
     path.extension().unwrap_or_default().to_string_lossy().to_lowercase()
 }
 
+/// The most text that goes to the app when it opens. The link takes lines of 256 MB, and text grows in JSON.
+const KEPT: usize = 100 << 20;
+
 impl Host for Session {
+    fn kept(&self) -> Option<Value> {
+        let size = |texts: &[String]| texts.iter().map(String::len).sum::<usize>();
+        let own = self.now.len() + self.saved.len() + self.opened.as_ref().map_or(0, |o| o.text.len() + o.base.len());
+        let mut kept = json!({ "path": self.path, "opened": self.opened, "chosen": self.path.is_some() && self.given == self.path, "now": self.now, "saved": self.saved });
+        if own + size(&self.undo) + size(&self.redo) <= KEPT {
+            (kept["undo"], kept["redo"]) = (json!(self.undo), json!(self.redo));
+        }
+        (own <= KEPT).then_some(kept)
+    }
+
     fn execute(&mut self, id: &str, params: &Value) -> Result<Value, String> {
         let command = find(&self.commands, id)?;
         check(command, params)?;

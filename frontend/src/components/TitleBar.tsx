@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isTauri } from "../lib/backend";
+import { lookForUpdate, startUpdate, type Newer } from "../openaec-kit/update";
+import { useToastStore } from "../store/toastStore";
 import { useAuth } from "../hooks/useAuth";
 import "./TitleBar.css";
 
@@ -158,6 +160,7 @@ function TitleBar({ onSettingsClick, onFeedbackClick, onSave }: TitleBarProps) {
       </span>
 
       <div className="titlebar-controls">
+        {isTauri() && <UpdateNotice />}
         {!isTauri() && <UserBadge />}
         <button
           className="send-feedback-btn"
@@ -212,6 +215,37 @@ function TitleBar({ onSettingsClick, onFeedbackClick, onSave }: TitleBarProps) {
         )}
       </div>
     </div>
+  );
+}
+
+/** "Version … is ready", with the button that updates the app. The app looks once, when it starts. */
+function UpdateNotice() {
+  const { t } = useTranslation();
+  const addToast = useToastStore((s) => s.addToast);
+  const [newer, setNewer] = useState<Newer | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Without internet nobody knows whether there is a newer one, and that is nothing to say at the start.
+  useEffect(() => void lookForUpdate().then(setNewer).catch(() => {}), []);
+  if (!newer) return null;
+
+  const update = async () => {
+    setBusy(true);
+    try {
+      await startUpdate();
+    } catch (error) {
+      addToast(`${t("update.failed")}: ${error instanceof Error ? error.message : String(error)}`, "error", 8000);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <span className="titlebar-update">
+      {t("update.ready", { version: newer.latest })}
+      <button className="send-feedback-btn" onClick={update} disabled={busy} tabIndex={-1}>
+        {t(busy ? "update.busy" : "update.now")}
+      </button>
+    </span>
   );
 }
 

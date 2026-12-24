@@ -4,7 +4,7 @@
 //! What the tool is, is in tool.rs.
 use crate::tool::{commands, tool, APP};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use openaec_command::link::{Choice, Request, Server, Settings};
+use openaec_command::link::{Choice, Front, Request, Server, Settings, CONTINUE};
 use openaec_command::{check, cli, find, Folders};
 use openaec_file::{Opened, Saved};
 use serde::Serialize;
@@ -55,7 +55,8 @@ pub fn agent_start(app: AppHandle, state: State<'_, AgentState>) -> Result<(), S
     let (waiting, commands) = (state.waiting.clone(), commands());
     let version = app.package_info().version.to_string();
     let server = Server::start(&dir()?, &version, move |request| {
-        if let Err(error) = find(&commands, &request.command).and_then(|command| check(command, &request.params)) {
+        let known = request.command == CONTINUE;
+        if let Err(error) = if known { Ok(()) } else { find(&commands, &request.command).and_then(|command| check(command, &request.params)) } {
             return request.answer(Err(error));
         }
         let ticket = TICKET.fetch_add(1, Ordering::Relaxed);
@@ -77,6 +78,12 @@ pub fn agent_reply(ticket: u64, ok: Option<Value>, error: Option<String>, state:
     if let Some(request) = request {
         request.answer(error.map_or_else(|| Ok(ok.unwrap_or_default()), Err));
     }
+}
+
+/// Which document is in front: an assistant goes on in it when the app closes.
+#[tauri::command]
+pub fn agent_front(front: Front, state: State<'_, AgentState>) -> Result<(), String> {
+    lock(&state.link).as_ref().map_or(Ok(()), |link| link.front(&front)).map_err(|e| e.to_string())
 }
 
 /// What the window "Verbinden met AI" shows.

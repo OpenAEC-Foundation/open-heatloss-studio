@@ -19,6 +19,7 @@ interface Schema {
   minimum?: number;
   maximum?: number;
   items?: Schema;
+  anyOf?: Schema[];
   properties?: Record<string, Schema>;
   required?: string[];
   additionalProperties?: boolean;
@@ -171,7 +172,8 @@ export async function startSession(with_: Options): Promise<void> {
 }
 
 /** What is open, to keep for after a crash. It is plain data: write it wherever the app keeps its own things. */
-export type Snapshot = Pick<Doc, "id" | "name" | "path" | "opened" | "chosen" | "elsewhere" | "now" | "saved">[];
+type Kept = Pick<Doc, "path" | "opened" | "chosen" | "elsewhere" | "now" | "saved">;
+export type Snapshot = (Kept & Pick<Doc, "id" | "name">)[];
 export const snapshot = (): Snapshot => docs.map(({ id, name, path, opened, chosen, elsewhere, now, saved }) => ({ id, name, path, opened, chosen, elsewhere, now, saved }));
 
 /** Show what was open again, unsaved work too, instead of what is open now. */
@@ -180,10 +182,39 @@ export const restore = (kept: Snapshot) =>
     const front = kept.at(-1);
     if (!front) return;
     await orPutBack(() => options.module.open(front.now, IFCX));
-    docs = (options.tabs ? kept : [front]).map((one) => ({ ...one, undo: [], redo: [], last: { of: "", at: 0 }, seen: ++seen }));
+    docs = (options.tabs ? kept : [front]).map(again);
     doc = docs.at(-1)!;
     tell();
   });
+
+const again = (kept: Kept & Partial<Doc>): Doc => ({ id: newId(), name: "", undo: [], redo: [], ...kept, last: { of: "", at: 0 }, seen: ++seen });
+
+/** Go on with the document of an assistant that worked without a window, or with the file that was open when the app closed
+ * (openaec_command::route). It comes to the front. What the person has open stays: when that cannot be, this fails. */
+export const goOn = (kept: { path: string | null; chosen: boolean } | (Kept & Partial<Doc>)): Promise<unknown> =>
+  inTurn(async () => {
+    const work = "now" in kept ? kept : null;
+    const there = kept.path ? docs.find((d) => d.path === kept.path) : undefined;
+    if (!work || work.now === work.saved) {
+      if (there) return front(there);
+      if (!kept.path) return;
+    } else if (there && there.now !== there.saved) throw new Error("The app has changes of its own in this file.");
+    if (!there && !options.tabs && !untouched()) throw new Error("The app has another document open.");
+    if (!work) return open(kept.path!, kept.chosen ? "person" : "assistant");
+    await orPutBack(() => options.module.open(work.now, IFCX));
+    const at = there ? docs.indexOf(there) : place();
+    doc = docs[at] = again(work);
+    tell();
+  });
+
+/** Whether the window may close: with unsaved work in any document, the person is asked first. */
+export async function mayClose(): Promise<boolean> {
+  await turn;
+  return docs.every((d) => d.now === d.saved) || options.mayDrop();
+}
+
+/** The document in front, for whoever goes on with it when the app closes. */
+export const inFront = () => ({ path: doc.path, chosen: doc.chosen, elsewhere: !!doc.elsewhere, unsaved: doc.now !== doc.saved });
 
 /** When something goes wrong halfway, the module gets the document again as it was. */
 async function orPutBack<T>(work: () => T | Promise<T>): Promise<T> {
@@ -207,9 +238,10 @@ async function shown(path: string | null, opened: Opened | null, by: By, place: 
 /** Where a document that is opened goes: beside the others, or in the place of a new one that nobody touched. */
 function place() {
   if (!options.tabs) return 0;
-  const untouched = !doc.path && !doc.elsewhere && doc.now === doc.saved && !doc.undo.length && !doc.redo.length;
-  return untouched && docs.includes(doc) ? docs.indexOf(doc) : docs.length;
+  return untouched() && docs.includes(doc) ? docs.indexOf(doc) : docs.length;
 }
+
+const untouched = () => !doc.path && !doc.elsewhere && doc.now === doc.saved && !doc.undo.length && !doc.redo.length;
 
 /** Bring the document of another tab to the front. */
 async function front(to: Doc | undefined) {
@@ -334,6 +366,10 @@ async function change({ id, typing }: Command, params: Params, by: By) {
 
 /** Why a value is not what the command asks (openaec_command::check). */
 function wrong(schema: Schema, value: unknown): string | null {
+  if (schema.anyOf) {
+    const why = schema.anyOf.map((one) => wrong(one, value));
+    if (!why.includes(null)) return why[0] ?? null;
+  }
   if (schema.enum && !schema.enum.includes(value)) return `is one of ${JSON.stringify(schema.enum)}`;
   const is = typeof value;
   const right = {
@@ -411,7 +447,7 @@ export async function execute(id: string, params: Params = {}, by: By = "person"
     }
     const all = given ? { ...params, path: given, ...(by === "person" && { overwrite: true }) } : params;
     const overwrite = all.overwrite === true;
-    const allowed = Object.fromEntries(Object.entries(all).filter(([name]) => name !== "overwrite" || command.params.properties?.overwrite));
+    const allowed = Object.fromEntries(Object.entries(all).filter(([name, value]) => value !== undefined && (name !== "overwrite" || command.params.properties?.overwrite)));
     if (handler) return (await handler(allowed, by, hostFor(by, overwrite))) ?? null;
 
     const answer = await inTurn(async () => {

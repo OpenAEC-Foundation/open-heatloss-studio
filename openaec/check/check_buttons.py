@@ -7,7 +7,7 @@
 It looks at clicks, fields (onChange, onBlur), keys (onKeyDown, keydown) and what a component is given to do (onSave={…}). Each is right when it
 calls runCommand("group.name") or execute("group.name"), itself or in the functions of the same file that it calls. Any other has a line in
 src/module/buttons.txt with the reason, such as "opens a menu", "gives project.update" (when a hook in another file does) or "not yet: needs report.*". A line for something that is
-gone is wrong too, and so is one without a reason. A big app that is not done yet may give one reason for a whole file:
+gone is wrong too, and so is one without a reason. One reason may be for a whole file:
 "src/pages/Report.tsx # not yet: needs report.*". What only changes a useState of its own component is left out: the
 document may not be in one.
 """
@@ -19,7 +19,7 @@ from pathlib import Path
 
 # Moving the mouse, focus and the like say nothing about the document by themselves.
 QUIET = r"(?:Mouse|Pointer|Touch|Drag|Focus|Scroll|Wheel|Load|Error|Animation|Transition|Composition|Resize|Open|Close|Cancel|Hover|Toggle|Select\b|Copy|Paste)"
-CLICK = re.compile(rf"""(?<![\w.])(?:on(?!{QUIET})[A-Z]\w*|on:(?:click|change|input)|@(?:click|change|input)|on(?:click|change|input))(?:[|.]\w+)*\s*=\s*(?=[{{"'])|addEventListener\(\s*["'](?:click|dblclick|contextmenu|keydown|keyup)["']\s*,""")
+CLICK = re.compile(rf"""(?<![\w.])(?:on(?!{QUIET})[A-Z]\w*|on:(?:click|change|input)|@(?:click|change|input)|on(?:click|change|input))(?:[|.]\w+)*\s*=\s*(?=[{{"'])|addEventListener\(\s*["'](?:click|dblclick|contextmenu|keydown|keyup|change|input)["']\s*,""")
 ID = r"[a-z][A-Za-z0-9]*\.[a-z][A-Za-z0-9]*"
 GIVES = re.compile(r"\b(?:runCommand|execute)\s*\(")
 PASSED_ON = re.compile(r"(?:\w+\.)*on[A-Z]\w*")
@@ -64,7 +64,16 @@ def value(text, at):
 
 def body(name, text):
     """What a function of this file does; None when it is not one."""
-    made = re.search(rf"\bfunction {name}\s*\([^)]*\)[^{{]*(?=\{{)|\b(?:const|let) {name}\s*=\s*(?:useCallback\(\s*)?(?:async\s*)?(?:\([^)]*\)|\w+)\s*(?::[^=]*)?=>\s*", text)
+    if made := re.search(rf"\bfunction {name}\s*\([^)]*\)[^{{]*(?=\{{)", text):
+        at = made.end()
+        while True:
+            block = value(text, at)
+            end = at + len(block) + 2
+            # In `function give(): Promise<{ answer: string }> {` the first braces are a type.
+            if not (more := re.match(r"\s*[|&>\[][^{;]*(?=\{)|[ \t]*(?=\{)", text[end:])):
+                return block
+            at = end + more.end()
+    made = re.search(rf"\b(?:const|let) {name}\s*=\s*(?:useCallback\(\s*)?(?:async\s*)?(?:\([^)]*\)|\w+)\s*(?::[^=]*)?=>\s*", text)
     return made and value(text, made.end())
 
 
@@ -129,7 +138,7 @@ def main():
     for command in known.values():
         if command.get("needsApp") and command["id"] not in handled | {"app.screenshot", "document.select"}:
             problems.append(f"{command['id']} needs the open app, but nothing carries it out: onCommand(\"{command['id']}\", …)")
-    for file in [place for place, reason in reasons.items() if ": " not in place and reason.lower().startswith("not yet")]:
+    for file in [place for place, reason in reasons.items() if ": " not in place and reason]:
         if any(place.startswith(f"{file}: ") for place in others):
             others = [place for place in others if not place.startswith(f"{file}: ")] + [file]
     if options.write:

@@ -16,6 +16,13 @@ nog hoeft te mergen. Dit document zegt hoe. In een app die het al overnam heet h
 - **Doe je beide issues, begin dan met `.ifcx`.** Ongedaan maken en werken zonder venster gebruiken hem. Het mag in één pull request.
 - Volg de `AGENTS.md`, `CLAUDE.md` en `CONTRIBUTING.md` van de app. Die gaan over hoe je daar werkt; dit gaat over wat er komt.
 
+Een grote app doe je zo:
+
+1. Schrijf op wat elke store en elk scherm van de app bewaart. Daar vind je wat het oude bestand nu al kwijtraakt; het issue noemt niet alles.
+   Voorbeelddata en keuzes van het scherm, zoals wat geselecteerd is, horen niet in het document.
+2. Maak de module met een test die met opdrachten alles maakt, opslaat, opent en vergelijkt. Raak tot dan geen scherm aan.
+3. Zet dan één scherm tegelijk om. De typen vinden de rest.
+
 ## 1. Klaarzetten
 
 De Blueprint is alleen te zien voor leden van de organisatie. Haal hem op naast de app, niet erin:
@@ -32,7 +39,7 @@ Op Linux en macOS heet `python` vaak `python3`. `<app>` is het voorvoegsel van d
 | `openaec/crates` | De crates `openaec-command`, `openaec-file` en `openaec-session` | Blueprint |
 | `openaec/check` | De controles en `shared.ifcx` | Blueprint |
 | `openaec/GIDS.md`, `openaec/taken-over.json` | Dit document, en uit welke commit alles komt | Blueprint |
-| `src/openaec-kit`, `src-tauri/src/openaec_agent.rs`, `src-tauri/openaec_bundle.rs` | Bij een webscherm: opdrachten, bestanden en de AI in de open app | Blueprint |
+| `src/openaec-kit`, `src-tauri/src/openaec_agent.rs`, `openaec_update.rs` en `openaec_update_core.rs`, `src-tauri/openaec_bundle.rs` | Bij een webscherm: opdrachten, bestanden, de AI in de open app en bijwerken | Blueprint |
 | `src/module`, `src-tauri/src/tool.rs`, `src-tauri/src/bin/<app>-cli.rs` | Bij een webscherm: een begin | **jou** |
 
 Staat het scherm in een andere map, zoals `frontend/` of `packages/desktop/`, dan vindt het script die zelf; `src/…` hieronder is daar. Vindt het
@@ -81,7 +88,26 @@ Chrome, die in het programma zit: de gebruiker heeft geen Node nodig.
    `subscribe` en `getState` zeggen welk bestand open is, of er iets niet bewaard is en of er iets ongedaan te maken is. Haal de eigen
    code voor openen, opslaan en ongedaan maken weg. Slaat de app zelf op, doe dan `runCommand("file.save")` als `getState().path` er is en
    `unsaved` waar is. Herstelt hij werk na een crash, bewaar dan wat `snapshot()` geeft waar de app zijn eigen dingen bewaart, en geef het
-   na een herstart aan `restore(…)`.
+   na een herstart aan `restore(…)`, vóór `startAgent()`. Een tabblad houdt daarbij zijn `id` en naam.
+
+   Staat een document niet in een bestand maar op een server, open het dan met `openText(tekst, "ifcx", true)` en sla het op met
+   `saveElsewhere("ifcx", (tekst, id) => …)`. Draait de app in een frame dat zijn eigen vensters voor bestanden heeft, zoals in de
+   Installer, geef die dan op met `filesElsewhere(…)` uit `file.ts`.
+
+   **Open en dicht.** Een AI merkt niet of de app open of dicht gaat: het document verhuist mee. Opent iemand de app terwijl een AI
+   zonder venster werkt, dan staat dat werk daar, ook wat niet bewaard is. Sluit hij de app, dan gaat de AI verder in hetzelfde bestand. `startAgent()`
+   regelt dat. Jij zorgt dat sluiten niets weggooit zonder het te vragen:
+
+   ```ts
+   getCurrentWindow().onCloseRequested(async (event) => { if (!(await mayClose())) event.preventDefault(); });
+   ```
+
+   `mayClose` staat in `session.ts`. Het recht `core:window:allow-destroy` hoort erbij.
+
+   **Een opdracht die lang duurt**, zoals een zoektocht van een minuut. Opdrachten gaan om de beurt, dus zonder meer kan intussen niemand iets
+   wijzigen of opslaan. Meld zo'n opdracht in de open app aan met `onCommand`, ook als hij geen `needsApp` heeft: dan draait hij naast de andere, op het
+   document zoals het was. Wijzigt iemand intussen iets, dan stop je hem. Geef hem ook een opdracht om te stoppen, met `needsApp`; een AI kan die geven met
+   een tweede `<app>-cli send`. Zonder venster draait de opdracht gewoon in de module, en stoppen kan daar niet.
 5. **Bestanden.** Een opdracht die een bestand schrijft of leest, gebruikt `host` uit `src/openaec-kit/host.ts`, ook voor een export:
    `await host.writeBytes(params.path, "pdf", bytes)`. Dat werkt in de app, in de browser en zonder venster.
 6. **De backend.** In `src-tauri`:
@@ -99,6 +125,12 @@ Chrome, die in het programma zit: de gebruiker heeft geen Node nodig.
    er gebeurt als de app dicht is. Beslist de launcher (`launcher: true`), dan toon je het alleen. Bovenaan staat een zin om te kopiëren,
    *Koppel jezelf aan \<app>. Voer dit uit:* met `connect` uit `agentInfo()`: een AI-assistent die dat krijgt, koppelt zichzelf. Een voorbeeld staat in de Blueprint:
    `style-book/project-templates/Tauri+React/src/components/ai/AiDialog.tsx`.
+8. **Bijwerken.** Zie [Bijwerken](#4-bijwerken). Het hoort bij elke app die overgaat.
+
+React is hier alleen het voorbeeld. Bij een ander scherm maak je hetzelfde zelf: een tekstveld dat zijn cursor houdt terwijl het antwoord komt, en een
+venster *Verbinden met AI* met de schakelaar, de twee mappen, wat er gebeurt als de app dicht is, en de zin om te kopiëren.
+
+De module heeft zonder venster geen `AbortController`, `DOMException` en `crypto.subtle`, en geen `fetch` naar een server.
 
 Rekent de app in Rust? Geef dat dan door in `call` in `src-tauri/src/tool.rs`, en roep het in de module aan met
 `await host.call("naam", invoer)`. Dat werkt in de app en zonder venster. Heeft de app ook een versie in de browser, zeg dan met
@@ -120,6 +152,8 @@ Rekent de app in Rust? Geef dat dan door in `call` in `src-tauri/src/tool.rs`, e
 
 1. **Zoek de woorden.** In [ifcx-schema](https://github.com/OpenAEC-Foundation/ifcx-schema) staan de gedeelde begrippen (`parts/`) en die van IFC
    (`upstream/`). Bestaat een begrip al, gebruik het. Alles wat alleen deze app nodig heeft, heet `openaec::<app>::<begrip>`.
+   Schrijft de app al `.ifcx` onder een andere naam, of is die naam al van een gedeeld domein (zoals `openaec::foundation`)? Houd dan de naam die de app
+   al gebruikt, of kies een eigen.
 2. **Elk ding een eigen node**, met een eigen attribuut per begrip. Nooit het hele project als één blok of als tekst in één
    attribuut: dan kan geen andere app er iets mee, en botsen twee mensen altijd.
 3. **Een pad is een UUID** die bij het ding hoort en in het document staat. Geen volgnummer, en niet bij elke keer schrijven een nieuwe.
@@ -146,13 +180,16 @@ Rekent de app in Rust? Geef dat dan door in `call` in `src-tauri/src/tool.rs`, e
    hetzelfde bestand.
 8. **Een lijst is één waarde.** Kent de app een deel van een gedeelde lijst niet, schrijf dat deel dan terug zoals het was.
 9. **Elke weg naar een bestand is dezelfde.** Ook automatisch opslaan, herstel na een crash en *Opslaan als* gaan door `openaec-file`.
-10. **Wat de gebruiker ziet, is geen pad.** Een nummer zoals `0.01`, waar andere bestanden naar verwijzen, is een gewoon attribuut. Het pad is
-    een UUID die je maakt van het soort ding en dat nummer (`idFrom`), en een verwijzing tussen dingen is het pad van het andere.
+10. **Wat de gebruiker ziet, is geen pad.** Een nummer zoals `0.01` of paal 13 is een gewoon attribuut, en een verwijzing tussen dingen is het pad
+    van het andere. Een nieuw ding krijgt `newId()`, nooit een pad uit zijn nummer: maken twee mensen allebei een paal 13, dan zijn dat twee
+    palen, en de app toont ze ook allebei. `idFrom` is alleen voor dingen uit een ouder bestand.
 11. **De volgorde staat in `children`.** Is de volgorde van een lijst van belang, schrijf en lees hem dan in de volgorde van `children`, niet in de
     volgorde waarin de nodes in het bestand staan.
 12. **Een ouder formaat is niet armer.** Ongedaan maken en tabbladen bewaren het document als `.ifcx`, ook als het uit een ouder formaat komt.
     Wat daarin stond en de app niet kent, bewaar je dus in het document, als `openaec::<app>::other` op het ding waar het bij hoort, en
     schrijf je in dat formaat weer terug.
+13. **Een samengevoegd bestand opent altijd.** Twee mensen kunnen allebei een paal 5 maken, of de een haalt een type weg dat de ander net gebruikt. Het
+    bestand klopt dan, maar de berekening kan er niet mee verder. Open het, toon geen uitkomst, zeg wat er mis is en laat de gebruiker het herstellen.
 
 Een heel klein bestand ziet er zo uit. `timestamp` blijft leeg: een datum van nu zou elke keer andere tekst geven.
 
@@ -170,12 +207,38 @@ Een heel klein bestand ziet er zo uit. `timestamp` blijft leeg: een datum van nu
 }
 ```
 
+## 4. Bijwerken
+
+Een app werkt zichzelf bij. Is de OpenAEC-launcher er en houdt die deze kopie bij, dan gaat het via de launcher: die werkt de app bij en opent haar
+weer. `openaec_update.rs` weet wie het doet; je scherm hoeft dat niet te weten. Heeft de app al een eigen updater, dan gaat die hierin op.
+
+1. **De backend.** Wat bovenaan `src-tauri/src/openaec_update.rs` staat: `tauri-plugin-updater` in `Cargo.toml`, de plugin, `Ready` en de drie
+   opdrachten in `lib.rs`, en `plugins` in `tauri.conf.json`. `id` is de id van de app in de catalogus van de launcher
+   (`gh api repos/OpenAEC-Foundation/openaec-installer/contents/src/data/catalog.json -q .content | base64 -d`). Staat de app er niet in, neem dan
+   de naam van de repo in kleine letters.
+2. **De sleutel.** `pubkey` is de publieke sleutel van de app: `gh variable get UPDATER_PUBKEY`. Is die er niet, laat `pubkey` dan leeg (`""`) en zeg
+   het in de pull request. De launcher werkt de app dan wel bij, maar de app zichzelf nog niet. Maak zelf geen sleutel. Had de app al een sleutel, houd die: anders
+   kan niemand met een oudere versie nog bijwerken.
+3. **De melding.** Bij het starten `lookForUpdate()` uit `src/openaec-kit/update.ts`. Is er een nieuwere versie, toon dan in de titelbalk
+   *Versie … staat klaar* met de knop *Bijwerken*, die `startUpdate()` doet. Die downloadt, vraagt naar werk dat niet bewaard is, sluit de app en
+   komt terug als de nieuwe versie. Gaat het zoeken bij het starten mis, zeg dan niets; gaat bijwerken mis, dan wel. Zoekt iemand zelf naar updates, toon dan ook de fout: *onbekend* is
+   niet *bij de tijd*.
+4. **Alleen na een klik.** Bijwerken staat niet in de lijst van opdrachten, en de app start de launcher nooit vanzelf. De knop krijgt in
+   `buttons.txt` de reden *updates the app itself; only a person does that*.
+5. **De release**, alleen als `UPDATER_PUBKEY` er is: een ondertekende `latest.json`, met `release-kit` uit `openaec-installer`; het README daar zegt hoe.
+   Twee dingen gaan vaak mis. Zet `createUpdaterArtifacts` niet vast in `tauri.conf.json`, want dan kan niemand zonder de geheime sleutel nog bouwen; geef
+   het in de release mee met `--config`. En krijgt een setup voor Windows daarna nog een handtekening van Azure, onderteken hem dan **daarna** opnieuw met
+   `tauri signer sign`: het bestand is veranderd.
+
+Een app met een scherm in Rust gebruikt `design::update` uit `openaec-ui` voor de launcher. Een eigen updater is daar nog niet voor; zeg dat in de pull request.
+
 ## Al besloten
 
 | Vraag | Antwoord |
 |---|---|
 | Welk formaat krijgt een nieuw project? | `.ifcx` |
 | En een bestand in een ouder formaat van de app? | Dat opent en houdt bij *Opslaan* zijn formaat. *Opslaan als* zet `.ifcx` vooraan |
+| Een `.ifcx` dat de app al eerder schreef, met een andere opbouw? | Opent en houdt zijn paden en opbouw. Alleen een nieuw document krijgt de nieuwe |
 | Een geopende `.ifc`, `.docx`, `.pdf` of `.dwg`? | Blijft dat bestand |
 | Mogen import en export blijven? | Ja, allemaal |
 | Instellingen van de app? | Horen niet in het bestand en blijven waar ze zijn |
@@ -193,6 +256,10 @@ Een heel klein bestand ziet er zo uit. `timestamp` blijft leeg: een datum van nu
 | Wat is `document.preview`? | Een plaatje, of HTML of SVG als tekst |
 | Heet de CLI anders dan `<app>-cli`? | Nee |
 | De versie in de browser? | Blijft werken. Opslaan is een download, met alles wat in het geopende bestand stond |
+| Projecten die alleen in de app zelf staan (`localStorage`)? | Blijven te openen, met `openText(tekst, "<oude soort>")`; vraag eerst naar werk dat niet bewaard is. Opslaan maakt er een `.ifcx` van |
+| Een opdracht die lang duurt, zoals zoeken naar een beter ontwerp? | Naast de andere, en te stoppen; zie *Een opdracht die lang duurt* onder [2a](#2a-het-document-staat-in-typescript) |
+| Een ander issue spreekt de gids tegen? | De gids geldt. Zeg het in de pull request |
+| Mag een AI de app bijwerken? | Nee, dat doet een persoon met de knop *Bijwerken* |
 | Extra opmaak, een nieuw ontwerp of nieuwe functies? | Niet in deze pull request |
 
 ## Dit gaat vaak mis
@@ -218,7 +285,15 @@ Een heel klein bestand ziet er zo uit. `timestamp` blijft leeg: een datum van nu
 - **`resource path … doesn't exist`** bij een Tauri-app: een hulpprogramma dat alleen de CI maakt. Een leeg uitvoerbaar bestand op die plek is genoeg
   om te bouwen. Commit het niet. Kijk ook met `git status` of `npm ci` iets veranderde dat in git staat.
 - **Te oude TypeScript-instellingen.** De gedeelde TypeScript heeft minstens `ES2022` nodig in `target` en `lib`.
+- **`null` en `undefined`.** `null` haalt iets weg. Een parameter die `undefined` is, telt als niet gegeven.
+- **De app wacht eindeloos op een beeldscherm dat niemand ziet.** Geef hem dan `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent GTK_USE_PORTAL=0
+  NO_AT_BRIDGE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1`. Heeft een AI met een eigen `HOME` geen enkele map, kies die dan in `agents.json`.
 - **Snap.** Een app die ook als snap uitkomt, heeft in `snapcraft.yaml` een tweede ingang `<app>-cli` nodig, en het recht `network-bind`.
+- **Een knop die steeds nieuwe tekst krijgt.** Zet je bij elke stap van een zoektocht de tekst van de stopknop opnieuw, dan raakt WebKit de klik kwijt. Zet
+  de voortgang ergens anders, of wijzig de tekst alleen als hij echt verandert.
+- **`failed to open icon …/icon.png`.** Tauri wil op Linux een `.png`. Heeft de app alleen een `.ico`, haal het plaatje daaruit.
+- **`gh issue view` faalt** met *Projects (classic)*. Gebruik `gh api repos/OpenAEC-Foundation/<repo>/issues/<nummer>`.
+- **De CI kan een andere besloten repo niet lezen.** Bouwt de app daaruit, dan is een sleutel nodig die alleen een beheerder maakt. Zeg dat in de pull request.
 - **Twee keer dezelfde lijst.** `tool.rs` leest `commands.json`; schrijf de opdrachten niet nog eens in Rust.
 - **Grote bestanden vergelijken in een test.** `assert.deepEqual` op twee grote reeksen bytes gebruikt gigabytes geheugen. Vergelijk met
   `Buffer.equals`.
@@ -235,16 +310,24 @@ python openaec/check/check_tool.py src-tauri/target/debug/<app>-cli --file opena
 ```
 
 `check_buttons.py` kijkt naar knoppen, velden, sneltoetsen en wat een component meekrijgt om te doen. Met `--write` zet het alles zonder
-opdracht in `src/module/buttons.txt`; de redenen schrijf jij. Is een grote app nog niet klaar, dan mag één regel voor een heel bestand:
+opdracht in `src/module/buttons.txt`; de redenen schrijf jij. Eén regel mag voor een heel bestand gelden:
 `src/pages/Report.tsx # not yet: needs report.*`. `check_tool.py` draait het echte
 programma: de lijst, `run`, de MCP, de API, de schakelaar van de launcher en het bestand. Geef `--change` zo vaak als nodig is om elke
 soort wijziging te raken. Werk je alleen aan het ene issue, dan is er `--commands-only` of `--ifcx-only`.
 
-Geef in een Tauri-app ook `--app src-tauri/target/debug/<app>` mee. **Probeer daarna de open app zelf**: start hem en doe met `<app>-cli send` een
-wijziging, ongedaan maken, opslaan en openen. Bouw hem dan met `--features tauri/custom-protocol`, anders zoekt hij de ontwikkelserver. Is er
+Geef in een Tauri-app ook `--app src-tauri/target/debug/<app>` mee, gebouwd met `--features tauri/custom-protocol`; anders zoekt hij de
+ontwikkelserver. De controle opent en sluit de app dan terwijl een AI werkt, en kijkt of de app zelf naar een nieuwe versie zoekt en dat aan de launcher
+overlaat als die er is. **Probeer daarna de open app zelf**: start hem en doe met `<app>-cli send` een
+wijziging, ongedaan maken, opslaan en openen. Is er
 geen beeldscherm, gebruik op Linux dan `xvfb-run`, of `broadwayd :99` met `GDK_BACKEND=broadway BROADWAY_DISPLAY=:99`
 (met `--address 127.0.0.1`; `app.screenshot` werkt daar niet). Geef de app een eigen
 `HOME` en `XDG_CONFIG_HOME`, zodat hij niet aan de instellingen van de gebruiker komt.
+
+Doe daarna dit met de hand in de open app, want geen script ziet het:
+
+- Open `openaec/check/shared.ifcx`, voeg met de **knoppen** iets toe, ook een voorbeeld of een import, en sla op. Wat er stond, staat er nog.
+- Druk op elke knop die er alleen is terwijl er iets loopt, zoals *Afbreken*. Doe dat in de app zelf, niet alleen in de browser.
+- Sluit met werk dat niet bewaard is, en start opnieuw.
 
 Zet ook in de tests van de app: elke opdracht die iets wijzigt, uitvoeren, opslaan, openen en vergelijken; en een bestand van elk ouder
 formaat openen.
@@ -255,6 +338,9 @@ Laat de controles meedraaien in de CI van de app. `tauri build` maakt `<app>-cli
 - run: python3 openaec/check/check_buttons.py
 - run: python3 openaec/check/check_tool.py src-tauri/target/release/<app>-cli --file openaec/everything.ifcx --change '<een opdracht>={…}' --app src-tauri/target/release/<app>
 ```
+
+Bouwt de CI de app niet bij een pull request, zet `check_buttons.py` dan daar, en `check_tool.py` waar de app wel gebouwd wordt. Draai hem zelf voor
+je de pull request opent.
 
 **Starten de controles op GitHub niet?** Dat kan bij een besloten repo: het tegoed is dan op. Draai alles zelf en zet de uitkomst in de
 pull request.
