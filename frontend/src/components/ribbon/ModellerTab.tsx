@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 
 import { useModellerToolStore } from "../../store/modellerToolStore";
+import { getProject } from "../../module/module";
+import { chooseFile } from "../../openaec-kit/file";
 import { runCommand } from "../../openaec-kit/session";
 import type { ModellerTool, SnapMode } from "../modeller/types";
 import { FLOOR_LABELS } from "../modeller/exampleData";
@@ -297,6 +299,11 @@ function InvoegenSubTab() {
   const { t } = useTranslation("ribbon");
 
   // These callbacks are handled by the Modeller page via event dispatch
+  // With another name than the project: that file has the heat loss, and this one only the drawing.
+  const exportDrawing = async () => {
+    const path = await chooseFile("save", ["ifcx"], `${getProject().project.info.name || "Model"} - tekening`);
+    if (path) runCommand("model.export", { path, overwrite: true });
+  };
   const dispatch = (eventName: string) => () => {
     window.dispatchEvent(new CustomEvent(eventName));
   };
@@ -312,7 +319,7 @@ function InvoegenSubTab() {
       <Group label="IFC">
         <div className="flex h-full items-center gap-1">
           <LargeBtn icon={Download} label={t("modeller.import")} onClick={dispatch("modeller:import-ifc")} />
-          <LargeBtn icon={Upload} label={t("modeller.export")} onClick={dispatch("modeller:export-ifc")} />
+          <LargeBtn icon={Upload} label={t("modeller.export")} onClick={exportDrawing} />
         </div>
       </Group>
       <Group label={t("modeller.project")}>

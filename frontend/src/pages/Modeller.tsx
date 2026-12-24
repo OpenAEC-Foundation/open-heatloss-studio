@@ -21,7 +21,6 @@ import {
 } from "../lib/deriveRoomGeometry";
 import { ProjectLibraryPanel } from "../components/modeller/ProjectLibraryPanel";
 import { CatalogueBrowserPanel } from "../components/modeller/CatalogueBrowserPanel";
-import { modelToIfcx } from "../components/modeller/ifcx-builder";
 import { renderPdfFirstPage } from "../components/modeller/pdf-underlay";
 import { useToastStore } from "../store/toastStore";
 import { useProjectStore } from "../store/projectStore";
@@ -493,39 +492,6 @@ export function Modeller() {
     }
   }, [addToast]);
 
-  const handleExportIfc = useCallback(() => {
-    const state = useModellerStore.getState();
-    if (state.rooms.length === 0) {
-      addToast("Geen ruimten om te exporteren", "info");
-      return;
-    }
-
-    const projectName = useProjectStore.getState().project.info.name || "Model";
-
-    try {
-      const doc = modelToIfcx(state.rooms, state.windows, state.doors, {
-        projectName,
-        author: "Open Heatloss Studio",
-      });
-
-      const json = JSON.stringify(doc, null, 2);
-      const blob = new Blob([json], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-
-      const safeName = projectName.replace(/[^a-zA-Z0-9_\-\s]/g, "").trim() || "model";
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${safeName}.ifcx`;
-      a.click();
-      URL.revokeObjectURL(url);
-
-      addToast(`IFCX export "${safeName}.ifcx" gedownload`, "success");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      addToast(`IFCX export mislukt: ${msg}`, "error");
-    }
-  }, [addToast]);
-
   const handleExportJson = useCallback(() => void saveProject(true), []);
 
   const handleImportJson = useCallback(async () => {
@@ -594,7 +560,6 @@ export function Modeller() {
       "modeller:import-dwg": handleImportDwg,
       "modeller:import-pdf": handleImportPdf,
       "modeller:import-ifc": handleImportIfc,
-      "modeller:export-ifc": handleExportIfc,
       "modeller:import-json": handleImportJson,
       "modeller:export-json": handleExportJson,
       "modeller:clear-view": handleClearView,
@@ -609,7 +574,7 @@ export function Modeller() {
         window.removeEventListener(event, handler);
       }
     };
-  }, [handleImportDwg, handleImportPdf, handleImportIfc, handleExportIfc, handleImportJson, handleExportJson, handleClearView, handleFitView]);
+  }, [handleImportDwg, handleImportPdf, handleImportIfc, handleImportJson, handleExportJson, handleClearView, handleFitView]);
 
   return (
     <div className="flex h-full flex-col">

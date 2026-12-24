@@ -7,7 +7,6 @@ import {
   ConflictError,
   SessionExpiredError,
 } from "../../lib/backend";
-import { saveNewServerProject } from "../../lib/serverProjects";
 import { openProject } from "../../lib/openProject";
 import { execute, NotNow } from "../../openaec-kit/session";
 import { useProjectStore } from "../../store/projectStore";
@@ -250,7 +249,7 @@ export default function Backstage({
     );
     if (!name) return;
     try {
-      await saveNewServerProject(name);
+      await execute("server.save", { name });
       onClose();
       addToast(t("savedToServer"), "success");
     } catch (err) {

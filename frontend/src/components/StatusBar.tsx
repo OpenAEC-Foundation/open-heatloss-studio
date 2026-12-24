@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 
+import { runCommand } from "../openaec-kit/session";
 import { useProjectStore } from "../store/projectStore";
 import { useSaveStatusStore } from "../store/saveStatusStore";
 import "./StatusBar.css";
@@ -17,8 +18,6 @@ function SaveStatusIndicator() {
   const status = useSaveStatusStore((s) => s.status);
   const lastSavedAt = useSaveStatusStore((s) => s.lastSavedAt);
   const errorDetail = useSaveStatusStore((s) => s.errorDetail);
-  const retry = useSaveStatusStore((s) => s.retry);
-  const hasRetryHandler = useSaveStatusStore((s) => s.retryHandler !== null);
 
   if (!activeProjectId || status === "idle") return null;
 
@@ -52,10 +51,7 @@ function SaveStatusIndicator() {
       break;
   }
 
-  // Retry-knop alleen tonen wanneer er daadwerkelijk een handler is
-  // geregistreerd (door useAutoSave) — anders is de knop een stille no-op.
-  const canRetry =
-    (status === "offline" || status === "error") && hasRetryHandler;
+  const canRetry = status === "offline" || status === "error";
 
   return (
     <>
@@ -70,7 +66,7 @@ function SaveStatusIndicator() {
         {canRetry && (
           <button
             type="button"
-            onClick={retry}
+            onClick={() => runCommand("server.save")}
             className="status-item-value"
             style={{
               background: "none",

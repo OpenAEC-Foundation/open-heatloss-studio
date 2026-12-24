@@ -9,12 +9,8 @@ import { Button } from "../components/ui/Button";
 import { PageHeader } from "../components/layout/PageHeader";
 import { useAuth } from "../hooks/useAuth";
 import { useProjectStore } from "../store/projectStore";
-import { ConflictError } from "../lib/backend";
-import {
-  saveExistingServerProject,
-  saveNewServerProject,
-} from "../lib/serverProjects";
 import { openProject, saveProject } from "../lib/openProject";
+import { execute, NotNow } from "../openaec-kit/session";
 import { useRunCalculation } from "../hooks/useRunCalculation";
 import { useToastStore } from "../store/toastStore";
 
@@ -39,25 +35,17 @@ export function ProjectSetup() {
   const handleSave = useCallback(async () => {
     setIsSaving(true);
     try {
-      // Gedeelde helpers: volledige envelope als project_data + bijwerken
-      // van isDirty/serverUpdatedAt/activeProjectId en de save-status.
-      if (activeProjectId) {
-        await saveExistingServerProject(activeProjectId);
-      } else {
-        const name = project.info.name || "Naamloos project";
-        await saveNewServerProject(name);
-      }
+      await execute("server.save");
       addToast("Project opgeslagen", "success", 2000);
     } catch (err) {
-      // ConflictError: hasConflict is al gezet door de helper → de
-      // ConflictDialog opent; geen extra toast nodig.
-      if (!(err instanceof ConflictError)) {
+      // Bij een conflict opent de ConflictDialog; geen extra toast nodig.
+      if (!(err instanceof NotNow)) {
         addToast(err instanceof Error ? err.message : "Opslaan mislukt", "error");
       }
     } finally {
       setIsSaving(false);
     }
-  }, [project, activeProjectId, addToast]);
+  }, [addToast]);
 
   const handleImport = useCallback(async () => {
     const route = await openProject();

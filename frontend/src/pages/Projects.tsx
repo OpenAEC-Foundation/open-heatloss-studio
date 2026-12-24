@@ -4,17 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/layout/PageHeader";
-import { clearServerBindings, unbindServer, useProjectStore } from "../store/projectStore";
-import {
-  fetchProjects,
-  fetchProject,
-  createProject,
-  deleteProject,
-  SessionExpiredError,
-  type ServerProjectData,
-} from "../lib/backend";
+import { unbindServer, useProjectStore } from "../store/projectStore";
 import { execute, NotNow } from "../openaec-kit/session";
-import { openServerProject, saveNewServerProject } from "../lib/serverProjects";
 import type { ProjectSummary } from "../types";
 
 export function Projects() {
@@ -30,15 +21,9 @@ export function Projects() {
     setLoading(true);
     setError(null);
     try {
-      const list = await fetchProjects();
-      setProjects(list);
+      const { projects } = (await execute("server.list")) as { projects: ProjectSummary[] };
+      setProjects(projects);
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        // Definitief verlopen sessie op de projectenlijst: serverbinding
-        // loskoppelen (R1) — zelfde gedrag als de save-paden in
-        // lib/serverProjects.ts. Project + isDirty blijven staan.
-        clearServerBindings();
-      }
       setError(err instanceof Error ? err.message : "Kon projecten niet laden");
     } finally {
       setLoading(false);
@@ -52,7 +37,7 @@ export function Projects() {
   const handleOpen = useCallback(
     async (id: string) => {
       try {
-        await openServerProject(id);
+        await execute("server.open", { id });
         navigate("/project");
       } catch (err) {
         setError(err instanceof Error ? err.message : "Kon project niet openen");
@@ -63,9 +48,8 @@ export function Projects() {
 
   const handleSaveNew = useCallback(async () => {
     try {
-      const name = project.info.name || "Naamloos project";
-      // Volledige envelope als project_data (pariteit met file-save).
-      await saveNewServerProject(name);
+      // Altijd een nieuw project op de server, ook als dit er al een van is.
+      await execute("server.save", { name: project.info.name || "Naamloos project" });
       await loadProjects();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Kon project niet opslaan");
@@ -86,10 +70,7 @@ export function Projects() {
   const handleDuplicate = useCallback(
     async (id: string) => {
       try {
-        const response = await fetchProject(id);
-        // Een letterlijke kopie van `project_data`, wat de vorm ook is.
-        const name = `Kopie van ${response.name}`;
-        await createProject(name, response.project_data as ServerProjectData);
+        await execute("server.duplicate", { id });
         await loadProjects();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Kon project niet dupliceren");
@@ -104,7 +85,7 @@ export function Projects() {
         return;
       }
       try {
-        await deleteProject(id);
+        await execute("server.delete", { id });
         await loadProjects();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Kon project niet verwijderen");

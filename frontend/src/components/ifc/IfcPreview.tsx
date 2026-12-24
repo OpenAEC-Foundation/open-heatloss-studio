@@ -22,7 +22,7 @@ import React, { useCallback, useMemo, useState, useSyncExternalStore } from "rea
 import { useProjectStore } from "../../store/projectStore";
 import { generateIfcStepFromProject } from "../../lib/ifcStepGenerator";
 import { write } from "../../module/module";
-import { getState, subscribe } from "../../openaec-kit/session";
+import { getState, runCommand, subscribe } from "../../openaec-kit/session";
 
 // ───────────────────────────────────────────────────────────────────
 // Syntax highlighting for STEP lines (verbatim van OCS)
@@ -310,15 +310,6 @@ export const IfcPreview: React.FC = () => {
   const projectName = project.info.name || "project";
   const safeName = projectName.replace(/[^a-zA-Z0-9_\-\s]/g, "").trim() || "project";
 
-  const handleDownloadStep = () => {
-    const blob = new Blob([stepContent], { type: "application/x-step" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${safeName}.ifc`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
   const handleDownloadIfcx = () => {
     const blob = new Blob([ifcxContent], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -362,7 +353,7 @@ export const IfcPreview: React.FC = () => {
           </div>
           <div className="ifc-toolbar-actions">
             <button className="ifc-toolbar-btn" onClick={handleCopyStep}>Kopieer</button>
-            <button className="ifc-toolbar-btn" onClick={handleDownloadStep}>Download .ifc</button>
+            <button className="ifc-toolbar-btn" onClick={() => runCommand("project.exportStep")}>Download .ifc</button>
           </div>
         </div>
         <div className="ifc-code">

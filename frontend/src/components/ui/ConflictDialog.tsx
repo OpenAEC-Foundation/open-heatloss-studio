@@ -2,9 +2,8 @@ import { useCallback } from "react";
 
 import { Button } from "./Button";
 import { bindServer, useProjectStore } from "../../store/projectStore";
-import { reloadServerProject } from "../../lib/serverProjects";
 import { useToastStore } from "../../store/toastStore";
-import { getState } from "../../openaec-kit/session";
+import { execute, getState } from "../../openaec-kit/session";
 
 export function ConflictDialog() {
   const hasConflict = useProjectStore((s) => s.hasConflict);
@@ -14,7 +13,7 @@ export function ConflictDialog() {
   const handleReload = useCallback(async () => {
     if (!activeProjectId) return;
     try {
-      await reloadServerProject(activeProjectId);
+      await execute("server.reload");
       addToast("Laatste versie geladen", "info", 2000);
     } catch {
       addToast("Kon project niet herladen", "error");

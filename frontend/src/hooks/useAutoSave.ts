@@ -14,7 +14,6 @@ import { useTranslation } from "react-i18next";
 
 import { useAuth } from "./useAuth";
 import { useProjectStore } from "../store/projectStore";
-import { useSaveStatusStore } from "../store/saveStatusStore";
 import { useToastStore } from "../store/toastStore";
 import { saveExistingServerProject } from "../lib/serverProjects";
 import { ConflictError, SessionExpiredError } from "../lib/backend";
@@ -33,8 +32,8 @@ export function useAutoSave(): void {
   const project = useProjectStore((s) => s.project);
   const serverUpdatedAt = useProjectStore((s) => s.serverUpdatedAt);
 
-  // Save function extracted so it can be called from the timer, the online
-  // handler and the StatusBar retry button.
+  // Save function extracted so it can be called from the timer and the online
+  // handler.
   const saveRef = useRef<(() => Promise<void>) | null>(null);
   saveRef.current = async () => {
     const state = useProjectStore.getState();
@@ -73,17 +72,6 @@ export function useAutoSave(): void {
       }
     }
   };
-
-  // Maak de save handmatig triggerbaar vanuit de StatusBar (retry-knop).
-  useEffect(() => {
-    const store = useSaveStatusStore.getState();
-    store.registerRetryHandler(() => {
-      void saveRef.current?.();
-    });
-    return () => {
-      useSaveStatusStore.getState().registerRetryHandler(null);
-    };
-  }, []);
 
   // Retry on reconnect.
   useEffect(() => {

@@ -86,7 +86,6 @@ export interface Backend {
    * wanneer de payload op die norm staat (de enige consumer in fase 3).
    */
   calculateV2(project: ProjectV2): Promise<Isso53ProjectResult>;
-  getSchema(name: "project" | "result"): Promise<unknown>;
   /** Import IFC via native sidecar (Tauri only). Returns null in web mode. */
   importIfc?(filePath: string): Promise<IfcSidecarResult>;
 }
@@ -137,11 +136,6 @@ export function createBackend(): Backend {
         ? createTauriBackend().calculateV2(project)
         : createWebBackend().calculateV2(project);
     },
-    async getSchema(name) {
-      return isTauri()
-        ? createTauriBackend().getSchema(name)
-        : createWebBackend().getSchema(name);
-    },
     async importIfc(filePath) {
       if (!isTauri()) {
         throw new Error("IFC import via sidecar vereist desktop-app");
@@ -179,14 +173,6 @@ function createWebBackend(): Backend {
       }
       return res.json() as Promise<Isso53ProjectResult>;
     },
-
-    async getSchema(name) {
-      const res = await fetch(`${API_PREFIX}/schemas/${name}`);
-      if (!res.ok) {
-        throw new Error(`Schema '${name}' niet gevonden`);
-      }
-      return res.json();
-    },
   };
 }
 
@@ -204,11 +190,6 @@ function createTauriBackend(): Backend {
 
     async calculateV2(project) {
       return invokeAsync<Isso53ProjectResult>("calculate_v2", { project });
-    },
-
-    async getSchema(name) {
-      const json = await invokeAsync<string>("get_schema", { which: name });
-      return JSON.parse(json);
     },
 
     async importIfc(filePath: string) {
