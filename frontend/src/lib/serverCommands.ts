@@ -1,5 +1,5 @@
 /** The projects on the server, as commands: `server.*` in module/commands.json. They need the open app, where somebody is logged in. */
-import { NotNow, onCommand as on } from "../openaec-kit/session";
+import { NotNow, onCommand as on, Told } from "../openaec-kit/session";
 import { clearServerBindings, useProjectStore } from "../store/projectStore";
 import { ConflictError, createProject, deleteProject, fetchProject, fetchProjects, isTauri, SessionExpiredError, type ServerProjectData } from "./backend";
 import { openServerProject, reloadServerProject, saveExistingServerProject, saveNewServerProject } from "./serverProjects";
@@ -31,7 +31,9 @@ export function startServerCommands(): void {
     const { activeProjectId, project } = useProjectStore.getState();
     if (name || !activeProjectId) return { id: (await saveNewServerProject(String(name || project.info.name || "Naamloos project"))).id };
     try {
-      await saveExistingServerProject(activeProjectId);
+      if (!await saveExistingServerProject(activeProjectId)) {
+        throw new Told("Another project is in front now. Nothing was saved.", "tab");
+      }
     } catch (error) {
       // The dialog about it is open.
       if (error instanceof ConflictError && by === "person") throw new NotNow(error.message);

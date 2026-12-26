@@ -17,6 +17,24 @@ function mayRun(id: string, params?: session.Params): boolean {
     window.confirm("De wijzigingen zijn nog niet op de server opgeslagen. Toch sluiten?");
 }
 
+/** The session asks about local edits. Also check each locally saved copy whose server is behind. */
+export async function mayClose(): Promise<boolean> {
+  const confirmed = new Map<string, string>();
+  for (;;) {
+    const { pendingServerTabs } = useProjectStore.getState();
+    const tabs = session.snapshot();
+    const pending = tabs.filter(t => t.now === t.saved && pendingServerTabs.has(t.id) && confirmed.get(t.id) !== t.now);
+    const next = pending.find(t => t.front) ?? pending[0];
+    if (!next) return session.mayClose();
+    if (!next.front) {
+      await session.execute("document.select", { index: tabs.indexOf(next) });
+      continue;
+    }
+    if (!mayRun("file.close")) return false;
+    confirmed.set(next.id, next.now);
+  }
+}
+
 export async function execute(id: string, params?: session.Params) {
   if (!mayRun(id, params)) throw new session.NotNow();
   return session.execute(id, fields(params));

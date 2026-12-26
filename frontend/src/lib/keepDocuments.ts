@@ -5,7 +5,7 @@
 import { EXAMPLE_ROOMS } from "../components/modeller/exampleData";
 import { writeIfcx } from "../module/ifcx";
 import { fromBrowser } from "../module/older";
-import { execute, getState, restore, snapshot, subscribe, type Snapshot } from "../openaec-kit/session";
+import { getState, restore, snapshot, subscribe, type Snapshot } from "../openaec-kit/session";
 import { emptyDocument, stable } from "../module/document";
 import { bindingOf, logoutMarker, restoreBindings, useProjectStore, type ServerBinding } from "../store/projectStore";
 
@@ -71,18 +71,21 @@ function scheduleSave() {
 /** Show what was open the last time, and keep what is open from now on. */
 export async function resumeDocuments(): Promise<void> {
   const kept = await keepDocuments.load().catch((error) => void console.warn("The open documents were not read:", error));
-  // The last one is opened, the others when they come to the front. When it does not open another one goes first: nothing is thrown away.
-  for (let n = kept?.documents.length ?? 0; kept && n > 0; n--) {
-    try {
-      await restore(kept.documents);
+  if (kept) {
+    // Older backups only recorded the active id. If that tab is unreadable, try the
+    // others without changing their order or losing the unreadable snapshot.
+    const { documents } = kept;
+    const active = documents.find(t => t.front) ?? documents.find(t => t.id === kept.front);
+    const others = documents.filter(t => t !== active).reverse();
+    for (const candidate of active ? [active, ...others] : others) {
+      try {
+        await restore(documents.map(t => ({ ...t, front: t === candidate })));
+      } catch (error) {
+        console.warn("A kept document did not open:", error);
+        continue;
+      }
       restoreBindings(kept.logout === logoutMarker() ? kept.bindings ?? {} : {});
-      const index = kept.documents.findIndex((d) => d.id === kept.front);
-      if (index >= 0) await execute("document.select", { index });
       break;
-    } catch (error) {
-      console.warn("A kept document did not open:", error);
-      if (getState().documents.length) break;
-      kept.documents.unshift(kept.documents.pop()!);
     }
   }
   subscribe(scheduleSave);

@@ -20,7 +20,7 @@ import { makeEverything } from "../module/everything";
 import { getProject, write } from "../module/module";
 import { keepDocuments, olderDocuments, resumeDocuments } from "./keepDocuments";
 import { readIfcx, writeIfcx } from "../module/ifcx";
-import { execute, getState, snapshot, restore } from "./screenCommands";
+import { execute, getState, mayClose, snapshot, restore } from "./screenCommands";
 import { useReportStore } from "../store/reportStore";
 import { useProjectStore } from "../store/projectStore";
 import { useSaveStatusStore } from "../store/saveStatusStore";
@@ -33,6 +33,7 @@ import { ifcxCopy } from "./ifcxCopy";
 import { exportProjectJson, openedProjectRoute, openProject, saveProject } from "./openProject";
 import { reloadServerProject, saveExistingServerProject, saveNewServerProject, showServerProject } from "./serverProjects";
 import { startHeatloss } from "./startSession";
+import { execute as assistantCommand } from "../openaec-kit/session";
 
 const shown = () => useProjectStore.getState();
 const status = () => useSaveStatusStore.getState().status;
@@ -74,6 +75,27 @@ describe("with a session", () => {
     while (getState().documents.length) await execute("file.close", { discard: true });
     await execute("file.new");
     useSaveStatusStore.getState().resetStatus();
+  });
+
+  it("can recover another tab when the saved foreground snapshot cannot open", async () => {
+    await show("A", "A");
+    await show("B", "B");
+    const healthy = snapshot();
+    const documents = structuredClone(healthy);
+    const broken = documents.find(tab => tab.front)!;
+    broken.now = "invalid";
+    while (getState().documents.length) await execute("file.close", { discard: true });
+    vi.spyOn(keepDocuments, "load").mockResolvedValueOnce({ documents, front: broken.id });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await resumeDocuments();
+      expect(shown().project.info.name).toBe("A");
+      expect(snapshot().map(tab => tab.id)).toEqual(documents.map(tab => tab.id));
+      expect(snapshot().find(tab => tab.id === broken.id)?.now).toBe("invalid");
+    } finally {
+      warn.mockRestore();
+      await restore(healthy);
+    }
   });
 
   it("recovers the server revision of the last stored edit after a crash", async () => {
@@ -253,6 +275,62 @@ describe("with a session", () => {
     await execute("document.select", { index: 0 });
     expect(shown()).toMatchObject({ activeProjectId: "A", serverUpdatedAt: "2026-06-10 10:00:00" });
     expect(status()).toBe("idle");
+  });
+
+  it("defers autosave quietly when an assistant switches tabs before serialization", async () => {
+    await show("A", "A");
+    await show("B", "B");
+    await execute("project.update", { name: "Changed B" });
+    const fetch = answers({ body: { updated_at: "next" } });
+    const switching = assistantCommand("document.select", { index: 0 }, "assistant");
+    // Queue the assistant's switch just ahead of the timer firing for B.
+    await Promise.resolve();
+    const saving = saveExistingServerProject("B");
+    await switching;
+    expect(await saving).toBeNull();
+    expect(status()).toBe("idle");
+    expect(fetch).not.toHaveBeenCalled();
+    await execute("document.select", { index: 1 });
+    expect(shown().serverDirty).toBe(true);
+    await saveExistingServerProject("B");
+    expect(shown().serverDirty).toBe(false);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("asks on each locally saved tab with a pending server save and respects cancellation", async () => {
+    vi.stubGlobal("document", { createElement: () => ({ click: vi.fn() }) });
+    for (const id of ["A", "B"]) {
+      await show(id, id);
+      await execute("project.update", { name: "Changed " + id });
+      await execute("file.saveAs", { path: id + ".json" });
+    }
+    const asked: string[] = [];
+    vi.stubGlobal("window", { confirm: () => {
+      asked.push(shown().activeProjectId!);
+      return asked.length === 1;
+    } });
+    expect(await mayClose()).toBe(false);
+    expect(asked).toEqual(["B", "A"]);
+    expect(shown().activeProjectId).toBe("A");
+    expect(getState().documents).toHaveLength(2);
+  });
+
+  it("a late server acknowledgement cannot replace a newer local save", async () => {
+    await show("A", "A");
+    let finish!: () => void;
+    vi.stubGlobal("fetch", () => new Promise(resolve => {
+      finish = () => resolve({ ok: true, status: 200, headers: { get: () => "application/json" }, json: async () => ({ updated_at: "revision" }) });
+    }));
+    const saving = saveExistingServerProject("A");
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    await execute("project.update", { name: "Local" });
+    vi.stubGlobal("document", { createElement: () => ({ click: vi.fn() }) });
+    await execute("file.saveAs", { path: "local.json" });
+    finish();
+    await saving;
+    const tab = snapshot().find(d => d.id === getState().front)!;
+    expect(tab.saved).toBe(tab.now);
+    expect(shown().serverDirty).toBe(true);
   });
 
   it("asks before closing local copies when the server is behind", async () => {

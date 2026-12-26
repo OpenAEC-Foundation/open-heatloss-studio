@@ -3,7 +3,6 @@ import i18next from "../i18n/config";
 import { chooseFile } from "../openaec-kit/file";
 import { getProject } from "../module/module";
 import { ThermalExport } from "../module/older";
-import { isTauri } from "./backend";
 import { execute, getState, NotNow } from "./screenCommands";
 import { useRecentFilesStore } from "../store/recentFilesStore";
 import { useToastStore } from "../store/toastStore";
@@ -67,7 +66,6 @@ export async function exportProjectJson(): Promise<void> {
     const path = await chooseFile("save", ["json"], name + ".heatloss");
     if (!path) return;
     if (getState().front !== front) throw new Error("Er is inmiddels een ander project geopend.");
-    if (isTauri() && getState().documents.some((doc) => doc.path === path)) throw new Error("Kies een andere naam voor de kopie. Dit bestand is al geopend.");
     await execute("project.exportJson", { path, overwrite: true });
   } catch (error) {
     failed("backstage:saveError", error);

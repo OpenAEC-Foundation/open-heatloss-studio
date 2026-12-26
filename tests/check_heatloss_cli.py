@@ -54,6 +54,11 @@ def check(cli, folder):
     state = json.loads(imported.stdout.splitlines()[1])
     assert state["path"] is None and state["project"]["info"]["name"] == "B" and state["unsaved"]
 
+    # Even an explicit overwrite on a copy command may not replace an open document.
+    export = subprocess.run([cli, "run", "--in", original, "--cmd", "project.exportJson=" +
+                             json.dumps({"path": str(original), "overwrite": True})], env=env, capture_output=True, timeout=30)
+    assert export.returncode == 1 and original.read_bytes() == before, "export overwrote its open source"
+
     results = []
     for method in ("run", "serve"):
         saved = folder / f"{method}.ifcx"

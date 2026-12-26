@@ -3,7 +3,7 @@
 import { roomNumber, type ModelRoom, type ProjectConstruction } from "../components/modeller/types";
 import { modelToIfcx } from "../components/modeller/ifcx-builder";
 import { getProjectConstructionUValue, normalizeProjectConstructionUValue } from "../components/modeller/projectConstructionUtils";
-import { host, type Files } from "../openaec-kit/host";
+import { host } from "../openaec-kit/host";
 import { newId } from "../openaec-kit/ids";
 import type { Params } from "../openaec-kit/session";
 import { prepareProjectForCalculation } from "../lib/frameOverride";
@@ -44,7 +44,7 @@ export function needed(id: string, given: Params): void {
 type Doc = HeatlossDocument;
 /** The new document, and the answer when there is one. */
 type Done = Doc | [Doc, unknown];
-type Command = (doc: Doc, params: Params, files?: Files) => Done | Promise<Done>;
+type Command = (doc: Doc, params: Params) => Done | Promise<Done>;
 
 const text = (value: unknown) => String(value);
 
@@ -567,9 +567,9 @@ export const commands: Record<string, Command> = {
     };
     return replaced(doc, project, { model, ...(norm ? { norm: norm as ActiveNorm } : {}) });
   },
-  "project.importVabi": async (doc, { path }, files = host) => replaced(doc, await files.call("import_vabi", base64(await files.readBytes(text(path)))), { model: emptyModel(), norm: "isso51" }),
-  "project.importUniec": async (doc, { path }, files = host) => {
-    const { project, certified, warnings } = await files.call<Uniec3ImportResult>("import_uniec3", base64(await files.readBytes(text(path))));
+  "project.importVabi": async (doc, { path }) => replaced(doc, await host.call("import_vabi", base64(await host.readBytes(text(path)))), { model: emptyModel(), norm: "isso51" }),
+  "project.importUniec": async (doc, { path }) => {
+    const { project, certified, warnings } = await host.call<Uniec3ImportResult>("import_uniec3", base64(await host.readBytes(text(path))));
     const { project: v1, sharedExtra } = splitV2ForStore(project);
     const energy = project.energy ?? null;
     const next = replaced(doc, v1, {

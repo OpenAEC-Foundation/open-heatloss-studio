@@ -11,15 +11,14 @@ import {
   type ServerProjectData,
   type UpdateProjectResponse,
 } from "./backend";
-import { write } from "../module/module";
 import { stable } from "../module/document";
-import { execute, getState, openText, saveElsewhere, snapshot } from "../openaec-kit/session";
+import { execute, getState, openText, saveElsewhere, snapshot, Told } from "../openaec-kit/session";
 import { bindingOf, bindServer, clearServerBindings, useProjectStore } from "../store/projectStore";
 import { useSaveStatusStore } from "../store/saveStatusStore";
 import type { ProjectResponse } from "../types";
 
 /** The project of the document is another one than was asked. */
-class OtherProject extends Error {}
+const switched = (err: unknown) => err instanceof Told && err.about === "tab";
 
 function showFailure(doc: string | null, err: unknown): void {
   const status = useSaveStatusStore.getState();
@@ -42,20 +41,16 @@ async function save<T>(work: (data: ServerProjectData, doc: string) => Promise<T
   const mine = () => getState().front === saved;
   useSaveStatusStore.getState().setSaving();
   try {
-    const send = async (text: string, doc: string) => {
+    const answer = await saveElsewhere("json", async (text, doc, now) => {
       saved = doc;
-      const now = snapshot().find((d) => d.id === doc)!.now;
-      const answer = await work(JSON.parse(text) as ServerProjectData, doc);
+      const response = await work(JSON.parse(text) as ServerProjectData, doc);
       bindServer(doc, { serverSaved: now });
-      return answer;
-    };
-    // A server save must never mark a local file on disk as up to date.
-    const { path, front } = getState();
-    const answer = path && front ? await send(write("json"), front) : await saveElsewhere("json", send);
+      return response;
+    });
     if (mine()) useSaveStatusStore.getState().setSaved();
     return answer;
   } catch (err) {
-    if (err instanceof OtherProject) useSaveStatusStore.getState().resetStatus();
+    if (switched(err)) useSaveStatusStore.getState().resetStatus();
     else if (saved === null || mine() || err instanceof SessionExpiredError) showFailure(saved, err);
     else if (err instanceof ConflictError) bindServer(saved, { hasConflict: true });
     throw err;
@@ -71,7 +66,7 @@ export async function saveExistingServerProject(id: string): Promise<UpdateProje
   try {
     return await save(async (project_data, doc) => {
       const { activeProjectId, serverUpdatedAt } = bindingOf(doc);
-      if (activeProjectId !== id) throw new OtherProject();
+      if (activeProjectId !== id) throw new Told("Another project is in front now. Nothing was saved.", "tab");
       if (!serverUpdatedAt) throw new ConflictError("De serverversie ontbreekt. Laad het project opnieuw of sla een kopie op.");
       const response = await apiUpdateProject(id, {
         name: useProjectStore.getState().project.info.name || undefined,
@@ -82,7 +77,7 @@ export async function saveExistingServerProject(id: string): Promise<UpdateProje
       return response;
     });
   } catch (err) {
-    if (err instanceof OtherProject) return null;
+    if (switched(err)) return null;
     throw err;
   }
 }

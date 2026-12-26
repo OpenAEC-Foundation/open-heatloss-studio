@@ -9,7 +9,7 @@
  * Retries automatically when the browser comes back online after a network
  * error, and exposes a manual retry handler for the StatusBar.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "./useAuth";
@@ -24,6 +24,7 @@ export function useAutoSave(): void {
   const { t } = useTranslation("common");
   const auth = useAuth();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [retry, setRetry] = useState(0);
   const pendingRetryRef = useRef(false);
   const addToast = useToastStore((s) => s.addToast);
 
@@ -44,7 +45,9 @@ export function useAutoSave(): void {
       // Stuurt de volledige envelope (modeller-geometrie, sharedExtra,
       // ISSO 53 + ventilatie-sidecars) — pariteit met de file-save. De
       // helper werkt isDirty/serverUpdatedAt en de statusindicator bij.
-      await saveExistingServerProject(id);
+      // An assistant may have switched tabs while this save was queued. Debounce again
+      // even if the original tab is back in front before React notices the switch.
+      if (await saveExistingServerProject(id) === null) setRetry(n => n + 1);
       pendingRetryRef.current = false;
       // Geen succes-toast meer: de persistente StatusBar-indicator toont
       // "opgeslagen HH:MM" — een toast elke 5 s was ruis.
@@ -72,6 +75,18 @@ export function useAutoSave(): void {
       }
     }
   };
+
+  // Closing the browser itself only allows a native warning. Include background tabs.
+  const pending = useProjectStore(s => s.pendingServerTabs.size > 0);
+  useEffect(() => {
+    if (!pending) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [pending]);
 
   // Retry on reconnect.
   useEffect(() => {
@@ -105,5 +120,5 @@ export function useAutoSave(): void {
         clearTimeout(timerRef.current);
       }
     };
-  }, [auth.isLoggedIn, activeProjectId, isDirty, project, serverUpdatedAt]);
+  }, [auth.isLoggedIn, activeProjectId, isDirty, project, serverUpdatedAt, retry]);
 }
