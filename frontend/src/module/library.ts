@@ -62,8 +62,8 @@ export async function loadLibrary(): Promise<void> {
   show({ materials: read("materials", kept) as Material[], catalogue: read("catalogue", kept) as CatalogueEntry[] });
 }
 
-/** Before a project uses an id that is not in it and not built in. Without a library it is just not known. */
-export const ready = async () => { if (!loaded) await loadLibrary().catch((error) => console.warn("The library was not read:", error)); };
+/** Never fill an older project with factory material values when the library could not be read. */
+export const ready = async () => { if (!loaded) await loadLibrary(); };
 
 const MATERIAL = { category: "overig", brand: null, lambda: null, lambdaWet: null, mu: 1, rho: null, rdFixed: null, sdFixed: null, alpha: null, keywords: [] };
 function commandsOf(part: keyof Library, what: string, usual: object) {

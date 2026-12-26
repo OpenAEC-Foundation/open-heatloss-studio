@@ -8,7 +8,7 @@ import type { Project, Room } from "../types";
 import { DEFAULT_ISSO53_BUILDING, DEFAULT_SHARED_EXTRA, type ActiveNorm, type SharedExtra } from "../types/projectV2";
 import { readRcDraft } from "../lib/rcDraft";
 import { MATERIALS_DATABASE } from "../lib/materialsDatabase";
-import { emptyDocument, emptyModel, readIsso53Building, readVentilation, stable, type HeatlossDocument, type Model, type Older, type Result } from "./document";
+import { emptyDocument, emptyModel, readIsso53Building, readVentilation, stable, withBuildingDefaults, type HeatlossDocument, type Model, type Older, type Result } from "./document";
 
 type Fields = Record<string, unknown>;
 
@@ -33,7 +33,7 @@ export function readProject(raw: unknown): Project {
   return {
     ...project,
     info: { ...info, name: info?.name ?? "" },
-    building: { ...building, aggregation_method: building.aggregation_method ?? "vabi_compat", infiltration_method: building.infiltration_method ?? "per_exterior_area", ...(Array.isArray(zones) && { zones }) },
+    building: { ...withBuildingDefaults(building), ...(Array.isArray(zones) && { zones }) },
     rooms: project.rooms.map((room, i) => {
       const id = room.id ?? idFrom(`room ${i}`, room.name ?? "");
       return { ...room, id, heating_system: room.heating_system ?? system, constructions: (room.constructions ?? []).map((c, j) => ({ ...c, id: c.id ?? idFrom(`element ${j}`, id) })) } as Room;
@@ -63,10 +63,15 @@ export function linkConstructions(project: Project, constructions: ProjectConstr
     ...room,
     constructions: room.constructions.map((element) => {
       if (element.project_construction_id && known.has(element.project_construction_id)) return element;
-      const print = constructionFingerprint(element);
-      let id = byPrint.get(print) ?? all.find((c) => c.name === element.description && c.materialType === element.material_type && c.verticalPosition === (element.vertical_position ?? "wall"))?.id;
+      const layers = stable(element.layers ?? []);
+      const original = constructionFingerprint(element);
+      const print = original + "|" + layers;
+      let id = byPrint.get(print) ?? all.find((c) => c.name === element.description && c.materialType === element.material_type && c.verticalPosition === (element.vertical_position ?? "wall")
+        && stable(c.layers) === layers && (c.layers.length > 0 || c.uValue === element.u_value))?.id;
       if (!id) {
-        id = `proj-${idFrom(print, within)}`;
+        // Preserve the deterministic ids of earlier imports unless two layer stacks used to collide.
+        id = `proj-${idFrom(original, within)}`;
+        if (all.some(c => c.id === id)) id = `proj-${idFrom(print, within)}`;
         all.push({
           id, name: element.description, category: categoryFromElement(element), materialType: element.material_type, verticalPosition: element.vertical_position ?? "wall",
           layers: element.layers ? structuredClone(element.layers) : [], ...(!element.layers?.length && { uValue: element.u_value }),
@@ -112,7 +117,8 @@ function fill(id: string, given: Fields, modeller: Fields, older: Older): Heatlo
   doc.model = { ...model, projectConstructions: linked.constructions };
   doc.result = readResult(result);
   doc.norm = norm === "isso51" || norm === "isso53" ? norm : normOf(doc.project);
-  const { building, rooms } = object(isso53) ?? {};
+  const { building, rooms, ...extra } = object(isso53) ?? {};
+  if (Object.keys(extra).length) older.isso53 = extra;
   doc.isso53Building = readIsso53Building(object(building));
   doc.isso53Rooms = (object(rooms) ?? {}) as unknown as HeatlossDocument["isso53Rooms"];
   doc.sharedExtra = { ...DEFAULT_SHARED_EXTRA, ...object(sharedExtra) };
@@ -140,7 +146,7 @@ const meaningful = (extra: SharedExtra) => Object.values(extra).some((v) => v !=
 /** The fields of the document in both formats. What is as in a new project is left out, as these formats always did. */
 function empty(doc: HeatlossDocument): Fields {
   const { terminals, rooms, system, units, unitAssignments } = doc.ventilation;
-  const isso53 = doc.norm === "isso53" || doc.norm !== normOf(doc.project) || Object.keys(doc.isso53Rooms).length > 0 || JSON.stringify(doc.isso53Building) !== JSON.stringify(DEFAULT_ISSO53_BUILDING);
+  const isso53 = doc.older?.isso53 || doc.norm === "isso53" || doc.norm !== normOf(doc.project) || Object.keys(doc.isso53Rooms).length > 0 || JSON.stringify(doc.isso53Building) !== JSON.stringify(DEFAULT_ISSO53_BUILDING);
   // These formats never had materials: only the ones that another computer or version would not know the same.
   const materials = doc.materials.filter((m) => stable(m) !== builtInMaterials().get(m.id));
   return {
@@ -150,7 +156,7 @@ function empty(doc: HeatlossDocument): Fields {
     ...(doc.rainwater && { rainwater: doc.rainwater }),
     ...(doc.ramp && { ramp: doc.ramp }),
     ...(Object.keys(doc.report).length > 0 && { report: doc.report }),
-    ...(isso53 && { norm: doc.norm, isso53: { building: doc.isso53Building, rooms: doc.isso53Rooms } }),
+    ...(isso53 && { norm: doc.norm, isso53: { ...doc.older?.isso53, building: doc.isso53Building, rooms: doc.isso53Rooms } }),
     ...(meaningful(doc.sharedExtra) && { sharedExtra: doc.sharedExtra }),
     ...((terminals.length || Object.keys(rooms).length || system || units?.length || unitAssignments?.length) && { ventilation: doc.ventilation }),
     ...(doc.energy && { energy: doc.energy }),

@@ -230,7 +230,11 @@ export const commands: Record<string, Command> = {
     return { ...next, project: typeof frame_u_value === "number" && frame_u_value > 0 ? { ...project, frameUValueOverride: frame_u_value } : project };
   },
   "climate.update": (doc, fields) => withProject(doc, { climate: changed(doc.project.climate, fields) }),
-  "ventilation.update": (doc, fields) => withProject(doc, { ventilation: changed(doc.project.ventilation, fields, VENTILATION) }),
+  "ventilation.update": (doc, fields) => {
+    // When the recovery controls disappear, a hidden manual temperature must not override outdoor air.
+    const clear = fields.has_heat_recovery === false && !("supply_temperature" in fields);
+    return withProject(doc, { ventilation: changed(doc.project.ventilation, clear ? { ...fields, supply_temperature: null } : fields, VENTILATION) });
+  },
   "location.update": (doc, fields) => ({ ...doc, sharedExtra: changed(doc.sharedExtra, fields, DEFAULT_SHARED_EXTRA) }),
   "norm.set": (doc, { norm }) => ({ ...doc, norm: norm as ActiveNorm }),
   "norm.switch": (doc, { norm }) => switchNorm(doc, norm as ActiveNorm),
@@ -303,14 +307,21 @@ export const commands: Record<string, Command> = {
       return updated;
     });
     const next = withModel(doc, { projectConstructions });
-    if (!elements) return next;
+    // A direct U-value edit on a frame must reach the calculation, even without the full layer editor.
+    const affectsU = "uValue" in fields || "layers" in fields || "verticalPosition" in fields;
+    if (!(elements ?? affectsU)) return next;
+    const syncAll = Object.keys(fields).length === 0;
     const construction = projectConstructions.find((c) => c.id === id)!;
     const { name, layers, materialType, verticalPosition } = construction;
     return withProject(next, {
       rooms: next.project.rooms.map((r) => (r.constructions.some((c) => c.project_construction_id === id) ? {
         ...r,
         constructions: r.constructions.map((c) => (c.project_construction_id !== id ? c : changed(c, {
-          description: name, material_type: materialType, vertical_position: verticalPosition, layers: layers.length ? structuredClone(layers) : null, u_value: getProjectConstructionUValue(construction, c.u_value),
+          ...((syncAll || "name" in fields) && { description: name }),
+          ...((syncAll || "materialType" in fields) && { material_type: materialType }),
+          ...((syncAll || "verticalPosition" in fields) && { vertical_position: verticalPosition }),
+          ...((syncAll || "layers" in fields) && { layers: layers.length ? structuredClone(layers) : null }),
+          ...((syncAll || affectsU) && { u_value: getProjectConstructionUValue(construction, c.u_value) }),
         }))),
       } : r)),
     });

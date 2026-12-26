@@ -48,6 +48,7 @@ export interface Older {
   /** Fields beside the project that this version does not know. */
   rest?: Record<string, unknown>;
   project?: Record<string, unknown>;
+  isso53?: Record<string, unknown>;
   modeller?: Record<string, unknown>;
   exportedAt?: string;
 }
@@ -142,9 +143,17 @@ export function readVentilation(raw: unknown): VentilationState {
   };
 }
 
+export const withBuildingDefaults = (building: Project["building"]): Project["building"] => ({
+  ...building,
+  aggregation_method: building.aggregation_method ?? "vabi_compat",
+  infiltration_method: building.infiltration_method ?? "per_exterior_area",
+});
+
 /** A short text that changes with everything the heat loss calculation reads. */
 export function inputHash(doc: HeatlossDocument): string {
-  const { info: _, ...project } = doc.project;
+  const { info: _, building, ...rest } = doc.project;
+  // Old file readers make these defaults explicit. That does not change calculation inputs.
+  const project = { ...rest, building: withBuildingDefaults(building) };
   const isso53 = doc.norm === "isso53" && [doc.isso53Building, doc.isso53Rooms, doc.sharedExtra];
   // The order of the fields is not part of it: it changes when a file is opened again.
   const text = stable([doc.norm, project, isso53, doc.model.projectConstructions.map(({ id, category }) => [id, category])]);

@@ -342,7 +342,7 @@ function ProjectConstructionCard({
       cancelEditUValue();
       return;
     }
-    runCommand("construction.update", { id: pc.id, uValue: parsed });
+    runCommand("construction.update", { id: pc.id, uValue: parsed, elements: true });
     setIsEditingUValue(false);
   };
 

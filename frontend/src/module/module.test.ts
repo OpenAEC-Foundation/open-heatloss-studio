@@ -45,10 +45,10 @@ const content = () => {
 };
 
 /** Save, open and compare: the text is the same, and so is the document. */
-function reopens() {
+async function reopens() {
   const before = content();
   const text = write("ifcx");
-  open(text, "ifcx");
+  await open(text, "ifcx");
   expect(content()).toEqual(before);
   expect(write("ifcx")).toBe(text);
 }
@@ -71,9 +71,9 @@ beforeEach(async () => {
 });
 
 describe(".ifcx", () => {
-  it("keeps an empty project", () => {
+  it("keeps an empty project", async () => {
     create();
-    reopens();
+    await reopens();
   });
 
   it("keeps a project with everything in it", () => reopens());
@@ -83,10 +83,10 @@ describe(".ifcx", () => {
     const isso53Rooms = getProject().project.rooms.map((r) => ({ roomId: r.id, roomName: r.name, thetaI: 20, phiT: 1, phiV: 2, phiI: 3, phiHu: 4, phiSystem: 0, phiGain: 0, totalHeatLoss: 10, hTExterior: 1, hTAdjacentRooms: 0, hTUnheated: 0, hTAdjacentBuildings: 0, hTGround: 0, hV: 1, hI: 1, qV: 1 }));
     rust.calculate_v2 = { rooms: isso53Rooms, summary: { totalTransmissionLoss: 1, totalBuildingHeatLoss: 20, infiltrationMethodOrigin: "isso53Norm" } };
     await run("calculation.run", {});
-    reopens();
+    await reopens();
     await run("room.remove", { id: ids.hall });
     expect(getProject().result?.rooms).toHaveLength(2);
-    open(write("ifcx"), "ifcx");
+    await open(write("ifcx"), "ifcx");
     expect(getProject().result?.rooms).toHaveLength(2);
     expect(outdated(getProject())).toBe(true);
   });
@@ -125,15 +125,15 @@ describe(".ifcx", () => {
     expect(wrong).toEqual([]);
   });
 
-  it("keeps fields that it does not know on the thing they belong to", () => {
+  it("keeps fields that it does not know on the thing they belong to", async () => {
     const file = JSON.parse(write("ifcx"));
     file.data.find((n: { path: string }) => n.path === ids.facade).attributes["openaec::heatloss::element"].colour = "red";
-    open(JSON.stringify(file), "ifcx");
+    await open(JSON.stringify(file), "ifcx");
     expect(JSON.parse(write("ifcx")).data.find((n: { path: string }) => n.path === ids.facade).attributes["openaec::heatloss::element"].colour).toBe("red");
   });
 
-  it("opens a file of another app as an empty project, on the project and the building in it", () => {
-    open(JSON.stringify({ header: { id: "x", ifcxVersion: "ifcx_alpha" }, data: [
+  it("opens a file of another app as an empty project, on the project and the building in it", async () => {
+    await open(JSON.stringify({ header: { id: "x", ifcxVersion: "ifcx_alpha" }, data: [
       { path: "the-project", children: { b: "the-building" }, attributes: { "bsi::ifc::class": { code: "IfcProject" }, "bsi::ifc::prop::Name": "Van een ander" } },
       { path: "the-building", attributes: { "bsi::ifc::class": { code: "IfcBuilding" } } },
       { path: "space", attributes: { "bsi::ifc::class": { code: "IfcSpace" } } },
@@ -144,9 +144,9 @@ describe(".ifcx", () => {
     expect(paths).toEqual(["the-project", "the-building"]);
   });
 
-  it("refuses what is no IFCX, and leaves the project as it was", () => {
+  it("refuses what is no IFCX, and leaves the project as it was", async () => {
     const before = write("ifcx");
-    for (const text of ["", "{", "[]", '{"header": {}}']) expect(() => open(text, "ifcx")).toThrow();
+    for (const text of ["", "{", "[]", '{"header": {}}']) await expect(open(text, "ifcx")).rejects.toThrow();
     expect(write("ifcx")).toBe(before);
   });
 });
@@ -235,7 +235,7 @@ const SESSION = /^(file|edit|document|app|server|reconstruction)\./;
 describe("two people who both add something", () => {
   /** What one of them adds to the same file, as the nodes that came with it. */
   const adding = async (start: string, id: string, params: Params) => {
-    open(start, "ifcx");
+    await open(start, "ifcx");
     const were = new Set((JSON.parse(start) as { data: { path: string }[] }).data.map((n) => n.path));
     await run(id, params);
     return (JSON.parse(write("ifcx")) as { data: { path: string }[] }).data.filter((n) => !were.has(n.path));
@@ -256,12 +256,12 @@ describe("two people who both add something", () => {
     const parent = both.data.find((n) => n.children && other[0]!.path in n.children)!;
     parent.children![one[0]!.path] = one[0]!.path;
     both.data.push(one[0]!);
-    open(JSON.stringify(both), "ifcx");
+    await open(JSON.stringify(both), "ifcx");
     const { model, project, bengGeometry } = getProject();
     if (id === "model.addRoom") expect(model.rooms.filter((r) => r.number === "0.02")).toHaveLength(2);
     if (id === "room.add") expect(project.rooms.filter((r) => r.name === "Berging")).toHaveLength(2);
     if (id === "beng.update") expect(bengGeometry!.opaque_defs!.filter((d) => d.kind === "dak")).toHaveLength(2);
-    reopens();
+    await reopens();
   });
 });
 
@@ -287,13 +287,13 @@ describe("the commands", () => {
     const before = write("ifcx");
     await run(id, params);
     expect(write("ifcx")).not.toBe(before);
-    reopens();
+    await reopens();
   });
 
   it("can be taken back: the project opens again as it was", async () => {
     const before = write("ifcx");
     await run("room.remove", { id: ids.living });
-    open(before, "ifcx");
+    await open(before, "ifcx");
     expect(write("ifcx")).toBe(before);
   });
 
@@ -314,7 +314,7 @@ describe("the commands", () => {
     await run("element.update", { id: ids.facade, area: 99 });
     expect(outdated(getProject())).toBe(true);
     const hash = inputHash(getProject());
-    open(write("ifcx"), "ifcx");
+    await open(write("ifcx"), "ifcx");
     expect(inputHash(getProject())).toBe(hash);
   });
 
@@ -339,13 +339,13 @@ describe("the library", () => {
     expect(write("ifcx")).toBe(before);
     await run("construction.add", layered(id));
     expect(lambdaOf(id)).toBe(0.07);
-    reopens();
+    await reopens();
     // Another computer has no such material, and here it can change: the project keeps what it was calculated with.
     await run("material.update", { id, lambda: 0.5 });
-    open(write("ifcx"), "ifcx");
+    await open(write("ifcx"), "ifcx");
     expect(lambdaOf(id)).toBe(0.07);
     for (const kind of ["ifcenergy", "json"]) {
-      open(write(kind), kind);
+      await open(write(kind), kind);
       expect(lambdaOf(id)).toBe(0.07);
     }
   });
@@ -374,7 +374,7 @@ describe("the library", () => {
     await run("model.assign", { roomId: ids.bedroom, part: "floor", construction: id });
     const copy = getProject().model.projectConstructions.find((c) => c.catalogueSourceId === id)!;
     expect(getProject().model.floorConstructions[ids.bedroom!]).toBe(copy.id);
-    reopens();
+    await reopens();
   });
 
   it("that cannot be read is not written over", async () => {
@@ -443,19 +443,19 @@ it("calculates the small ones from the project", async () => {
 });
 
 describe("the older formats", () => {
-  it.each(["ifcenergy", "json"])(".%s keeps everything, and its own text", (kind) => {
+  it.each(["ifcenergy", "json"])(".%s keeps everything, and its own text", async (kind) => {
     const before = content();
     const text = write(kind);
-    open(text, kind);
+    await open(text, kind);
     const { id: _, ...rest } = content();
     const { id: __, ...was } = before;
     expect(rest).toEqual(was);
-    open(write("ifcx"), "ifcx");
+    await open(write("ifcx"), "ifcx");
     const first = write(kind);
-    open(first, kind);
+    await open(first, kind);
     expect(write(kind)).toBe(first);
     // Undo and tabs keep the document as .ifcx, and it still goes back into its own format.
-    open(write("ifcx"), "ifcx");
+    await open(write("ifcx"), "ifcx");
     expect(JSON.parse(write(kind))).toEqual(JSON.parse(first));
   });
 
@@ -467,8 +467,8 @@ describe("the older formats", () => {
     project.attributes["isso51::envelope::v1"].modeller.layers = ["a"];
     file.data.push({ path: "of-another", attributes: { "example::x": 1 } });
     const text = JSON.stringify(file, null, 1).replace('"example::x": 1', '"example::x": 1.10000000000000000001');
-    open(text, "ifcenergy");
-    open(write("ifcx"), "ifcx");
+    await open(text, "ifcenergy");
+    await open(write("ifcx"), "ifcx");
     await run("project.update", { name: "Anders" });
     const after = write("ifcenergy");
     expect(after).toContain("1.10000000000000000001");
@@ -477,22 +477,22 @@ describe("the older formats", () => {
     expect(envelope.modeller.layers).toEqual(["a"]);
   });
 
-  it("does not make constructions again for a file that has them", () => {
-    open(write("ifcenergy"), "ifcenergy");
+  it("does not make constructions again for a file that has them", async () => {
+    await open(write("ifcenergy"), "ifcenergy");
     const count = getProject().model.projectConstructions.length;
-    open(write("ifcenergy"), "ifcenergy");
+    await open(write("ifcenergy"), "ifcenergy");
     expect(getProject().model.projectConstructions).toHaveLength(count);
   });
 
-  it("opens an .ifcenergy file that was called .ifcx", () => {
+  it("opens an .ifcenergy file that was called .ifcx", async () => {
     const text = write("ifcenergy");
-    open(text, "ifcx");
+    await open(text, "ifcx");
     expect(getProject().project.rooms).toHaveLength(2);
-    reopens();
+    await reopens();
   });
 
-  it("sends a thermal export to the import", () => {
-    expect(() => open(JSON.stringify({ source: "revit-eam", rooms: [] }), "json")).toThrow(/thermal/);
+  it("sends a thermal export to the import", async () => {
+    await expect(open(JSON.stringify({ source: "revit-eam", rooms: [] }), "json")).rejects.toThrow(/thermal/);
   });
 
   // The projects in the repository, all of them bare projects or envelopes of an older version.
@@ -500,16 +500,16 @@ describe("the older formats", () => {
   const files = folders.flatMap((folder) => readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((f) => /\.(json|ifcenergy)$/.test(f)).map((f) => resolve(folder, f)))
     .filter((f) => { const found = JSON.parse(readFileSync(f, "utf8")); return Array.isArray((found.project ?? found).rooms) && (found.project ?? found).building?.qv10 !== undefined; });
   it("finds projects to open", () => expect(files.length).toBeGreaterThan(3));
-  it.each(files)("opens %s", (file) => {
+  it.each(files)("opens %s", async (file) => {
     const text = readFileSync(file, "utf8");
-    open(text, file.split(".").pop()!);
+    await open(text, file.split(".").pop()!);
     const raw = JSON.parse(text);
     const rooms = (raw.project ?? raw).rooms as Room[];
     expect(getProject().project.rooms.map((r) => [r.id, r.floor_area, r.constructions.length])).toEqual(rooms.map((r) => [r.id, r.floor_area, r.constructions.length]));
     const same = write("ifcx");
-    open(text, file.split(".").pop()!);
+    await open(text, file.split(".").pop()!);
     expect(write("ifcx")).toBe(same);
-    reopens();
+    await reopens();
   });
 });
 
@@ -528,7 +528,7 @@ describe("project data regressions", () => {
   it("refuses reports on older results with unknown inputs", async () => {
     const file = JSON.parse(write("json"));
     delete file.calculatedFrom;
-    open(JSON.stringify(file), "json");
+    await open(JSON.stringify(file), "json");
     expect(outdated(getProject())).toBe(true);
     await expect(run("report.export", { path: "old.pdf" })).rejects.toThrow(/calculation.run/);
   });
@@ -538,11 +538,11 @@ describe("project data regressions", () => {
     await expect(run("report.preview", {})).rejects.toThrow(/calculation.run/);
   });
 
-  it("keeps unknown project fields across older JSON, IFCX and JSON", () => {
+  it("keeps unknown project fields across older JSON, IFCX and JSON", async () => {
     const file = JSON.parse(write("json"));
     file.project.future = { values: [0, false, "x", null] };
-    open(JSON.stringify(file), "json");
-    open(write("ifcx"), "ifcx");
+    await open(JSON.stringify(file), "json");
+    await open(write("ifcx"), "ifcx");
     expect(JSON.parse(write("json")).project.future).toEqual(file.project.future);
   });
 
@@ -573,9 +573,72 @@ describe("project data regressions", () => {
     const file = JSON.parse(write("json"));
     file.project.rooms[0].floor_area = "<area>";
     file.result.rooms[0].theta_i = "<temp>";
-    open(JSON.stringify(file), "json");
+    await open(JSON.stringify(file), "json");
     const { html } = await run("document.preview", {}) as { html: string };
     expect(html).not.toMatch(/<(area|temp)>/);
     expect(html).toContain("&#60;temp&#62;");
+  });
+});
+
+describe("calculation inputs across sessions", () => {
+  it("uses the edited material on the very first open in a fresh session", async () => {
+    const file = JSON.parse(write("json"));
+    const layers = [{ materialId: "hout-osb", thickness: 100 }];
+    file.project_constructions.find((pc: { id: string }) => pc.id === ids.wall).layers = layers;
+    const osb = getMaterialById("hout-osb")!;
+    const before = rust.library_read;
+    try {
+      rust.library_read = { materials: { modifiedBuiltIns: [{ ...osb, lambda: 0.72 }] } };
+      vi.resetModules();
+      const fresh = await import("./module");
+      await fresh.open(JSON.stringify(file), "json");
+      expect(fresh.getProject().materials.find(m => m.id === "hout-osb")?.lambda).toBe(0.72);
+      await fresh.run("construction.update", { id: ids.wall, elements: true });
+      const facade = fresh.getProject().project.rooms.flatMap(r => r.constructions).find(c => c.id === ids.facade);
+      expect(facade?.u_value).toBe(3.237);
+    } finally { rust.library_read = before; }
+  });
+
+  it("updates the linked frame and invalidates the calculation on a direct U-value edit", async () => {
+    await run("construction.update", { id: ids.glass, uValue: 0.7 });
+    const window = getProject().project.rooms.flatMap(r => r.constructions).find(c => c.project_construction_id === ids.glass);
+    expect(window?.u_value).toBe(0.7);
+    expect(window?.description).toBe("Raam");
+    expect(outdated(getProject())).toBe(true);
+  });
+
+  it("keeps different layers separate when linking same-name imported constructions", async () => {
+    const file = JSON.parse(write("json"));
+    const room = file.project.rooms.find((room: Room) => room.id === ids.living);
+    const wall = room.constructions[0];
+    const other = { ...wall, id: "other", layers: [{ materialId: "hout-osb", thickness: 100 }] };
+    room.constructions = [wall, other];
+    file.project_constructions = [];
+    await open(JSON.stringify(file), "json");
+    const [a, b] = getProject().project.rooms.find(r => r.id === room.id)!.constructions;
+    expect(a!.project_construction_id).not.toEqual(b!.project_construction_id);
+  });
+
+  it.each(["json", "ifcenergy"])("keeps a fresh calculation current after reopening .%s with default infiltration", async (kind) => {
+    await run("building.update", { infiltration_method: null });
+    await run("calculation.run", {});
+    await open(write(kind), kind);
+    expect(outdated(getProject())).toBe(false);
+    await run("building.update", { infiltration_method: "vabi_compat" });
+    expect(outdated(getProject())).toBe(true);
+  });
+
+  it("round-trips extra isso53 fields through IFCX even on an ISSO 51 project", async () => {
+    const file = JSON.parse(write("json"));
+    file.isso53 = { future: { steps: [0, false, null] } };
+    await open(JSON.stringify(file), "json");
+    await open(write("ifcx"), "ifcx");
+    expect(JSON.parse(write("json")).isso53?.future).toEqual(file.isso53.future);
+  });
+
+  it("clears the hidden supply temperature when heat recovery is turned off", async () => {
+    await run("ventilation.update", { has_heat_recovery: true, supply_temperature: 19 });
+    await run("ventilation.update", { has_heat_recovery: false, heat_recovery_efficiency: null });
+    expect(getProject().project.ventilation.supply_temperature).toBeUndefined();
   });
 });

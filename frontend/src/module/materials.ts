@@ -16,9 +16,6 @@ function missing(doc: HeatlossDocument): string[] {
   return [...used];
 }
 
-/** Read the library before taking a material, including edits to built-in materials. */
-export const unknownMaterials = (doc: HeatlossDocument) => missing(doc).length > 0;
-
 export function withMaterials(doc: HeatlossDocument): HeatlossDocument {
   const added = missing(doc).flatMap((id) => {
     const found = getMaterialById(id);
