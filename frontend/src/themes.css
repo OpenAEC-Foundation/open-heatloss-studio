@@ -377,6 +377,7 @@ html[data-theme="light"] {
    ============================================================ */
 
 [data-theme="openaec"] {
+  color-scheme: dark;
   /* ─── Core palette ─── */
   --theme-bg: #27272A;
   --theme-bg-lighter: #36363E;
