@@ -459,7 +459,12 @@ export const commands: Record<string, Command> = {
   "report.export": async (doc, { path, overwrite: _, ...only }) => [doc, await exportReport(doc, path, only)],
   "report.preview": async (doc, only) => [doc, await previewReport(doc, only)],
   "report.ventilation": async (doc, { path }) => [doc, await ventilationReport(doc, path)],
-  "report.construction": async (doc, { path, id, sheet }) => [doc, await constructionReport(doc, path, id, sheet as Model["rcDraft"])],
+  "report.construction": async (doc, { path, id, sheet }) => {
+    const rcDraft = sheet as Model["rcDraft"];
+    // A given sheet is not in the project, so its materials can still have to come from the library.
+    if (rcDraft && missingMaterials(withModel(doc, { rcDraft })).length) await ready();
+    return [doc, await constructionReport(doc, path, id, rcDraft)];
+  },
   "report.window": async (doc, { path, id, roomId, window }) => {
     const given = id == null ? undefined : roomOf(doc, { id, roomId }).constructions.find((c) => c.id === id)?.uw_breakdown;
     return [doc, await windowReport(path, given ?? (window as UwBreakdown | undefined))];

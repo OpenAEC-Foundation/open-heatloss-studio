@@ -640,6 +640,25 @@ describe("calculation inputs across sessions", () => {
     } finally { rust.library_read = before; }
   });
 
+  it("reports a given sheet with the edited material in a fresh session", async () => {
+    const osb = getMaterialById("hout-osb")!;
+    const { library_read: before, report_pdf: report } = rust;
+    const reportWith = async (read: unknown) => {
+      let data = "";
+      rust.library_read = read;
+      rust.report_pdf = (input: unknown) => { data = JSON.stringify(input); return btoa("%PDF"); }; rust.svg_png = { data: "", widthPx: 10, heightPx: 10 };
+      vi.resetModules();
+      const fresh = await import("./module");
+      await fresh.run("report.construction", { path: "rc.pdf", sheet: { layers: [{ materialId: "hout-osb", thickness: 100 }] } });
+      return data;
+    };
+    try {
+      const edited = await reportWith({ materials: { modifiedBuiltIns: [{ ...osb, lambda: 0.72 }] } });
+      expect(edited).toMatch(/0[.,]72/);
+      expect(await reportWith(null)).not.toMatch(/0[.,]72/);
+    } finally { Object.assign(rust, { library_read: before, report_pdf: report }); }
+  });
+
   it("updates the linked frame and invalidates the calculation on a direct U-value edit", async () => {
     await run("construction.update", { id: ids.glass, uValue: 0.7 });
     const window = getProject().project.rooms.flatMap(r => r.constructions).find(c => c.project_construction_id === ids.glass);
