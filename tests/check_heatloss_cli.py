@@ -28,6 +28,13 @@ def check(cli, folder):
             assert Path(args["path"]).read_bytes().startswith(b"%PDF-")
     print(f"{len(examples)} command examples ran from an empty project")
 
+    # Window inputs accepted by the standalone report must also be usable in a project.
+    sample = dict(examples)
+    project = sample["project.import"]
+    project["project"]["rooms"][0]["constructions"][0]["uw_breakdown"] = sample["report.window"]["window"]
+    subprocess.run([cli, "run", "--cmd", "project.import=" + json.dumps(project), "--cmd", "calculation.run"],
+                   env=env, cwd=folder, check=True, stdout=subprocess.DEVNULL, timeout=60)
+
     name = "Huis aan de dijk"
 
     def steps(method):

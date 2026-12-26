@@ -15,6 +15,7 @@ import {
   LOSSY_51_TO_53_HEATING_KEYS, LOSSY_53_TO_51_HEATING_KEYS, mapHeatingSystem, mapRoom53To51,
 } from "../lib/normSwitch";
 import { buildV2Payload, buildV2PayloadIsso53, splitV2ForStore } from "../lib/projectV2Migration";
+import { calculateUw, fromUwBreakdown } from "../lib/uwCalculation";
 import { createConstruction, createRoom } from "../lib/roomDefaults";
 import type { ConstructionElement, HeatingSystem, Project, Room } from "../types";
 import type { BengResult, EnergyInput } from "../types/beng";
@@ -93,7 +94,24 @@ function withPaths(doc: Doc, kind: string, was: { id: string }[] | null | undefi
   return made.length ? { ...doc, paths: { ...doc.paths, ...Object.fromEntries(made.map(({ id }) => [`${kind}:${id}`, newId()])) } } : doc;
 }
 
-const element = (fields: Params): ConstructionElement => changed({ ...createConstruction(), id: newId() }, fields, ELEMENT);
+// Keep supplied window results and derive missing ones as in the report.
+function completeWindow(element: ConstructionElement): ConstructionElement {
+  const w = element.uw_breakdown;
+  if (!w || (w.a_g_m2 != null && w.a_f_m2 != null && w.l_g_m != null && w.u_w != null)) return element;
+  const { geometry, u_w } = calculateUw(fromUwBreakdown(w));
+  return { ...element, uw_breakdown: {
+    ...w, a_g_m2: w.a_g_m2 ?? geometry.a_g_m2, a_f_m2: w.a_f_m2 ?? geometry.a_f_m2,
+    l_g_m: w.l_g_m ?? geometry.l_g_m, u_w: w.u_w ?? u_w,
+  } };
+}
+
+function editElement(current: ConstructionElement, fields: Params) {
+  const next = changed(current, fields, ELEMENT);
+  return fields.uw_breakdown ? completeWindow(next) : next;
+}
+
+const element = (fields: Params) => editElement({ ...createConstruction(), id: newId() }, fields);
+const DRAWN_DEFAULTS = { function: "custom", height: 2600 } as const;
 
 /** The number a drawn room gets: the floor, and the next one on it. */
 function nextNumber(rooms: ModelRoom[], floor: number): string {
@@ -103,7 +121,7 @@ function nextNumber(rooms: ModelRoom[], floor: number): string {
 
 function addDrawn(doc: Doc, given: Params[]): [Doc, string[]] {
   const rooms = [...doc.model.rooms];
-  for (const fields of given) rooms.push({ function: "custom", height: 2600, number: nextNumber(rooms, Number(fields.floor)), ...fields, id: newId() } as ModelRoom);
+  for (const fields of given) rooms.push({ ...DRAWN_DEFAULTS, number: nextNumber(rooms, Number(fields.floor)), ...fields, id: newId() } as ModelRoom);
   return [withModel(doc, { rooms }), rooms.slice(doc.model.rooms.length).map((r) => r.id)];
 }
 
@@ -280,7 +298,7 @@ export const commands: Record<string, Command> = {
   "element.update": (doc, params) => {
     const { id, roomId: _, ...fields } = params;
     const { id: inside } = roomOf(doc, params);
-    return withProject(doc, { rooms: change(doc.project.rooms, inside, "room", (r) => ({ ...r, constructions: change(r.constructions, id, "element", (c) => changed(c, fields, ELEMENT)) })) });
+    return withProject(doc, { rooms: change(doc.project.rooms, inside, "room", (r) => ({ ...r, constructions: change(r.constructions, id, "element", (c) => editElement(c, fields)) })) });
   },
   "element.remove": (doc, params) => {
     const { id: inside } = roomOf(doc, params);
@@ -537,7 +555,7 @@ export const commands: Record<string, Command> = {
     const drawn: ModelRoom[] = [];
     const ids = new Map<string, string>();
     for (const { id: old, ...r } of rooms as ModelRoom[]) {
-      const made = { ...r, id: newId(), number: r.number ?? ((old && roomNumber({ id: old })) || nextNumber([...drawn, ...(rooms as ModelRoom[]).filter((o) => o.id)], r.floor)) };
+      const made = { ...r, function: r.function ?? DRAWN_DEFAULTS.function, height: r.height ?? DRAWN_DEFAULTS.height, id: newId(), number: r.number ?? ((old && roomNumber({ id: old })) || nextNumber([...drawn, ...(rooms as ModelRoom[]).filter((o) => o.id)], r.floor)) };
       ids.set(old ?? made.number, made.id);
       drawn.push(made);
     }
@@ -586,11 +604,14 @@ export const commands: Record<string, Command> = {
     }
     const model = {
       ...doc.model,
-      ...(constructions ? { projectConstructions: identified(constructions as ProjectConstruction[]) } : {}),
+      ...(constructions ? { projectConstructions: identified(constructions as ProjectConstruction[]).map(c => ({ ...c, layers: c.layers ?? [] })) } : {}),
       importedBoundaries: identified((boundaries ?? []) as Model["importedBoundaries"]),
       importGeometry: imported,
     };
-    return replaced(doc, project, { model, ...(norm ? { norm: norm as ActiveNorm } : {}) });
+    const next = replaced(doc, project, { model, ...(norm ? { norm: norm as ActiveNorm } : {}) });
+    return withProject(next, {
+      rooms: next.project.rooms.map(room => ({ ...room, constructions: room.constructions.map(completeWindow) })),
+    });
   },
   "project.importVabi": async (doc, { path }) => replaced(doc, await host.call("import_vabi", base64(await host.readBytes(text(path)))), { model: emptyModel(), norm: "isso51" }),
   "project.importUniec": async (doc, { path }) => {
