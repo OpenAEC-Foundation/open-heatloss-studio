@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, type ReactNode } from "react";
+import { useState, useEffect, useEffectEvent, useCallback, type ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 
 import { isTauri } from "../../lib/backend";
@@ -61,53 +61,33 @@ export function AppShell({ children }: AppShellProps) {
       .catch(() => {});
   }, []);
 
-  // ─── File-association handling ────────────────────────────────────────
-  // When Windows opens a `.ifcenergy` file via double-click, Tauri's backend
-  // emits an `open-file` event with the absolute path.
+  // The launch file belongs to this window. React Router changes navigate on every
+  // page change, which must never reopen that file or switch back to its tab.
+  const importPath = useEffectEvent(async (path: string) => {
+    const route = await openProject(path);
+    if (route) navigate(route);
+  });
+
   useEffect(() => {
     if (!isTauri()) return;
-    let unlisten: (() => void) | undefined;
     let cancelled = false;
-
-    (async () => {
-      try {
-        const [{ listen }, { invoke }] = await Promise.all([
-          import("@tauri-apps/api/event"),
-          import("@tauri-apps/api/core"),
-        ]);
-
-        const importPath = async (path: string) => {
-          const route = await openProject(path);
-          if (route) navigate(route);
-        };
-
-        // 1. Cold-launch: check if argv carried a path
-        try {
-          const initial = await invoke<string | null>("launched_with_file");
-          if (initial && !cancelled) {
-            void importPath(initial);
-          }
-        } catch {
-          // Tauri command missing (dev mode or older build) — ignore
-        }
-
-        // 2. Subsequent open-file events (single-instance pickup)
-        unlisten = await listen<string>("open-file", (event) => {
-          if (cancelled) return;
-          if (typeof event.payload === "string" && event.payload.length > 0) {
-            void importPath(event.payload);
-          }
-        });
-      } catch {
-        // Event API failed to load — silently skip
-      }
-    })();
+    const listener = import("@tauri-apps/api/event").then(({ listen }) =>
+      listen<string>("open-file", ({ payload }) => {
+        if (!cancelled && typeof payload === "string" && payload) void importPath(payload);
+      }),
+    ).catch(() => undefined);
+    void import("@tauri-apps/api/core")
+      .then(({ invoke }) => invoke<string | null>("launched_with_file"))
+      .then((path) => {
+        if (path && !cancelled) void importPath(path);
+      })
+      .catch(() => {}); // Older desktop builds may lack this command.
 
     return () => {
       cancelled = true;
-      if (unlisten) unlisten();
+      void listener.then((unlisten) => unlisten?.());
     };
-  }, [navigate]);
+  }, []);
 
   // Bestand, werkbalk en sneltoetsen gebruiken dezelfde lokale opslag.
   // Alleen de expliciete serveroptie in het menu schrijft naar de server.
