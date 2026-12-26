@@ -20,6 +20,7 @@ import { Sidebar } from "./Sidebar";
 import { NormSwitchContext } from "./NormSwitchContext";
 import { ToastContainer } from "../ui/Toast";
 import { ConflictDialog } from "../ui/ConflictDialog";
+import { useReport } from "../../hooks/useReport";
 import { useAutoSave } from "../../hooks/useAutoSave";
 import "../../themes.css";
 
@@ -114,6 +115,12 @@ export function AppShell({ children }: AppShellProps) {
     if (await saveProject(saveAs)) setBackstageOpen(false);
   }, []);
 
+  const { showReport, isGenerating } = useReport(() => navigate("/rapport"));
+  const printPreview = () => {
+    if (isGenerating) return;
+    void showReport();
+  };
+
   // --- Global keyboard shortcuts ---
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -121,6 +128,12 @@ export function AppShell({ children }: AppShellProps) {
       if (ctrl && e.key.toLowerCase() === "s") {
         e.preventDefault();
         void performSave(e.shiftKey);
+        return;
+      }
+
+      if (ctrl && !e.shiftKey && e.key === "p") {
+        e.preventDefault();
+        printPreview();
         return;
       }
 
@@ -157,7 +170,7 @@ export function AppShell({ children }: AppShellProps) {
         return;
       }
     },
-    [navigate, addToast, performSave],
+    [navigate, addToast, performSave, printPreview],
   );
 
   useEffect(() => {
@@ -175,6 +188,7 @@ export function AppShell({ children }: AppShellProps) {
         onSettingsClick={() => setSettingsOpen(true)}
         onFeedbackClick={() => setFeedbackOpen(true)}
         onSave={performSave}
+        onPrintPreview={printPreview}
       />
       <Ribbon onFileTabClick={() => setBackstageOpen(true)} />
       <TabBar />

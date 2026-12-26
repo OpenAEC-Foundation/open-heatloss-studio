@@ -42,6 +42,7 @@ src/components/import/ThermalImportWizard.tsx: handleFileAccepted # one step of 
 src/components/layout/AppShell.tsx: clearError # hides the message
 src/components/layout/AppShell.tsx: navigate # goes to another page or opens a window
 src/components/layout/AppShell.tsx: performSave # gives file.save and file.saveAs, in lib/openProject.ts
+src/components/layout/AppShell.tsx: printPreview # gives report.preview, in hooks/useReport.ts
 src/components/layout/Topbar.tsx: login # logging in
 src/components/layout/Topbar.tsx: logout # logging in
 src/components/modeller/CatalogueBrowserPanel.tsx: () => copyFromCatalogue(entry) # gives construction.add, in lib/copyFromCatalogue.ts

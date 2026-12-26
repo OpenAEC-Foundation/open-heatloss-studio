@@ -7,7 +7,7 @@ import { useProjectStore } from "../store/projectStore";
 import { useReportOptions, useReportStore } from "../store/reportStore";
 import { useToastStore } from "../store/toastStore";
 
-export function useReport() {
+export function useReport(onPreviewReady?: () => void) {
   const options = useReportOptions();
   const setPdf = useReportStore((s) => s.setPdf);
   const addToast = useToastStore((s) => s.addToast);
@@ -35,6 +35,7 @@ export function useReport() {
   const showReport = () => make(async () => {
     const { pdf } = (await execute("report.preview", { ...options })) as { pdf: string };
     setPdf(new Blob([Uint8Array.from(atob(pdf), (c) => c.charCodeAt(0))], { type: "application/pdf" }));
+    onPreviewReady?.();
   });
   return { isGenerating, exportReport, showReport };
 }

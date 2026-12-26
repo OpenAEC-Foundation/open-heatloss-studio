@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { runCommand } from "../openaec-kit/session";
 import { isTauri } from "../lib/backend";
 import { lookForUpdate, startUpdate, type Newer } from "../openaec-kit/update";
 import { useToastStore } from "../store/toastStore";
@@ -8,13 +9,14 @@ import { useAuth } from "../hooks/useAuth";
 import "./TitleBar.css";
 
 interface TitleBarProps {
+  onPrintPreview: () => void;
   onSettingsClick?: () => void;
   onFeedbackClick?: () => void;
   /** Callback voor de Save quick-access knop (zelfde flow als Ctrl+S). */
   onSave?: () => void | Promise<void>;
 }
 
-function TitleBar({ onSettingsClick, onFeedbackClick, onSave }: TitleBarProps) {
+function TitleBar({ onSettingsClick, onFeedbackClick, onSave, onPrintPreview }: TitleBarProps) {
   const { t } = useTranslation();
   const [isMaximized, setIsMaximized] = useState(false);
   const [appVersion, setAppVersion] = useState("");
@@ -109,6 +111,7 @@ function TitleBar({ onSettingsClick, onFeedbackClick, onSave }: TitleBarProps) {
           className="titlebar-quick-btn"
           title={`${t("undo")} (Ctrl+Z)`}
           aria-label={t("undo")}
+          onClick={() => runCommand("edit.undo")}
           tabIndex={-1}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -120,6 +123,7 @@ function TitleBar({ onSettingsClick, onFeedbackClick, onSave }: TitleBarProps) {
           className="titlebar-quick-btn"
           title={`${t("redo")} (Ctrl+Y)`}
           aria-label={t("redo")}
+          onClick={() => runCommand("edit.redo")}
           tabIndex={-1}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -129,8 +133,9 @@ function TitleBar({ onSettingsClick, onFeedbackClick, onSave }: TitleBarProps) {
         </button>
         <button
           className="titlebar-quick-btn"
-          title={`${t("print")} (Ctrl+P)`}
-          aria-label={t("print")}
+          title={`${t("printPreview")} (Ctrl+P)`}
+          aria-label={t("printPreview")}
+          onClick={onPrintPreview}
           tabIndex={-1}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
