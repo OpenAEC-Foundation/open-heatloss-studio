@@ -1,7 +1,9 @@
 /** Opening and saving a project from the screen: the command of the session, and what the screen shows after it. */
 import i18next from "../i18n/config";
+import { chooseFile } from "../openaec-kit/file";
 import { getProject } from "../module/module";
 import { ThermalExport } from "../module/older";
+import { isTauri } from "./backend";
 import { execute, getState, NotNow } from "./screenCommands";
 import { useRecentFilesStore } from "../store/recentFilesStore";
 import { useToastStore } from "../store/toastStore";
@@ -55,4 +57,19 @@ export async function saveProject(saveAs = false): Promise<boolean> {
   recent();
   toast(i18next.t("session.saved", { name: getState().path?.split(/[\\/]/).pop() }));
   return true;
+}
+
+/** Export a copy without changing the open tab, its file or its save status. */
+export async function exportProjectJson(): Promise<void> {
+  const name = getProject().project.info.name.replace(/[^a-zA-Z0-9_\-\s]/g, "").trim() || "project";
+  const { front } = getState();
+  try {
+    const path = await chooseFile("save", ["json"], name + ".heatloss");
+    if (!path) return;
+    if (getState().front !== front) throw new Error("Er is inmiddels een ander project geopend.");
+    if (isTauri() && getState().documents.some((doc) => doc.path === path)) throw new Error("Kies een andere naam voor de kopie. Dit bestand is al geopend.");
+    await execute("project.exportJson", { path, overwrite: true });
+  } catch (error) {
+    failed("backstage:saveError", error);
+  }
 }

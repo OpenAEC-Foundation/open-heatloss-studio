@@ -3,7 +3,7 @@
 import { roomNumber, type ModelRoom, type ProjectConstruction } from "../components/modeller/types";
 import { modelToIfcx } from "../components/modeller/ifcx-builder";
 import { getProjectConstructionUValue, normalizeProjectConstructionUValue } from "../components/modeller/projectConstructionUtils";
-import { host } from "../openaec-kit/host";
+import { host, type Files } from "../openaec-kit/host";
 import { newId } from "../openaec-kit/ids";
 import type { Params } from "../openaec-kit/session";
 import { prepareProjectForCalculation } from "../lib/frameOverride";
@@ -29,7 +29,7 @@ import list from "./commands.json";
 import { changed, emptyDocument, emptyModel, inputHash, outdated, type HeatlossDocument, type Model, type Result } from "./document";
 import { pathOf, UUID } from "./ifcx";
 import { catalogueCommands, getLibrary, isModified, materialCommands, ready } from "./library";
-import { linkConstructions, normOf, readProject } from "./older";
+import { linkConstructions, normOf, readProject, writeOlder } from "./older";
 import { preview } from "./preview";
 import { constructionReport, exportReport, previewReport, ventilationReport, windowReport } from "./reports";
 
@@ -44,7 +44,7 @@ export function needed(id: string, given: Params): void {
 type Doc = HeatlossDocument;
 /** The new document, and the answer when there is one. */
 type Done = Doc | [Doc, unknown];
-type Command = (doc: Doc, params: Params) => Done | Promise<Done>;
+type Command = (doc: Doc, params: Params, files?: Files) => Done | Promise<Done>;
 
 const text = (value: unknown) => String(value);
 
@@ -172,7 +172,7 @@ function switchNorm(doc: Doc, norm: ActiveNorm): Done {
   }, { heatingWithoutEqual }];
 }
 
-/** Another project in the place of this one: only the file and the drawing with its constructions are still of this one. */
+/** Read the imported project independently of the drawing and identities of any previous tab. */
 function replaced(doc: Doc, raw: unknown, fields: Partial<Doc>): Doc {
   const project = readProject(raw);
   const linked = linkConstructions(project, fields.model?.projectConstructions ?? doc.model.projectConstructions, doc.id);
@@ -542,6 +542,7 @@ export const commands: Record<string, Command> = {
   "model.removeUnderlay": (doc) => withModel(doc, { underlay: null }),
 
   // Another format
+  "project.exportJson": async (doc, { path }) => [doc, { path: await host.writeText(text(path), "json", writeOlder(doc, "json")) }],
   "project.exportStep": async (doc, { path }) => [doc, { path: await host.writeText(text(path), "ifc", generateIfcStepFromProject(doc.project)) }],
   "project.schema": async (doc, { name }) => [doc, await host.call("get_schema", name)],
 
@@ -555,9 +556,9 @@ export const commands: Record<string, Command> = {
     };
     return replaced(doc, project, { model, ...(norm ? { norm: norm as ActiveNorm } : {}) });
   },
-  "project.importVabi": async (doc, { path }) => replaced(doc, await host.call("import_vabi", base64(await host.readBytes(text(path)))), { model: emptyModel(), norm: "isso51" }),
-  "project.importUniec": async (doc, { path }) => {
-    const { project, certified, warnings } = await host.call<Uniec3ImportResult>("import_uniec3", base64(await host.readBytes(text(path))));
+  "project.importVabi": async (doc, { path }, files = host) => replaced(doc, await files.call("import_vabi", base64(await files.readBytes(text(path)))), { model: emptyModel(), norm: "isso51" }),
+  "project.importUniec": async (doc, { path }, files = host) => {
+    const { project, certified, warnings } = await files.call<Uniec3ImportResult>("import_uniec3", base64(await files.readBytes(text(path))));
     const { project: v1, sharedExtra } = splitV2ForStore(project);
     const energy = project.energy ?? null;
     const next = replaced(doc, v1, {

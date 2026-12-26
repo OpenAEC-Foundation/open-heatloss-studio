@@ -79,7 +79,7 @@ src/components/ribbon/ModellerTab.tsx: dispatch("modeller:import-pdf") # chooses
 src/components/ribbon/ModellerTab.tsx: toggleSnapEnabled # the tools and the view of the plan
 src/components/ribbon/RapportTab.tsx: exportReport # gives report.export, in hooks/useReport.ts
 src/components/ribbon/RapportTab.tsx: showReport # gives report.preview, in hooks/useReport.ts
-src/components/ribbon/ResultatenTab.tsx: () => void saveProject(true) # gives file.saveAs, in lib/openProject.ts
+src/components/ribbon/ResultatenTab.tsx: () => void exportProjectJson() # gives project.exportJson, in lib/openProject.ts
 src/components/ribbon/ResultatenTab.tsx: exportReport # gives report.export, in hooks/useReport.ts
 src/components/ribbon/Ribbon.tsx: () => switchTab(tab) # goes to another page or opens a window
 src/components/ribbon/VertrekkenTab.tsx: () => navigate("/project") # goes to another page or opens a window
@@ -153,7 +153,7 @@ src/pages/RcCalculator.tsx: () => navigate("/constructies") # goes to another pa
 src/pages/RcCalculator.tsx: () => navigate("/library") # goes to another page or opens a window
 src/pages/Results.tsx: () => navigate("/project") # goes to another page or opens a window
 src/pages/Results.tsx: () => void exportReport() # gives report.export, in hooks/useReport.ts
-src/pages/Results.tsx: () => void saveProject(true) # gives file.saveAs, in lib/openProject.ts
+src/pages/Results.tsx: () => void exportProjectJson() # gives project.exportJson, in lib/openProject.ts
 src/pages/Results.tsx: exportReport # gives report.export, in hooks/useReport.ts
 src/pages/RoomEditor.tsx: handleCalculate # gives calculation.run, in hooks/useRunCalculation.ts
 src/pages/UitzettingCalculator.tsx: handleOpenPicker # opens a list, a field or a window

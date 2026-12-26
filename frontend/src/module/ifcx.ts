@@ -92,7 +92,10 @@ export function writeIfcx(doc: HeatlossDocument): string {
   set(root, "uniec", doc.uniecReference as Fields | null);
   set(root, "rcSheet", model.rcDraft as Fields | undefined);
   if (!isEmpty(doc.report)) set(root, "report", doc.report as Fields);
-  if (doc.older) nodes.get(root)!.attributes[`${OWN}other`] = doc.older;
+  const { info: _info, building: _building, climate: _climate, rooms: _rooms, ventilation: _ventilation, frameUValueOverride: _frame, ...extra } = project;
+  if (doc.older || !isEmpty(extra)) nodes.get(root)!.attributes[`${OWN}other`] = {
+    ...doc.older, ...(!isEmpty(extra) && { project: extra }),
+  };
 
   // The building
   set(home, "building", { ...building, frameUValueOverride: project.frameUValueOverride });
@@ -365,6 +368,7 @@ export function readIfcx(text: string): HeatlossDocument {
   };
   doc.uniecReference = own(root, "uniec") ?? null;
   doc.older = own(root, "other") ?? null;
+  if (doc.older?.project) doc.project = { ...doc.older.project, ...doc.project };
   const sheet = own(root, "rcSheet");
   doc.report = own(root, "report") ?? {};
   if (sheet) doc.model.rcDraft = sheet as unknown as HeatlossDocument["model"]["rcDraft"];

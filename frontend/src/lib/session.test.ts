@@ -28,7 +28,8 @@ import { ConflictError, SessionExpiredError } from "./backend";
 import { browserCall, IncompleteError, isIncomplete } from "./browserCalls";
 import { acceptInstallerChannel, hasInstallerOpen, hasInstallerSave } from "./installerSave";
 import { moveCalculations } from "./olderStorage";
-import { openedProjectRoute, openProject, saveProject } from "./openProject";
+import { ifcxCopy } from "./ifcxCopy";
+import { exportProjectJson, openedProjectRoute, openProject, saveProject } from "./openProject";
 import { reloadServerProject, saveExistingServerProject, saveNewServerProject, showServerProject } from "./serverProjects";
 import { startHeatloss } from "./startSession";
 
@@ -106,6 +107,18 @@ describe("with a session", () => {
     expect(getState().unsaved).toBe(true);
   });
 
+  it("imports a separate unsaved project without changing the open file or server binding", async () => {
+    await show("A", "Before");
+    vi.stubGlobal("document", { createElement: () => ({ click: vi.fn() }) });
+    await execute("file.saveAs", { path: "A.json" });
+    await execute("project.import", { project: bare("After") });
+    expect(getState()).toMatchObject({ path: null, unsaved: true });
+    expect(shown().activeProjectId).toBeNull();
+    expect(shown().project.info.name).toBe("After");
+    await execute("document.select", { index: 0 });
+    expect(shown()).toMatchObject({ currentLocalPath: "A.json", activeProjectId: "A", project: { info: { name: "Before" } } });
+  });
+
   it("clears ventilation fields when switching D to C without clearing omitted values", async () => {
     await execute("ventilation.update", { system_type: "system_d", has_heat_recovery: true, supply_temperature: 15, heat_recovery_efficiency: 0.8, has_preheating: false });
     await execute("ventilation.update", { system_type: "system_c", has_heat_recovery: false, supply_temperature: undefined, heat_recovery_efficiency: undefined });
@@ -159,6 +172,32 @@ describe("with a session", () => {
       expect(getProject().rainwater?.rainIntensityLpMinM2).toBe(7);
       expect(save.mock.calls.at(-1)![0].documents.at(-1)!.now).toContain('"rainIntensityLpMinM2":7');
     } finally { save.mockRestore(); }
+  });
+
+  it("exports a results copy and keeps the original path and dirty status", async () => {
+    const link = { click: vi.fn(), download: "" };
+    vi.stubGlobal("document", { createElement: () => link });
+    await execute("file.saveAs", { path: "A.ifcx" });
+    await execute("project.update", { name: "House" });
+    await exportProjectJson();
+    expect(link.download).toBe("House.heatloss.json");
+    expect(getState()).toMatchObject({ path: "A.ifcx", unsaved: true });
+  });
+
+  it("keeps foreign IFCX data for the IFC page after an edit", async () => {
+    const raw = readFileSync("../openaec/check/shared.ifcx", "utf8");
+    vi.stubGlobal("fetch", async () => new Response(readFileSync("src/openaec-kit/openaec-file.wasm")));
+    const path = "shared.ifcx";
+    const copy = snapshot();
+    const [doc] = copy;
+    const base = writeIfcx(readIfcx(raw));
+    await restore([{ ...doc!, path, opened: { path, base, text: raw }, saved: base, now: base }]);
+    expect(await ifcxCopy()).toBe(raw);
+    await execute("project.update", { name: "New" });
+    const result = await ifcxCopy();
+    expect(result).toContain("New");
+    expect(result).toContain("0.1234567890123456789012345");
+    expect(JSON.parse(result).data).toEqual(expect.arrayContaining([expect.objectContaining({ path: JSON.parse(raw).data.at(-1).path })]));
   });
 
   it.each([

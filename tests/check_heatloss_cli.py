@@ -41,6 +41,19 @@ def check(cli, folder):
         finally:
             server.terminate()
 
+    # A replacement import may never inherit the path of a file opened before it.
+    original = folder / "A.json"
+    project = {"info": {"name": "A"}, "building": {}, "climate": {}, "ventilation": {}, "rooms": []}
+    original.write_text(json.dumps(project))
+    before = original.read_bytes()
+    other = {**project, "info": {"name": "B"}}
+    imported = subprocess.run([cli, "run", "--in", original, "--cmd", "project.import=" + json.dumps({"project": other}),
+                               "--cmd", "document.inspect", "--cmd", "file.save"], env=env, capture_output=True, timeout=30)
+    assert original.read_bytes() == before, "import overwrote the open file"
+    assert imported.returncode == 1 and b"path is needed" in imported.stderr
+    state = json.loads(imported.stdout.splitlines()[1])
+    assert state["path"] is None and state["project"]["info"]["name"] == "B" and state["unsaved"]
+
     results = []
     for method in ("run", "serve"):
         saved = folder / f"{method}.ifcx"

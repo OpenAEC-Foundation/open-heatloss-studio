@@ -525,6 +525,14 @@ describe("project data regressions", () => {
     expect(facade.u_value).not.toBe(0.21);
   });
 
+  it("keeps unknown project fields across older JSON, IFCX and JSON", () => {
+    const file = JSON.parse(write("json"));
+    file.project.future = { values: [0, false, "x", null] };
+    open(JSON.stringify(file), "json");
+    open(write("ifcx"), "ifcx");
+    expect(JSON.parse(write("json")).project.future).toEqual(file.project.future);
+  });
+
   it("uses changed built-ins and excludes removed ones from new calculations and the picker", async () => {
     rust.library_read = null;
     create();
@@ -539,5 +547,12 @@ describe("project data regressions", () => {
       await run("material.reset", { id: "hout-osb" });
       await run("material.reset", { id: "hout-naaldhout" });
     }
+  });
+
+  it("exports a standalone .heatloss.json with the result without changing the project", async () => {
+    const before = write("ifcx");
+    await run("project.exportJson", { path: "test.heatloss.json" });
+    expect(JSON.parse(String(rust.written))).toMatchObject({ schema: "isso51-project-v1", project: { info: { name: "Alles in één" } }, result: getProject().result });
+    expect(write("ifcx")).toBe(before);
   });
 });

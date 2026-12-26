@@ -4,7 +4,7 @@ import RibbonButton from "./RibbonButton";
 import RibbonGroup from "./RibbonGroup";
 import { reportIcon, exportIcon } from "./icons";
 import { useReport } from "../../hooks/useReport";
-import { saveProject } from "../../lib/openProject";
+import { exportProjectJson } from "../../lib/openProject";
 import { useProjectStore } from "../../store/projectStore";
 
 export default function ResultatenTab() {
@@ -26,7 +26,7 @@ export default function ResultatenTab() {
         <RibbonButton
           icon={exportIcon}
           label={t("resultaten.exportJson")}
-          onClick={() => void saveProject(true)}
+          onClick={() => void exportProjectJson()}
         />
       </RibbonGroup>
     </>

@@ -92,11 +92,6 @@ export function restoreBindings(saved: Record<string, ServerBinding>): void {
   show();
 }
 
-export function unbindServer(): void {
-  const { front } = getState();
-  if (front !== null) bindServer(front, NOT_BOUND);
-}
-
 export function clearServerBindings(): void {
   bindings.clear();
   try { localStorage.setItem(LOGOUT, String(Date.now())); } catch { /* Storage is disabled. */ }

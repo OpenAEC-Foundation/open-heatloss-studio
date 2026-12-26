@@ -36,7 +36,6 @@ import {
   importCatalogToProjectConstructions,
 } from "../../lib/thermalImport";
 import { calculateRc } from "../../lib/rcCalculation";
-import { unbindServer } from "../../store/projectStore";
 import { newId } from "../../openaec-kit/ids";
 import { execute } from "../../lib/screenCommands";
 import { useModellerStore } from "../modeller/modellerStore";
@@ -264,7 +263,6 @@ export function ThermalImportWizard() {
       setError(err instanceof Error ? err.message : String(err));
       return;
     }
-    unbindServer();
     navigate("/modeller");
   }, [importResult, importFile, editedRooms, editedOpenings, catalogUValues, navigate]);
 

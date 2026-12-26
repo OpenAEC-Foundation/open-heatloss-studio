@@ -21,7 +21,7 @@ import React, { useCallback, useMemo, useState, useSyncExternalStore } from "rea
 
 import { useProjectStore } from "../../store/projectStore";
 import { generateIfcStepFromProject } from "../../lib/ifcStepGenerator";
-import { write } from "../../module/module";
+import { ifcxCopy } from "../../lib/ifcxCopy";
 import { getState, runCommand, subscribe } from "../../lib/screenCommands";
 
 // ───────────────────────────────────────────────────────────────────
@@ -255,9 +255,17 @@ export const IfcPreview: React.FC = () => {
 
   // --- Generated content ---
   const stepContent = useMemo(() => generateIfcStepFromProject(project), [project]);
-  // What is saved, exactly.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const ifcxContent = useMemo(() => write("ifcx"), [state]);
+  // Disable copy and download while a new version is being prepared, also after changing tabs.
+  const [copy, setCopy] = useState<{ state: typeof state; text: string; error?: string }>();
+  React.useEffect(() => {
+    let current = true;
+    ifcxCopy().then(
+      (text) => { if (current) setCopy({ state, text }); },
+      (error) => { if (current) setCopy({ state, text: "", error: String(error) }); },
+    );
+    return () => { current = false; };
+  }, [state]);
+  const ifcxContent = copy?.state === state ? copy.text : "";
 
   const stepLines: StepLine[] = useMemo(
     () => stepContent.split("\n").map((text, i) => ({ lineNumber: i + 1, text })),
@@ -381,12 +389,12 @@ export const IfcPreview: React.FC = () => {
             <span className="ifc-toolbar-meta">{ifcxFileSize}</span>
           </div>
           <div className="ifc-toolbar-actions">
-            <button className="ifc-toolbar-btn" onClick={handleCopyIfcx}>Kopieer</button>
-            <button className="ifc-toolbar-btn" onClick={handleDownloadIfcx}>Download .ifcx</button>
+            <button className="ifc-toolbar-btn" disabled={!ifcxContent} onClick={handleCopyIfcx}>Kopieer</button>
+            <button className="ifc-toolbar-btn" disabled={!ifcxContent} onClick={handleDownloadIfcx}>Download .ifcx</button>
           </div>
         </div>
         <div className="ifc-code ifc-json-tree">
-          {jsonTree ? (
+          {copy?.state === state && copy.error ? <p role="alert">{copy.error}</p> : jsonTree ? (
             <JsonTreeRow
               node={jsonTree}
               depth={0}

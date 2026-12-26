@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/layout/PageHeader";
-import { unbindServer, useProjectStore } from "../store/projectStore";
+import { useProjectStore } from "../store/projectStore";
 import { execute, NotNow } from "../lib/screenCommands";
 import type { ProjectSummary } from "../types";
 
@@ -59,7 +59,6 @@ export function Projects() {
   const handleImportVabi = useCallback(async () => {
     try {
       await execute("project.importVabi");
-      unbindServer();
       navigate("/project");
     } catch (err) {
       if (err instanceof NotNow) return;

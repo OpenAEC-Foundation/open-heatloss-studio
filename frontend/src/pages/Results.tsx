@@ -11,7 +11,7 @@ import { Card } from "../components/ui/Card";
 import { Table, Th, Td } from "../components/ui/Table";
 import { PageHeader } from "../components/layout/PageHeader";
 import { useProjectStore } from "../store/projectStore";
-import { saveProject } from "../lib/openProject";
+import { exportProjectJson } from "../lib/openProject";
 import { bblMinimumVentilationRate } from "../lib/roomDefaults";
 import {
   HDD_NL,
@@ -79,7 +79,7 @@ export function Results() {
         isso53Rooms={isso53Rooms}
         isGenerating={isGenerating}
         onGenerateReport={() => void exportReport()}
-        onExport={() => void saveProject(true)}
+        onExport={() => void exportProjectJson()}
         onBack={() => navigate("/project")}
       />
     );
@@ -132,7 +132,7 @@ export function Results() {
             >
               {isGenerating ? "Genereren..." : "Genereer rapport"}
             </Button>
-            <Button variant="ghost" onClick={() => void saveProject(true)}>
+            <Button variant="ghost" onClick={() => void exportProjectJson()}>
               Export JSON
             </Button>
             <Button variant="secondary" onClick={() => navigate("/project")}>

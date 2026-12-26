@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/layout/PageHeader";
-import { unbindServer, useProjectStore } from "../store/projectStore";
+import { useProjectStore } from "../store/projectStore";
 import { buildV2Payload } from "../lib/projectV2Migration";
 import { isIncomplete } from "../lib/browserCalls";
 import { execute, NotNow, runCommand } from "../lib/screenCommands";
@@ -359,7 +359,6 @@ export function Beng() {
     setImportInfo(null);
     try {
       const { name, warnings } = (await execute("project.importUniec")) as { name: string; warnings: string[] };
-      unbindServer();
       setImportWarnings(warnings);
       setResult(null);
       setInputHint(null);
