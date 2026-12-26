@@ -43,6 +43,7 @@ import type { HeatRecovery } from "../../types/projectV2";
 import { Card } from "../ui/Card";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
+import { runCommand } from "../../lib/screenCommands";
 
 // ---------------------------------------------------------------------------
 // ISSO 51 ventilatiesysteem — debiet-/WTW-velden per systeemtype
@@ -96,8 +97,10 @@ const WTW_UNITS = getWtwUnits();
 // Component
 // ---------------------------------------------------------------------------
 
+const updateVentilation = (partial: Partial<VentilationConfig>) => runCommand("ventilation.update", { ...partial });
+
 export function VentilationPanel() {
-  const { project, updateProject } = useProjectStore();
+  const { project } = useProjectStore();
   const norm = useProjectStore((s) => s.norm);
   const isso53Building = useProjectStore((s) => s.isso53Building);
 
@@ -160,13 +163,6 @@ export function VentilationPanel() {
     [requiredM3h, selectedWtwId],
   );
 
-  const updateVentilation = useCallback(
-    (partial: Partial<VentilationConfig>) => {
-      updateProject({ ventilation: { ...project.ventilation, ...partial } });
-    },
-    [project.ventilation, updateProject],
-  );
-
   const handleSystemChange = useCallback(
     (next: VentilationSystemType) => {
       // WTW alleen behouden bij gebalanceerde systemen (D/E). Anders wissen.
@@ -187,7 +183,7 @@ export function VentilationPanel() {
             }),
       });
     },
-    [updateVentilation],
+    [],
   );
 
   // heat_recovery efficiency UI-waarde (procenten) — leesbaar uit V1.

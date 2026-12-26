@@ -9,8 +9,9 @@ import { useCallback, useMemo, useRef } from "react";
 import Modal from "../Modal";
 import { useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
-import type { CoverImage, ReportStyle } from "../../types";
+import type { CoverImage, ProjectInfo, ReportStyle } from "../../types";
 import "./RapportOpmaakDialog.css";
+import { runCommand } from "../../lib/screenCommands";
 
 const MAX_IMAGE_SIZE = 2 * 1024 * 1024; // 2 MB
 
@@ -27,12 +28,13 @@ interface RapportOpmaakDialogProps {
   onClose: () => void;
 }
 
+const updateProjectInfo = (partial: Partial<ProjectInfo>) => runCommand("project.update", { ...partial });
+
 export default function RapportOpmaakDialog({
   open,
   onClose,
 }: RapportOpmaakDialogProps) {
   const project = useProjectStore((s) => s.project);
-  const updateProject = useProjectStore((s) => s.updateProject);
   const addToast = useToastStore((s) => s.addToast);
   const headerInputRef = useRef<HTMLInputElement>(null);
   const footerInputRef = useRef<HTMLInputElement>(null);
@@ -44,18 +46,11 @@ export default function RapportOpmaakDialog({
     [project.info.report_style],
   );
 
-  const updateProjectInfo = useCallback(
-    (partial: Partial<typeof project.info>) => {
-      updateProject({ info: { ...project.info, ...partial } });
-    },
-    [updateProject, project.info],
-  );
-
   const updateStyle = useCallback(
     (partial: Partial<ReportStyle>) => {
       updateProjectInfo({ report_style: { ...style, ...partial } });
     },
-    [updateProjectInfo, style],
+    [style],
   );
 
   /** Generic image-upload handler — sets project.info[field] = {data, media_type, filename}. */
@@ -100,7 +95,7 @@ export default function RapportOpmaakDialog({
       }
       e.target.value = "";
     },
-    [updateProjectInfo, addToast],
+    [addToast],
   );
 
   const footerCB = useCallback(
@@ -117,17 +112,17 @@ export default function RapportOpmaakDialog({
   const handleFooterClear = useCallback(() => {
     updateProjectInfo({ footer_image: null });
     addToast("Footer-afbeelding verwijderd.", "info");
-  }, [updateProjectInfo, addToast]);
+  }, [addToast]);
 
   const handleHeaderClear = useCallback(() => {
     updateProjectInfo({ header_image: null });
     addToast("Header-afbeelding verwijderd.", "info");
-  }, [updateProjectInfo, addToast]);
+  }, [addToast]);
 
   const handleStyleReset = useCallback(() => {
     updateProjectInfo({ report_style: null });
     addToast("Opmaak teruggezet naar defaults.", "info");
-  }, [updateProjectInfo, addToast]);
+  }, [addToast]);
 
   const renderImageField = (
     label: string,

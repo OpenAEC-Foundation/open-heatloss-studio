@@ -4,8 +4,7 @@
  * Dimensioneert een parkeergarage-hellingbaan volgens NEN 2443, via de
  * rekenkern in `lib/hellingbaanCalculation.ts` (frontend-only, 1-op-1
  * geport uit de bestaande pyRevit-tool, GEEN Rust/API/Revit-geometrie).
- * State leeft in `store/hellingbaanStore.ts` (persisted), dus de tool werkt
- * ook zonder geopend project — zelfde patroon als `HwaCalculator.tsx`.
+ * De invoer hoort bij het project (`ramp.*`).
  *
  * Structuur: invoer-kaart, resultaat-kaart (segmenten-tabel + totale
  * lengte + vergelijking zonder optimalisatie), een inline SVG-zijaanzicht,
@@ -30,7 +29,10 @@ import {
   getGarageType,
   isReferentieNormConform,
 } from "../lib/hellingbaanCalculation";
-import { useHellingbaanStore } from "../store/hellingbaanStore";
+import { NumberInput } from "../components/ui/NumberInput";
+import { runCommand } from "../lib/screenCommands";
+import { useProjectStore } from "../store/projectStore";
+import { DEFAULT_RAMP } from "../types/inputs";
 import type {
   HellingbaanGarageType,
   HellingbaanGarageTypeId,
@@ -75,30 +77,12 @@ function zoneLabel(t: TFunction, result: HellingbaanResult, garageType: Hellingb
 export function HellingbaanCalculator() {
   const { t } = useTranslation();
 
-  const hoogteMm = useHellingbaanStore((s) => s.hoogteMm);
-  const garageTypeId = useHellingbaanStore((s) => s.garageTypeId);
-  const metOvergang = useHellingbaanStore((s) => s.metOvergang);
-  const breedteMm = useHellingbaanStore((s) => s.breedteMm);
-  const hellingOverridePercent = useHellingbaanStore((s) => s.hellingOverridePercent);
-  const setHoogteMm = useHellingbaanStore((s) => s.setHoogteMm);
-  const setGarageTypeId = useHellingbaanStore((s) => s.setGarageTypeId);
-  const setMetOvergang = useHellingbaanStore((s) => s.setMetOvergang);
-  const setBreedteMm = useHellingbaanStore((s) => s.setBreedteMm);
-  const setHellingOverridePercent = useHellingbaanStore((s) => s.setHellingOverridePercent);
+  const ramp = useProjectStore((s) => s.ramp) ?? DEFAULT_RAMP;
+  const { hoogteMm, garageTypeId, metOvergang, breedteMm, hellingOverridePercent } = ramp;
 
   const garageType = useMemo(() => getGarageType(garageTypeId), [garageTypeId]);
 
-  const result = useMemo(
-    () =>
-      calculateHellingbaan({
-        hoogteMm,
-        garageTypeId,
-        metOvergang,
-        breedteMm,
-        hellingOverridePercent,
-      }),
-    [hoogteMm, garageTypeId, metOvergang, breedteMm, hellingOverridePercent],
-  );
+  const result = useMemo(() => calculateHellingbaan(ramp), [ramp]);
 
   const referentie = useMemo(
     () => calculateHellingbaanReferentie({ hoogteMm, garageTypeId, metOvergang }),
@@ -124,15 +108,12 @@ export function HellingbaanCalculator() {
                 {t("hellingbaan.hoogte")}{" "}
                 <span className="font-normal text-on-surface-muted">[mm]</span>
               </span>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 step="any"
                 value={hoogteMm}
-                onChange={(e) => {
-                  const n = parseFloat(e.target.value);
-                  setHoogteMm(Number.isFinite(n) && n >= 0 ? n : 0);
-                }}
+                empty={0}
+                onSend={(hoogteMm) => runCommand("ramp.update", { hoogteMm })}
                 className={inputClass}
               />
             </label>
@@ -141,7 +122,7 @@ export function HellingbaanCalculator() {
               <span className="font-medium text-on-surface">{t("hellingbaan.garageType")}</span>
               <select
                 value={garageTypeId}
-                onChange={(e) => setGarageTypeId(e.target.value as HellingbaanGarageTypeId)}
+                onChange={(e) => runCommand("ramp.update", { garageTypeId: e.target.value })}
                 className={inputClass}
               >
                 {GARAGE_TYPES.value.map((gt) => (
@@ -157,15 +138,12 @@ export function HellingbaanCalculator() {
                 {t("hellingbaan.breedte")}{" "}
                 <span className="font-normal text-on-surface-muted">[mm]</span>
               </span>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 step="any"
                 value={breedteMm}
-                onChange={(e) => {
-                  const n = parseFloat(e.target.value);
-                  setBreedteMm(Number.isFinite(n) && n >= 0 ? n : 0);
-                }}
+                empty={0}
+                onSend={(breedteMm) => runCommand("ramp.update", { breedteMm })}
                 className={inputClass}
               />
               <span
@@ -181,28 +159,19 @@ export function HellingbaanCalculator() {
                 <span className="font-normal text-on-surface-muted">[%]</span>
               </span>
               <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={0}
+                <NumberInput
                   step="any"
-                  value={hellingOverridePercent ?? ""}
+                  value={hellingOverridePercent}
+                  empty={null}
                   placeholder={t("hellingbaan.hellingOverridePlaceholder")}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    if (raw === "") {
-                      setHellingOverridePercent(undefined);
-                      return;
-                    }
-                    const n = parseFloat(raw);
-                    setHellingOverridePercent(Number.isFinite(n) ? n : undefined);
-                  }}
+                  onSend={(hellingOverridePercent) => runCommand("ramp.update", { hellingOverridePercent })}
                   className={inputClass}
                 />
                 {hellingOverridePercent !== undefined && (
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={() => setHellingOverridePercent(undefined)}
+                    onClick={() => runCommand("ramp.update", { hellingOverridePercent: null })}
                   >
                     {t("hellingbaan.resetOverride")}
                   </Button>
@@ -214,7 +183,7 @@ export function HellingbaanCalculator() {
               <input
                 type="checkbox"
                 checked={metOvergang}
-                onChange={(e) => setMetOvergang(e.target.checked)}
+                onChange={(e) => runCommand("ramp.update", { metOvergang: e.target.checked })}
                 className="accent-[var(--oaec-primary,#2563eb)]"
               />
               <span className="font-medium text-on-surface">{t("hellingbaan.metOvergang")}</span>

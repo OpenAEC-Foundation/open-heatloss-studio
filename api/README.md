@@ -124,6 +124,6 @@ Belangrijkste bestanden:
 
 ## Zie ook
 
-- [MCP server](../mcp-server/) — wrapper rond de calc-engine voor AI-clients
+- `heatloss-cli mcp` en `heatloss-cli serve` — alles van de app voor AI-clients en scripts, zonder server
 - [`crates/isso51-core`](../crates/isso51-core) — pure rekenkern (zonder HTTP)
 - [`crates/isso51-ifcx`](../crates/isso51-ifcx) — IFCX adapter met `isso51::` namespace

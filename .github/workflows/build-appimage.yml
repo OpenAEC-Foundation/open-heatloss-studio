@@ -107,6 +107,24 @@ jobs:
       - name: Build AppImage bundle
         run: npx --yes @tauri-apps/cli build --bundles appimage
 
+      # De opdrachtregel, de MCP-server, de API en het .ifcx-bestand, met het programma dat hierboven gebouwd is.
+      - name: Check the tool
+        run: >-
+          python3 openaec/check/check_tool.py target/release/heatloss-cli --app target/release/isso51-desktop
+          --file openaec/everything.ifcx
+          --change 'project.update={"name":"Ander huis"}'
+          --change 'room.add={"name":"Zolder","floor_area":12,"height":2.4}'
+          --change 'climate.update={"theta_e":-7}'
+          --change 'tojuli.update={"shading_factor":0.6}'
+          --change 'cooling.update={"living_area_m2":95}'
+          --change 'rainwater.addSurface={"name":"Dakkapel","lengthM":3,"widthM":2}'
+          --change 'ramp.update={"hoogteMm":2500}'
+          --change 'report.update={"tojuli":true}'
+          --change 'model.addRoom={"name":"Berging","floor":0,"polygon":[{"x":0,"y":0},{"x":2000,"y":0},{"x":2000,"y":2000}]}'
+
+      - name: Calculate, save and export a PDF without a display
+        run: python3 tests/check_heatloss_cli.py target/release/heatloss-cli
+
       - name: Locate built AppImage
         id: locate
         run: |

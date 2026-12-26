@@ -1,26 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { invoke } from "@tauri-apps/api/core";
 
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/layout/PageHeader";
 import { useProjectStore } from "../store/projectStore";
-import {
-  fetchProjects,
-  fetchProject,
-  createProject,
-  deleteProject,
-  SessionExpiredError,
-  type ServerProjectData,
-} from "../lib/backend";
-import { validateProject } from "../lib/importExport";
-import { openServerProject, saveNewServerProject } from "../lib/serverProjects";
-import type { Project, ProjectSummary } from "../types";
+import { execute, NotNow } from "../lib/screenCommands";
+import type { ProjectSummary } from "../types";
 
 export function Projects() {
   const navigate = useNavigate();
-  const { project, setProject } = useProjectStore();
+  const project = useProjectStore((s) => s.project);
 
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -31,15 +21,9 @@ export function Projects() {
     setLoading(true);
     setError(null);
     try {
-      const list = await fetchProjects();
-      setProjects(list);
+      const { projects } = (await execute("server.list")) as { projects: ProjectSummary[] };
+      setProjects(projects);
     } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        // Definitief verlopen sessie op de projectenlijst: serverbinding
-        // loskoppelen (R1) — zelfde gedrag als de save-paden in
-        // lib/serverProjects.ts. Project + isDirty blijven staan.
-        useProjectStore.getState().clearServerBinding();
-      }
       setError(err instanceof Error ? err.message : "Kon projecten niet laden");
     } finally {
       setLoading(false);
@@ -53,10 +37,7 @@ export function Projects() {
   const handleOpen = useCallback(
     async (id: string) => {
       try {
-        // Zelfde import-pad als bestand-openen: envelope-`project_data`
-        // herstelt geometrie + sidecars; legacy kaal `project_data` laadt
-        // met defaults en leegt de modeller (geen stale geometrie).
-        await openServerProject(id);
+        await execute("server.open", { id });
         navigate("/project");
       } catch (err) {
         setError(err instanceof Error ? err.message : "Kon project niet openen");
@@ -67,9 +48,8 @@ export function Projects() {
 
   const handleSaveNew = useCallback(async () => {
     try {
-      const name = project.info.name || "Naamloos project";
-      // Volledige envelope als project_data (pariteit met file-save).
-      await saveNewServerProject(name);
+      // Altijd een nieuw project op de server, ook als dit er al een van is.
+      await execute("server.save", { name: project.info.name || "Naamloos project" });
       await loadProjects();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Kon project niet opslaan");
@@ -78,33 +58,18 @@ export function Projects() {
 
   const handleImportVabi = useCallback(async () => {
     try {
-      // Empty file_path → Tauri opens native file dialog filtered on `.vp`.
-      const imported = await invoke<Project>("import_vabi", { filePath: "" });
-      const validated = validateProject(imported);
-      setProject(validated);
+      await execute("project.importVabi");
       navigate("/project");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      // "Geen bestand geselecteerd" is a normal cancel — don't show as error.
-      if (!msg.includes("Geen bestand geselecteerd")) {
-        setError(`Vabi import mislukt: ${msg}`);
-      }
+      if (err instanceof NotNow) return;
+      setError(`Vabi import mislukt: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }, [navigate, setProject]);
+  }, [navigate]);
 
   const handleDuplicate = useCallback(
     async (id: string) => {
       try {
-        const response = await fetchProject(id);
-        // BEWUST formaat-agnostisch (besluit code-review 2026-06-10):
-        // dupliceren is een verbatim byte-kopie van `project_data` — een
-        // envelope blijft een envelope, een legacy kaal project blijft kaal.
-        // Voeg hier GEEN validateProject/parse-stap toe: validateProject
-        // crasht op een envelope (geen `building` op top-level) en zou een
-        // kale legacy-rij onnodig herschrijven. Het doelformaat normaliseert
-        // vanzelf bij de eerstvolgende save van de kopie (envelope-upgrade).
-        const name = `Kopie van ${response.name}`;
-        await createProject(name, response.project_data as ServerProjectData);
+        await execute("server.duplicate", { id });
         await loadProjects();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Kon project niet dupliceren");
@@ -119,7 +84,7 @@ export function Projects() {
         return;
       }
       try {
-        await deleteProject(id);
+        await execute("server.delete", { id });
         await loadProjects();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Kon project niet verwijderen");

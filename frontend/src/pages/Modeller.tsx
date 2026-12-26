@@ -7,6 +7,7 @@ import {
   PropertiesPanel,
 } from "../components/modeller";
 import { useModellerStore } from "../components/modeller/modellerStore";
+import { roomNumber, type WallBoundaryType } from "../components/modeller/types";
 import type { ModellerTool, ModelRoom, ModelWindow, Point2D, Selection } from "../components/modeller";
 import { splitPolygon } from "../components/modeller";
 import { importIfcFile } from "../components/modeller/ifc-import";
@@ -20,14 +21,14 @@ import {
 } from "../lib/deriveRoomGeometry";
 import { ProjectLibraryPanel } from "../components/modeller/ProjectLibraryPanel";
 import { CatalogueBrowserPanel } from "../components/modeller/CatalogueBrowserPanel";
-import { modelToIfcx } from "../components/modeller/ifcx-builder";
 import { renderPdfFirstPage } from "../components/modeller/pdf-underlay";
 import { useToastStore } from "../store/toastStore";
 import { useProjectStore } from "../store/projectStore";
 import { useModellerToolStore } from "../store/modellerToolStore";
 import { useAllConstructions } from "../hooks/useAllConstructions";
-import { openProjectFile, exportIfcEnergy, extractAndLinkConstructions } from "../lib/importExport";
-import type { ProjectResult } from "../types";
+import { asProjectConstruction } from "../lib/copyFromCatalogue";
+import { openProject, exportProjectJson } from "../lib/openProject";
+import { execute, runCommand } from "../lib/screenCommands";
 import type { VentilationTerminalType } from "../types/ventilation";
 import { defaultBblFunction, deriveOverflowRelations } from "../lib/ventilationBalance";
 import { useVentilationBalance } from "../hooks/useVentilationBalance";
@@ -58,9 +59,8 @@ export function Modeller() {
   const project = useProjectStore((s) => s.project);
 
   // Modeller-rooms zijn afgeleid van project.rooms (single source of truth).
-  // useModellerStore.rooms/windows/doors blijven bestaan voor backwards-compat
-  // maar worden niet meer gerenderd. Wanneer de viewer weer editable wordt,
-  // mutateren de handlers `project` (via useProjectStore) i.p.v. de modellerStore.
+  // De getekende ruimten (`model.*`, useModellerStore.rooms) zijn iets anders en worden
+  // niet getoond: wat hier getekend of geïmporteerd wordt staat alleen in het bestand.
   // Real imported geometry (v1.1 thermal import): true room polygons, true-north
   // and per-surface vertices. When present, rooms render from the actual
   // boundary (3a) rotated north-up via true_north_deg (3b). The north arrow and
@@ -86,28 +86,7 @@ export function Modeller() {
   const floorConstructions = useModellerStore((s) => s.floorConstructions);
   const roofConstructions = useModellerStore((s) => s.roofConstructions);
 
-  const addRoom = useModellerStore((s) => s.addRoom);
-  const updateRoom = useModellerStore((s) => s.updateRoom);
-  const removeRoom = useModellerStore((s) => s.removeRoom);
-  const addWindow = useModellerStore((s) => s.addWindow);
-  const updateWindow = useModellerStore((s) => s.updateWindow);
-  const removeWindow = useModellerStore((s) => s.removeWindow);
-  const addDoor = useModellerStore((s) => s.addDoor);
-
-  const setUnderlay = useModellerStore((s) => s.setUnderlay);
-  const assignWallConstructionRaw = useModellerStore((s) => s.assignWallConstruction);
-  const assignFloorConstructionRaw = useModellerStore((s) => s.assignFloorConstruction);
-  const assignRoofConstructionRaw = useModellerStore((s) => s.assignRoofConstruction);
-  const copyFromCatalogue = useModellerStore((s) => s.copyFromCatalogue);
   const wallBoundaryTypes = useModellerStore((s) => s.wallBoundaryTypes);
-  const assignWallBoundaryType = useModellerStore((s) => s.assignWallBoundaryType);
-
-  const importModel = useModellerStore((s) => s.importModel);
-  const importProjectConstructions = useModellerStore(
-    (s) => s.importProjectConstructions,
-  );
-  const undo = useModellerStore((s) => s.undo);
-  const redo = useModellerStore((s) => s.redo);
 
   // -- Ventilatiebalans --
   // Gedeelde state + handlers via `useVentilationBalance` — zelfde hook als
@@ -121,8 +100,6 @@ export function Modeller() {
     changeOccupancy: handleChangeVentOccupancy,
     setSystem: setVentilationSystem,
   } = useVentilationBalance();
-  const addVentilationTerminal = useProjectStore((s) => s.addVentilationTerminal);
-  const updateVentilationRoom = useProjectStore((s) => s.updateVentilationRoom);
 
   // Laag-zichtbaarheid (toggle-chips). `null` = ventilatie-mode niet actief →
   // de hele ventilatie-laag is verborgen in de canvas.
@@ -166,7 +143,7 @@ export function Modeller() {
         "positionMm" in placement
           ? { positionMm: placement.positionMm }
           : { wallIndex: placement.wallIndex, offsetMm: placement.offsetMm };
-      addVentilationTerminal({
+      runCommand("terminal.add", {
         roomId,
         type,
         source: "manual",
@@ -177,7 +154,8 @@ export function Modeller() {
       // ze in de opgeslagen sidecar landen (en niet alleen runtime-afgeleid zijn).
       const room = project.rooms.find((r) => r.id === roomId);
       if (room && !ventilation.rooms[roomId]) {
-        updateVentilationRoom(roomId, {
+        runCommand("ventilationBalance.updateRoom", {
+          id: roomId,
           ventilationFunction: defaultBblFunction(String(room.function)),
           requiredSupplyDm3s: vr?.requiredSupplyDm3s ?? 0,
           requiredExhaustDm3s: vr?.requiredExhaustDm3s ?? 0,
@@ -188,7 +166,7 @@ export function Modeller() {
         "success",
       );
     },
-    [ventilationRooms, addVentilationTerminal, updateVentilationRoom, project.rooms, ventilation.rooms, addToast],
+    [ventilationRooms, project.rooms, ventilation.rooms, addToast],
   );
 
   // IFC wall type review dialog state
@@ -201,33 +179,28 @@ export function Modeller() {
 
   // Auto-copy-on-assign: when assigning a catalogue entry, copy it to the
   // project library first and assign the project copy.
-  const resolveProjectId = useCallback(
-    (entryId: string | null): string | null => {
-      if (!entryId) return null;
-      if (entryId.startsWith("proj-")) return entryId;
-      // It's a catalogue entry — find it and copy to project
-      const entry = allConstructionEntries.find((e) => e.id === entryId);
-      if (!entry?.layers?.length) return entryId; // No layers (e.g. glazing) — assign directly
-      return copyFromCatalogue(entry);
+  const assign = useCallback(
+    async (place: { roomId: string; part: "wall" | "floor" | "roof"; wallIndex?: number }, entryId: string | null) => {
+      try {
+        const known = useModellerStore.getState().projectConstructions.some((c) => c.id === entryId);
+        const entry = known ? undefined : allConstructionEntries.find((e) => e.id === entryId);
+        // Without layers (e.g. glazing) it is assigned directly.
+        const construction = entry?.layers?.length
+          ? ((await execute("construction.add", asProjectConstruction(entry))) as { id: string }).id
+          : entryId;
+        await execute("model.assign", { ...place, construction });
+      } catch (err) {
+        addToast(err instanceof Error ? err.message : String(err), "error");
+      }
     },
-    [allConstructionEntries, copyFromCatalogue],
+    [allConstructionEntries, addToast],
   );
-
-  const assignWallConstruction = useCallback(
-    (roomId: string, wallIndex: number, entryId: string | null) =>
-      assignWallConstructionRaw(roomId, wallIndex, resolveProjectId(entryId)),
-    [assignWallConstructionRaw, resolveProjectId],
-  );
-  const assignFloorConstruction = useCallback(
-    (roomId: string, entryId: string | null) =>
-      assignFloorConstructionRaw(roomId, resolveProjectId(entryId)),
-    [assignFloorConstructionRaw, resolveProjectId],
-  );
-  const assignRoofConstruction = useCallback(
-    (roomId: string, entryId: string | null) =>
-      assignRoofConstructionRaw(roomId, resolveProjectId(entryId)),
-    [assignRoofConstructionRaw, resolveProjectId],
-  );
+  const assignWallConstruction = (roomId: string, wallIndex: number, entryId: string | null) =>
+    void assign({ roomId, part: "wall", wallIndex }, entryId);
+  const assignFloorConstruction = (roomId: string, entryId: string | null) => void assign({ roomId, part: "floor" }, entryId);
+  const assignRoofConstruction = (roomId: string, entryId: string | null) => void assign({ roomId, part: "roof" }, entryId);
+  const assignWallBoundaryType = (roomId: string, wallIndex: number, boundary: WallBoundaryType) =>
+    runCommand("model.assign", { roomId, part: "wall", wallIndex, boundary });
   const catalogueUValues = useMemo(() => {
     const map: Record<string, number> = {};
     for (const e of allConstructionEntries) {
@@ -267,36 +240,74 @@ export function Modeller() {
 
   // --- Handlers ---
 
-  const handleAddRoom = useCallback(
-    (polygon: Point2D[]) => {
-      const id = addRoom({
-        name: "Nieuwe ruimte",
-        function: "custom",
-        polygon,
-        floor: activeFloor,
-        height: 2600,
-      });
-      setSelection({ type: "room", roomId: id });
-      setTool("select");
-      addToast(`Ruimte ${id} aangemaakt`, "success");
+  /** Alleen een getekende ruimte heeft een vorm om te veranderen; de andere volgen uit de vertrekken van het project. */
+  const isDrawn = useCallback(
+    (...ids: string[]) => {
+      const drawn = useModellerStore.getState().rooms;
+      if (ids.every((id) => drawn.some((r) => r.id === id))) return true;
+      addToast("Deze ruimte volgt uit het project. Pas hem aan bij Vertrekken.", "info");
+      return false;
     },
-    [addRoom, activeFloor, addToast],
+    [addToast],
+  );
+
+  /** De buren op dezelfde verdieping die na het verdwijnen van een ruimte punten te veel hebben. */
+  const cleanedNeighbours = useCallback((floor: number, ...gone: string[]) =>
+    useModellerStore.getState().rooms
+      .filter((r) => !gone.includes(r.id) && r.floor === floor)
+      .map((r) => ({ before: r, id: r.id, polygon: removeCollinearVertices(r.polygon) }))
+      .filter((r) => r.polygon.length < r.before.polygon.length)
+      .map(({ id, polygon }) => ({ id, polygon })), []);
+
+  /** Verander getekende ruimten in één stap; geeft de id's van de nieuwe. */
+  const changeRooms = useCallback(
+    async (change: { remove?: string[]; add?: Omit<ModelRoom, "id">[]; update?: Partial<ModelRoom>[] }) => {
+      try {
+        return ((await execute("model.changeRooms", change)) as { ids: string[] }).ids;
+      } catch (err) {
+        addToast(err instanceof Error ? err.message : String(err), "error");
+        return null;
+      }
+    },
+    [addToast],
+  );
+
+  const updateRoom = useCallback(
+    (id: string, updates: Partial<Omit<ModelRoom, "id">>) => {
+      if (!isDrawn(id)) return;
+      const fields = Object.fromEntries(Object.entries(updates).map(([name, value]) => [name, value ?? null]));
+      runCommand("model.updateRoom", { id, ...fields });
+    },
+    [isDrawn],
+  );
+
+  const handleAddRoom = useCallback(
+    async (polygon: Point2D[]) => {
+      const ids = await changeRooms({ add: [{ name: "Nieuwe ruimte", function: "custom", polygon, floor: activeFloor, height: 2600 }] });
+      if (!ids) return;
+      setSelection({ type: "room", roomId: ids[0]! });
+      setTool("select");
+      addToast(`Ruimte ${ids[0]} aangemaakt`, "success");
+    },
+    [changeRooms, activeFloor, setTool, addToast],
   );
 
   const handleAddWindow = useCallback(
     (roomId: string, wallIndex: number, offset: number, width: number) => {
-      addWindow({ roomId, wallIndex, offset, width });
+      if (!isDrawn(roomId)) return;
+      runCommand("model.addWindow", { roomId, wallIndex, offset, width });
       addToast("Raam geplaatst", "success");
     },
-    [addWindow, addToast],
+    [isDrawn, addToast],
   );
 
   const handleAddDoor = useCallback(
     (roomId: string, wallIndex: number, offset: number, width: number) => {
-      addDoor({ roomId, wallIndex, offset, width, swing: "left" });
+      if (!isDrawn(roomId)) return;
+      runCommand("model.addDoor", { roomId, wallIndex, offset, width, swing: "left" });
       addToast("Deur geplaatst", "success");
     },
-    [addDoor, addToast],
+    [isDrawn, addToast],
   );
 
   const handleMoveRoom = useCallback(
@@ -322,95 +333,86 @@ export function Modeller() {
     [rooms, updateRoom],
   );
 
+  /** Het canvas kent een raam aan zijn plaats. */
+  const windowAt = useCallback(
+    (roomId: string, wallIndex: number, offset: number) =>
+      isDrawn(roomId)
+        ? useModellerStore.getState().windows.find((w) => w.roomId === roomId && w.wallIndex === wallIndex && Math.abs(w.offset - offset) < 1)?.id
+        : undefined,
+    [isDrawn],
+  );
+
   const handleUpdateWindow = useCallback(
     (roomId: string, wallIndex: number, offset: number, updates: Partial<{ offset: number; width: number }>) => {
-      updateWindow(roomId, wallIndex, offset, updates);
+      const id = windowAt(roomId, wallIndex, offset);
+      if (id) runCommand("model.updateWindow", { id, ...updates });
     },
-    [updateWindow],
+    [windowAt],
   );
 
   const handleRemoveRoom = useCallback(
-    (id: string) => {
-      // Clean up collinear vertices on same-floor neighbours after removal
+    async (id: string) => {
       const removed = rooms.find((r) => r.id === id);
-      removeRoom(id);
-      if (removed) {
-        const neighbours = rooms.filter((r) => r.id !== id && r.floor === removed.floor);
-        for (const nb of neighbours) {
-          const cleaned = removeCollinearVertices(nb.polygon);
-          if (cleaned.length < nb.polygon.length) {
-            updateRoom(nb.id, { polygon: cleaned });
-          }
-        }
-      }
+      if (!removed || !isDrawn(id)) return;
+      if (!(await changeRooms({ remove: [id], update: cleanedNeighbours(removed.floor, id) }))) return;
       if (selectedRoomId === id) setSelection(null);
       addToast("Ruimte verwijderd", "info");
     },
-    [rooms, removeRoom, updateRoom, selectedRoomId, addToast],
+    [rooms, isDrawn, changeRooms, cleanedNeighbours, selectedRoomId, addToast],
   );
 
   const handleRemoveWindow = useCallback(
     (roomId: string, wallIndex: number, offset: number) => {
-      removeWindow(roomId, wallIndex, offset);
+      const id = windowAt(roomId, wallIndex, offset);
+      if (!id) return;
+      runCommand("model.removeWindow", { id });
       setSelection(selectedRoomId ? { type: "room", roomId: selectedRoomId } : null);
       addToast("Raam verwijderd", "info");
     },
-    [removeWindow, selectedRoomId, addToast],
+    [windowAt, selectedRoomId, addToast],
   );
 
   const handleSplitRoom = useCallback(
-    (roomId: string, edgeA: number, tA: number, edgeB: number, tB: number, intermediatePoints?: Point2D[]) => {
+    async (roomId: string, edgeA: number, tA: number, edgeB: number, tB: number, intermediatePoints?: Point2D[]) => {
       const room = rooms.find((r) => r.id === roomId);
-      if (!room) return;
+      if (!room || !isDrawn(roomId)) return;
       const result = splitPolygon(room.polygon, edgeA, tA, edgeB, tB, intermediatePoints);
       if (!result) {
         addToast("Splitsen mislukt — probeer twee verschillende wanden", "info");
         return;
       }
-      const [poly1, poly2] = result;
-      // Remove original room, add two new ones
-      removeRoom(roomId);
-      const id1 = addRoom({ name: room.name, function: room.function, polygon: poly1, floor: room.floor, height: room.height });
-      addRoom({ name: `${room.name} (2)`, function: room.function, polygon: poly2, floor: room.floor, height: room.height });
-      setSelection({ type: "room", roomId: id1 });
+      const same = { function: room.function, floor: room.floor, height: room.height };
+      const ids = await changeRooms({
+        remove: [roomId],
+        add: [{ ...same, name: room.name, polygon: result[0] }, { ...same, name: `${room.name} (2)`, polygon: result[1] }],
+      });
+      if (!ids) return;
+      setSelection({ type: "room", roomId: ids[0]! });
       addToast("Ruimte gesplitst", "success");
     },
-    [rooms, removeRoom, addRoom, addToast],
+    [rooms, isDrawn, changeRooms, addToast],
   );
 
   const handleMergeRooms = useCallback(
-    (roomIdA: string, wallA: number, roomIdB: string, wallB: number) => {
+    async (roomIdA: string, wallA: number, roomIdB: string, wallB: number) => {
       const rA = rooms.find((r) => r.id === roomIdA);
       const rB = rooms.find((r) => r.id === roomIdB);
-      if (!rA || !rB) return;
+      if (!rA || !rB || !isDrawn(roomIdA, roomIdB)) return;
       const merged = mergePolygons(rA.polygon, wallA, rB.polygon, wallB);
       if (!merged) {
         addToast("Samenvoegen mislukt — controleer de gedeelde wand", "info");
         return;
       }
-      removeRoom(roomIdA);
-      removeRoom(roomIdB);
-      const id = addRoom({
-        name: rA.name,
-        function: rA.function,
-        polygon: merged,
-        floor: rA.floor,
-        height: Math.max(rA.height, rB.height),
+      const ids = await changeRooms({
+        remove: [roomIdA, roomIdB],
+        add: [{ name: rA.name, function: rA.function, polygon: merged, floor: rA.floor, height: Math.max(rA.height, rB.height) }],
+        update: cleanedNeighbours(rA.floor, roomIdA, roomIdB),
       });
-      // Clean up collinear vertices on same-floor neighbours
-      const neighbours = rooms.filter(
-        (r) => r.id !== roomIdA && r.id !== roomIdB && r.floor === rA.floor,
-      );
-      for (const nb of neighbours) {
-        const cleaned = removeCollinearVertices(nb.polygon);
-        if (cleaned.length < nb.polygon.length) {
-          updateRoom(nb.id, { polygon: cleaned });
-        }
-      }
-      setSelection({ type: "room", roomId: id });
+      if (!ids) return;
+      setSelection({ type: "room", roomId: ids[0]! });
       addToast("Ruimten samengevoegd", "success");
     },
-    [rooms, removeRoom, addRoom, updateRoom, addToast],
+    [rooms, isDrawn, changeRooms, cleanedNeighbours, addToast],
   );
 
   const handleImportPdf = useCallback(() => {
@@ -428,7 +430,7 @@ export function Modeller() {
           addToast(`PDF "${file.name}" wordt gerenderd...`, "info");
           const { dataUrl, width, height } = await renderPdfFirstPage(file);
           const scale = 10; // px → mm
-          setUnderlay({
+          runCommand("model.setUnderlay", {
             dataUrl,
             fileName: file.name,
             x: 0, y: 0,
@@ -457,7 +459,7 @@ export function Modeller() {
         const img = new Image();
         img.onload = () => {
           const scale = 10;
-          setUnderlay({
+          runCommand("model.setUnderlay", {
             dataUrl,
             fileName: file.name,
             x: 0, y: 0,
@@ -474,7 +476,7 @@ export function Modeller() {
       reader.readAsDataURL(file);
     };
     input.click();
-  }, [setUnderlay, addToast]);
+  }, [addToast]);
 
   const handleImportDwg = useCallback(() => {
     addToast("DWG import wordt binnenkort beschikbaar. Gebruik een afbeelding (PNG/JPG) als onderlegger.", "info");
@@ -483,100 +485,25 @@ export function Modeller() {
   const handleImportIfc = useCallback(() => {
     if (isTauri()) {
       // Native mode: use file dialog + sidecar
-      _handleImportIfcNative(addToast, importModel, importProjectConstructions, setIfcWallTypes, assignWallBoundaryType, setIsImporting);
+      void _handleImportIfcNative(addToast, setIfcWallTypes, setIsImporting);
     } else {
       // Web mode: server-side Python pipeline with web-ifc fallback
-      _handleImportIfcWeb(addToast, importModel, setIfcWallTypes, assignWallBoundaryType, setIsImporting);
-    }
-  }, [addToast, importModel, importProjectConstructions, assignWallBoundaryType]);
-
-  const handleExportIfc = useCallback(() => {
-    const state = useModellerStore.getState();
-    if (state.rooms.length === 0) {
-      addToast("Geen ruimten om te exporteren", "info");
-      return;
-    }
-
-    const projectName = useProjectStore.getState().project.info.name || "Model";
-
-    try {
-      const doc = modelToIfcx(state.rooms, state.windows, state.doors, {
-        projectName,
-        author: "Open Heatloss Studio",
-      });
-
-      const json = JSON.stringify(doc, null, 2);
-      const blob = new Blob([json], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-
-      const safeName = projectName.replace(/[^a-zA-Z0-9_\-\s]/g, "").trim() || "model";
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${safeName}.ifcx`;
-      a.click();
-      URL.revokeObjectURL(url);
-
-      addToast(`IFCX export "${safeName}.ifcx" gedownload`, "success");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      addToast(`IFCX export mislukt: ${msg}`, "error");
+      _handleImportIfcWeb(addToast, setIfcWallTypes, setIsImporting);
     }
   }, [addToast]);
 
-  const handleExportJson = useCallback(() => {
-    const { project, result } = useProjectStore.getState();
-    exportIfcEnergy(project, result as ProjectResult | null);
-    addToast("Project geexporteerd als .ifcenergy", "success");
-  }, [addToast]);
+  const handleExportJson = useCallback(() => void exportProjectJson(), []);
 
-  const handleImportJson = useCallback(() => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".ifcenergy,.json,.isso51.json";
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const imported = openProjectFile(reader.result as string);
-
-          // Thermal import detected — redirect to wizard
-          if (imported.type === "thermal") {
-            sessionStorage.setItem("thermalImportJson", imported.rawJson);
-            navigate("/import/thermal");
-            addToast("Thermal import gedetecteerd — wizard geopend", "info");
-            return;
-          }
-
-          // Regular project import — thread norm + ISSO 53 sidecars mee.
-          extractAndLinkConstructions(imported.project);
-          useProjectStore.getState().setProject(imported.project, {
-            norm: imported.norm,
-            isso53Building: imported.isso53?.building,
-            isso53Rooms: imported.isso53?.rooms,
-            sharedExtra: imported.sharedExtra,
-            ventilation: imported.ventilation,
-          });
-          if (imported.result) {
-            useProjectStore.getState().setResult(imported.result);
-          }
-          addToast(`Project "${imported.project.info.name || file.name}" geladen`, "success");
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          addToast(`Import mislukt: ${msg}`, "error");
-        }
-      };
-      reader.readAsText(file);
-    };
-    input.click();
-  }, [addToast, navigate]);
+  const handleImportJson = useCallback(async () => {
+    const route = await openProject();
+    if (route) navigate(route);
+  }, [navigate]);
 
   const handleClearView = useCallback(() => {
-    importModel([], [], []);
+    runCommand("model.clear");
     setSelection(null);
     addToast("Beeld geleegd", "info");
-  }, [importModel, addToast]);
+  }, [addToast]);
 
   const handleFitView = useCallback(() => {
     setFitViewTrigger((n) => n + 1);
@@ -588,8 +515,8 @@ export function Modeller() {
       const tag = (e.target as HTMLElement).tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
-      if (e.ctrlKey && e.key === "z") { e.preventDefault(); undo(); return; }
-      if (e.ctrlKey && e.key === "y") { e.preventDefault(); redo(); return; }
+      // Ctrl+Z, Ctrl+Y and the like are for the whole app (AppShell).
+      if (e.ctrlKey || e.metaKey) return;
 
       if (e.key === "Escape") { setTool("select"); setSelection(null); return; }
 
@@ -608,19 +535,19 @@ export function Modeller() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [undo, redo, selection, handleRemoveRoom, handleRemoveWindow]);
+  }, [selection, setTool, handleRemoveRoom, handleRemoveWindow]);
 
   // IFC wall type review handlers
   const handleImportWallTypes = useCallback(
     (constructions: Omit<import("../components/modeller/types").ProjectConstruction, "id">[]) => {
-      importProjectConstructions(constructions);
+      runCommand("construction.addAll", { constructions });
       setIfcWallTypes(null);
       addToast(
         `${constructions.length} constructie(s) geimporteerd als projectconstructie`,
         "success",
       );
     },
-    [importProjectConstructions, addToast],
+    [addToast],
   );
 
   const handleCancelWallTypes = useCallback(() => {
@@ -633,7 +560,6 @@ export function Modeller() {
       "modeller:import-dwg": handleImportDwg,
       "modeller:import-pdf": handleImportPdf,
       "modeller:import-ifc": handleImportIfc,
-      "modeller:export-ifc": handleExportIfc,
       "modeller:import-json": handleImportJson,
       "modeller:export-json": handleExportJson,
       "modeller:clear-view": handleClearView,
@@ -648,7 +574,7 @@ export function Modeller() {
         window.removeEventListener(event, handler);
       }
     };
-  }, [handleImportDwg, handleImportPdf, handleImportIfc, handleExportIfc, handleImportJson, handleExportJson, handleClearView, handleFitView]);
+  }, [handleImportDwg, handleImportPdf, handleImportIfc, handleImportJson, handleExportJson, handleClearView, handleFitView]);
 
   return (
     <div className="flex h-full flex-col">
@@ -677,10 +603,7 @@ export function Modeller() {
 
         {/* Center: 2D/3D canvas area.
             Rooms/windows/doors zijn afgeleid van project.rooms (calc-data).
-            Edit-handlers blijven gewired (no-ops voor display nu, omdat modellerStore-mutaties
-            niet meer zichtbaar zijn) — bij latere editable-iteratie worden ze omgezet
-            naar project-mutaties. Een kleine "Read-only viewer"-badge maakt de
-            huidige status duidelijk voor de gebruiker. */}
+            De gereedschappen veranderen alleen getekende ruimten (`model.*`). */}
         <div className="relative min-w-0 flex-1">
           {viewMode === "2d" ? (
             <FloorCanvas
@@ -974,7 +897,7 @@ function ProjectBrowser({
                     >
                       {isRoomCollapsed ? "\u25B6" : "\u25BC"}
                     </button>
-                    <span className="font-mono font-medium text-[10px]">{room.id}</span>
+                    <span className="font-mono font-medium text-[10px]">{roomNumber(room)}</span>
                     <span className="truncate flex-1">{room.name}</span>
                     <span className="text-[10px] text-scaffold-gray">{formatArea(area)} m²</span>
                   </div>
@@ -1089,9 +1012,7 @@ function _assignRoomIds(rooms: Omit<ModelRoom, "id">[]): ModelRoom[] {
 async function _processIfcResult(
   result: IfcSidecarResult,
   addToast: (msg: string, type: "success" | "info" | "error") => void,
-  importModel: (rooms: ModelRoom[], windows?: ModelWindow[], doors?: import("../components/modeller/types").ModelDoor[]) => void,
   setIfcWallTypes: (types: IfcWallTypeInfo[] | null) => void,
-  assignBoundaryType?: (roomId: string, wallIndex: number, type: import("../components/modeller/types").WallBoundaryType) => void,
 ) {
   if (result.rooms.length === 0) {
     addToast(
@@ -1140,38 +1061,21 @@ async function _processIfcResult(
       swing: d.swing,
     }));
 
-  importModel(roomsWithIds, mappedWindows, mappedDoors);
-
-  // Apply shared edges as interior boundary types (replaces gap closing).
-  // The server detects shared edges between adjacent rooms separated by
-  // wall thickness — we mark both sides as "interior" so the thermal
-  // calculation uses the correct boundary condition.
-  const assignedInterior = new Set<string>();
-  if (assignBoundaryType && result.sharedEdges?.length > 0) {
-    for (const edge of result.sharedEdges) {
-      const roomA = roomsWithIds[edge.roomAIndex];
-      const roomB = roomsWithIds[edge.roomBIndex];
-      if (roomA && roomB) {
-        assignBoundaryType(roomA.id, edge.wallAIndex, "interior");
-        assignBoundaryType(roomB.id, edge.wallBIndex, "interior");
-        assignedInterior.add(`${roomA.id}:${edge.wallAIndex}`);
-        assignedInterior.add(`${roomB.id}:${edge.wallBIndex}`);
-      }
-    }
-    addToast(`${result.sharedEdges.length} gedeelde wanden gedetecteerd`, "info");
+  // Every wall is "exterior", so nobody has to assign them all by hand, and the edges
+  // that two rooms share are "interior" on both sides (replaces gap closing): then the
+  // thermal calculation uses the correct boundary condition.
+  const boundaries: Record<string, WallBoundaryType> = {};
+  for (const room of roomsWithIds) room.polygon.forEach((_, wall) => (boundaries[`${room.id}:${wall}`] = "exterior"));
+  for (const edge of result.sharedEdges ?? []) {
+    const roomA = roomsWithIds[edge.roomAIndex];
+    const roomB = roomsWithIds[edge.roomBIndex];
+    if (!roomA || !roomB) continue;
+    boundaries[`${roomA.id}:${edge.wallAIndex}`] = "interior";
+    boundaries[`${roomB.id}:${edge.wallBIndex}`] = "interior";
   }
-
-  // Default all non-interior edges to "exterior" so users don't have to
-  // manually assign every wall after IFC import.
-  if (assignBoundaryType) {
-    for (const room of roomsWithIds) {
-      for (let wi = 0; wi < room.polygon.length; wi++) {
-        const key = `${room.id}:${wi}`;
-        if (!assignedInterior.has(key)) {
-          assignBoundaryType(room.id, wi, "exterior");
-        }
-      }
-    }
+  await execute("model.import", { rooms: roomsWithIds, windows: mappedWindows, doors: mappedDoors, boundaries });
+  if (result.sharedEdges?.length > 0) {
+    addToast(`${result.sharedEdges.length} gedeelde wanden gedetecteerd`, "info");
   }
 
   const parts = [`${result.stats.spacesImported} ruimten`];
@@ -1213,10 +1117,7 @@ async function _processIfcResult(
 /** Native (Tauri) IFC import via Python sidecar. */
 async function _handleImportIfcNative(
   addToast: (msg: string, type: "success" | "info" | "error") => void,
-  importModel: (rooms: ModelRoom[], windows?: ModelWindow[], doors?: import("../components/modeller/types").ModelDoor[]) => void,
-  _importProjectConstructions: (constructions: Omit<import("../components/modeller/types").ProjectConstruction, "id">[]) => void,
   setIfcWallTypes: (types: IfcWallTypeInfo[] | null) => void,
-  assignBoundaryType: (roomId: string, wallIndex: number, type: import("../components/modeller/types").WallBoundaryType) => void,
   setIsImporting: (v: boolean) => void,
 ) {
   try {
@@ -1231,7 +1132,7 @@ async function _handleImportIfcNative(
     setIsImporting(true);
     // Pass empty string — Rust command opens native file dialog
     const result: IfcSidecarResult = await backend.importIfc("");
-    await _processIfcResult(result, addToast, importModel, setIfcWallTypes, assignBoundaryType);
+    await _processIfcResult(result, addToast, setIfcWallTypes);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (message.includes("Geen bestand geselecteerd")) return;
@@ -1244,9 +1145,7 @@ async function _handleImportIfcNative(
 /** Web IFC import — tries server-side Python pipeline first, falls back to web-ifc. */
 function _handleImportIfcWeb(
   addToast: (msg: string, type: "success" | "info" | "error") => void,
-  importModel: (rooms: ModelRoom[], windows?: ModelWindow[], doors?: import("../components/modeller/types").ModelDoor[]) => void,
   setIfcWallTypes: (types: IfcWallTypeInfo[] | null) => void,
-  assignBoundaryType: (roomId: string, wallIndex: number, type: import("../components/modeller/types").WallBoundaryType) => void,
   setIsImporting: (v: boolean) => void,
 ) {
   const input = document.createElement("input");
@@ -1262,7 +1161,7 @@ function _handleImportIfcWeb(
     // Try server-side import first (same Python pipeline as Tauri sidecar).
     try {
       const result = await importIfcServer(file);
-      await _processIfcResult(result, addToast, importModel, setIfcWallTypes, assignBoundaryType);
+      await _processIfcResult(result, addToast, setIfcWallTypes);
       return;
     } catch (serverErr) {
       const msg = serverErr instanceof Error ? serverErr.message : String(serverErr);
@@ -1285,7 +1184,7 @@ function _handleImportIfcWeb(
       }
 
       const roomsWithIds = _assignRoomIds(result.rooms);
-      importModel(roomsWithIds);
+      await execute("model.import", { rooms: roomsWithIds });
 
       addToast(`${result.stats.spacesImported} ruimten geimporteerd uit "${file.name}"`, "success");
 

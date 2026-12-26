@@ -31,13 +31,6 @@ interface SaveStatusStore {
   lastSavedAt: number | null;
   /** Detail van de laatste fout (alleen bij status "error"). */
   errorDetail: string | null;
-  /**
-   * Retry-callback, geregistreerd door `useAutoSave` zodat de StatusBar een
-   * mislukte save direct opnieuw kan triggeren zonder op de debounce of het
-   * online-event te wachten.
-   */
-  retryHandler: (() => void) | null;
-
   setSaving: () => void;
   setSaved: () => void;
   setOffline: () => void;
@@ -45,16 +38,12 @@ interface SaveStatusStore {
   setConflict: () => void;
   /** Terug naar idle — bij project-wissel / nieuw project. */
   resetStatus: () => void;
-  registerRetryHandler: (handler: (() => void) | null) => void;
-  /** Trigger een handmatige retry (no-op zonder geregistreerde handler). */
-  retry: () => void;
 }
 
-export const useSaveStatusStore = create<SaveStatusStore>()((set, get) => ({
+export const useSaveStatusStore = create<SaveStatusStore>()((set) => ({
   status: "idle",
   lastSavedAt: null,
   errorDetail: null,
-  retryHandler: null,
 
   setSaving: () => set({ status: "saving", errorDetail: null }),
   setSaved: () =>
@@ -63,8 +52,4 @@ export const useSaveStatusStore = create<SaveStatusStore>()((set, get) => ({
   setError: (detail) => set({ status: "error", errorDetail: detail }),
   setConflict: () => set({ status: "conflict", errorDetail: null }),
   resetStatus: () => set({ status: "idle", errorDetail: null }),
-  registerRetryHandler: (handler) => set({ retryHandler: handler }),
-  retry: () => {
-    get().retryHandler?.();
-  },
 }));

@@ -7,6 +7,7 @@
     "files": "Bestanden",
     "shortcuts": "Sneltoetsen",
     "plugins": "Invoegtoepassingen",
+    "ai": "Verbinden met AI",
     "about": "Over"
   },
   "general": {
@@ -62,5 +63,25 @@
     "framework": "Framework",
     "license": "Licentie",
     "description": "Warmteverliesberekening volgens ISSO 51:2023. Beschikbaar als web app, desktop app (Tauri) en rekenbibliotheek."
+  },
+  "ai": {
+    "text": "Claude, Codex of een andere AI-assistent kan alles doen wat jij in deze app kunt, en jij ziet het gebeuren.",
+    "allow": "AI mag deze app bedienen",
+    "launcher": "Dit regel je in de OpenAEC-launcher, voor al je apps op één plek.",
+    "whenClosed": "Als de app dicht is",
+    "launch": "De app starten",
+    "headless": "Zonder venster werken",
+    "error": "Niets doen",
+    "readFolder": "Mag openen uit",
+    "writeFolder": "Mag opslaan in",
+    "documents": "Documenten (standaard)",
+    "choose": "Kiezen…",
+    "connect": "Zeg dit tegen je AI-assistent",
+    "say": "Koppel jezelf aan Open Heatloss Studio. Voer dit uit: {{- command}}",
+    "json": "Andere assistent: zet dit in de instellingen (mcpServers)",
+    "copy": "Kopiëren",
+    "copied": "Gekopieerd",
+    "browser": "Verbinden met AI werkt in de desktop-app.",
+    "failed": "Dat is niet gelukt: {{error}}"
   }
 }

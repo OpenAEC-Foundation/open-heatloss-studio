@@ -1,20 +1,23 @@
 //! ISSO 51 Tauri v2 desktop application.
 
 pub mod commands;
+mod openaec_agent;
+mod openaec_update;
 pub mod reports;
+pub mod tool;
 
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 use tauri_plugin_fs::FsExt;
 
 /// Tauri command: returns the file path passed as argv[1] when the app was
-/// launched via a file association (double-click .ifcenergy in Explorer).
+/// launched via a file association (double-click .ifcx in Explorer).
 /// Returns None when launched without a file or when the arg doesn't look
 /// like a supported project path.
 ///
 /// Het resultaat verruimt in `run()` de fs-scope van de webview
 /// (`allow_file`), dus de validatie is bewust strikt:
 ///   - alleen extensies die de open-file-flow (`AppShell` →
-///     `openProjectFile`) daadwerkelijk afhandelt: `.ifcenergy` en
+///     `file.open`) daadwerkelijk afhandelt: `.ifcx`, `.ifcenergy` en
 ///     `.json`-varianten (`.isso51.json`, legacy `.heatloss.json`),
 ///     case-insensitive;
 ///   - alleen een bestaand, regulier bestand — geen directory of
@@ -23,13 +26,10 @@ use tauri_plugin_fs::FsExt;
 fn launched_with_file() -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
     // argv[0] is the exe path; argv[1] (when present) from a file-association
-    // is the absolute path the OS handed us. Skip flags (start with '-' or '/').
+    // is the absolute path the OS handed us. On Linux and macOS that starts with '/'.
     for arg in args.iter().skip(1) {
-        if arg.starts_with('-') || arg.starts_with('/') {
-            continue;
-        }
         let lower = arg.to_lowercase();
-        let supported = lower.ends_with(".ifcenergy") || lower.ends_with(".json");
+        let supported = [".ifcx", ".ifcenergy", ".json"].iter().any(|kind| lower.ends_with(kind));
         if !supported {
             continue;
         }
@@ -43,23 +43,36 @@ fn launched_with_file() -> Option<String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // As an AppImage the app is one file, and so its command line too.
+    if let Some(code) = openaec_command::cli::hand_over(tool::APP) {
+        std::process::exit(code)
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(openaec_agent::AgentState::default())
+        .manage(openaec_update::Ready::default())
         .invoke_handler(tauri::generate_handler![
+            openaec_agent::agent_start,
+            openaec_agent::agent_reply,
+            openaec_agent::agent_front,
+            openaec_agent::agent_info,
+            openaec_agent::agent_settings,
+            openaec_agent::agent_folders,
+            openaec_agent::document_read,
+            openaec_agent::document_save,
+            openaec_agent::host_read,
+            openaec_agent::host_write,
+            openaec_agent::host_call,
+            openaec_update::update_check,
+            openaec_update::update_prepare,
+            openaec_update::update_now,
             commands::calculate,
             commands::calculate_v2,
-            commands::get_schema,
             commands::import_ifc,
-            commands::import_vabi,
-            commands::simplified_cooling,
-            commands::tojuli_calculate,
-            commands::compute_beng,
-            commands::import_uniec3,
             launched_with_file,
-            reports::generate_report_pdf,
-            reports::generate_report_pdf_bytes,
         ])
         .setup(|app| {
             // Emit `open-file` event on startup if argv carries a project
@@ -84,6 +97,11 @@ pub fn run() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running ISSO 51 application");
+        .build(tauri::generate_context!())
+        .expect("error while running ISSO 51 application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<openaec_agent::AgentState>().stop();
+            }
+        });
 }

@@ -41,6 +41,8 @@ export interface ProjectConstruction {
 
 export interface ModelRoom {
   id: string;
+  /** What the user sees, such as 0.01. Two people can give out the same one, so nothing points at it. */
+  number?: string;
   name: string;
   /** Room function — kept as generic string so the modeller stays decoupled. */
   function: string;
@@ -54,7 +56,12 @@ export interface ModelRoom {
   temperature?: number;
 }
 
+/** The number of a room to show. A room of an older file has it as its id; a room of the project has none. */
+export const roomNumber = ({ number, id }: Pick<ModelRoom, "id" | "number">): string => number ?? (/^\d+\.\d+$/.test(id) ? id : "");
+
 export interface ModelWindow {
+  /** Hoort erbij zodra het raam in het document staat. */
+  id?: string;
   roomId: string;
   /** Edge index of the room polygon (0 = first edge). */
   wallIndex: number;
@@ -69,6 +76,8 @@ export interface ModelWindow {
 }
 
 export interface ModelDoor {
+  /** Hoort erbij zodra de deur in het document staat. */
+  id?: string;
   roomId: string;
   wallIndex: number;
   offset: number;
@@ -215,3 +224,18 @@ export const DEFAULT_SNAP_SETTINGS: SnapSettings = {
   modes: ["endpoint", "midpoint", "nearest", "perpendicular"],
   gridSize: 100,
 };
+
+/** Onderlegger: een afbeelding onder de tekening. */
+export interface UnderlayImage {
+  dataUrl: string;
+  fileName: string;
+  /** Position in mm (world coordinates). */
+  x: number;
+  y: number;
+  /** Size in mm. */
+  width: number;
+  height: number;
+  opacity: number;
+  rotation: number;
+  locked: boolean;
+}

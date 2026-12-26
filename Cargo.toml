@@ -27,7 +27,8 @@ members = [
 # openaec-reports is een aparte workspace (Rust 2024 edition) die
 # alleen via path-deps wordt benaderd. Excluden voorkomt dat cargo
 # de inner workspace opslokt en met onze 2021 edition probeert te bouwen.
-exclude = ["libs/openaec-reports"]
+# openaec/ komt uit de OpenAEC Blueprint (scripts/take_over.py) en is er ook een.
+exclude = ["libs/openaec-reports", "openaec"]
 
 [workspace.package]
 version = "0.2.0"

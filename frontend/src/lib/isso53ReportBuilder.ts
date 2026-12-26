@@ -9,13 +9,14 @@
  * elke geldige BM Reports JSON. Per norm bouwt de frontend de JSON; het
  * Rust-PDF-renderpad blijft hetzelfde.
  */
-import i18next from "../i18n/config";
+import i18next from "../i18n/instance";
 import type { Project } from "../types";
 import type {
   Isso53BuildingState,
   Isso53RoomState,
 } from "../types/projectV2";
 import type { Isso53ProjectResult } from "../types/isso53Result";
+import { DEFAULT_REPORT, type ReportSections } from "../types/inputs";
 import {
   BOUNDARY_TYPE_LABELS,
   VERTICAL_POSITION_LABELS,
@@ -132,12 +133,14 @@ function lookupIsso53Room(
  * - `result`         — output van `calculate_v2` voor norm `isso53`
  * - `isso53Building` — sidecar gebouw-state (buildingShape, position, …)
  * - `isso53Rooms`    — sidecar per-ruimte state (gebruiksFunctie + ruimteType)
+ * - `toggles`        — wat erin komt; constructies en TO-juli heeft dit rapport niet
  */
 export async function buildIsso53Report(
   project: Project,
   result: Isso53ProjectResult,
   isso53Building: Isso53BuildingState,
   isso53Rooms: Record<string, Isso53RoomState>,
+  toggles: ReportSections = DEFAULT_REPORT,
 ): Promise<Record<string, unknown>> {
   const today = todayIso();
   const projectName =
@@ -225,7 +228,7 @@ export async function buildIsso53Report(
       : {}),
 
     colofon: {
-      enabled: true,
+      enabled: toggles.colofon,
       opdrachtgever_naam: project.info.client ?? "",
       adviseur_bedrijf: "3BM Bouwkunde",
       adviseur_naam: project.info.engineer ?? "",
@@ -250,19 +253,19 @@ export async function buildIsso53Report(
     },
 
     toc: {
-      enabled: true,
+      enabled: toggles.toc,
       title: i18next.t("isso53.report.tocTitle", { defaultValue: "Inhoudsopgave" }),
       max_depth: 2,
     },
 
     sections: [
-      buildUitgangspuntenSection(project, isso53Building),
-      buildGebouwresultatenSection(result),
-      ...(diagrammenSection ? [diagrammenSection] : []),
-      ...buildVertrekkenChapter(project, result, isso53Rooms),
+      ...(toggles.uitgangspunten ? [buildUitgangspuntenSection(project, isso53Building)] : []),
+      ...(toggles.gebouwresultaten ? [buildGebouwresultatenSection(result)] : []),
+      ...(toggles.diagrammen && diagrammenSection ? [diagrammenSection] : []),
+      ...buildVertrekkenChapter(project, result, isso53Rooms, toggles),
     ],
 
-    backcover: { enabled: true },
+    backcover: { enabled: toggles.backcover },
 
     metadata: {
       engine: "isso53-core",
@@ -589,13 +592,15 @@ function buildVertrekkenChapter(
   project: Project,
   result: Isso53ProjectResult,
   isso53Rooms: Record<string, Isso53RoomState>,
+  toggles: ReportSections,
 ): Record<string, unknown>[] {
+  if (!toggles.vertrekkenOverzicht && !toggles.perVertrek) return [];
   const parent: Record<string, unknown> = {
     title: i18next.t("isso53.report.sectionVertrekken", {
       defaultValue: "Vertrekken",
     }),
     level: 1,
-    content: [
+    content: !toggles.vertrekkenOverzicht ? [] : [
       {
         type: "table",
         title: i18next.t("isso53.report.tableRoomsSummary", {
@@ -622,7 +627,7 @@ function buildVertrekkenChapter(
       },
     ],
   };
-  return [parent, ...buildRoomDetailSections(project, result, isso53Rooms)];
+  return [parent, ...(toggles.perVertrek ? buildRoomDetailSections(project, result, isso53Rooms) : [])];
 }
 
 /** Per-vertrek detail-sectie (level 2). */

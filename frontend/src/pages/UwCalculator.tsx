@@ -4,7 +4,6 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { PageHeader } from "../components/layout/PageHeader";
 import { Button } from "../components/ui/Button";
-import { generateReportDirect } from "../lib/reportClient";
 import {
   calculateUw,
   computeGeometry,
@@ -16,7 +15,6 @@ import {
   type UwInput,
   type UwSources,
 } from "../lib/uwCalculation";
-import { buildUwReportData } from "../lib/uwReportBuilder";
 import {
   MANUAL_UW_ID,
   findUwGlazing,
@@ -28,6 +26,8 @@ import { SPACER_LABELS_NL, SPACER_ORDER, spacerPsiG } from "../lib/spacerTable";
 import { useProjectStore } from "../store/projectStore";
 import { useToastStore } from "../store/toastStore";
 import type { Spacer } from "../types/project";
+import { chooseFile } from "../openaec-kit/file";
+import { execute, runCommand } from "../lib/screenCommands";
 
 // ---------- Constanten ----------
 
@@ -64,7 +64,6 @@ export function UwCalculator() {
   const isEditMode = !!editRoomId && !!editConstructionId;
 
   const projectRooms = useProjectStore((s) => s.project.rooms);
-  const updateConstruction = useProjectStore((s) => s.updateConstruction);
   const addToast = useToastStore((s) => s.addToast);
 
   // Geometrie + materiaal
@@ -172,7 +171,9 @@ export function UwCalculator() {
   const handleSave = useCallback(() => {
     if (!isEditMode || !result) return;
     const breakdown = toUwBreakdown(input, result, sources);
-    updateConstruction(editRoomId!, editConstructionId!, {
+    runCommand("element.update", {
+      roomId: editRoomId!,
+      id: editConstructionId!,
       uw_breakdown: breakdown,
       u_value: result.u_w,
     });
@@ -192,7 +193,6 @@ export function UwCalculator() {
     result,
     input,
     sources,
-    updateConstruction,
     editRoomId,
     editConstructionId,
     navigate,
@@ -200,36 +200,20 @@ export function UwCalculator() {
 
   // ---------- Zelfstandig U_w-rapport ----------
 
-  const handleGenerateReport = useCallback(async () => {
+  const handleGenerateReport = async () => {
     if (!result) return;
+    const path = await chooseFile("save", ["pdf"], t("uw.reportName"));
+    if (!path) return;
     setIsGenerating(true);
-    const reportName = t("uw.reportName");
     try {
-      const reportData = await buildUwReportData({
-        name: reportName,
-        input,
-        result,
-        sources,
-      });
-      const blob = await generateReportDirect(reportData);
-
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${reportName}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
+      await execute("report.window", { path, overwrite: true, window: toUwBreakdown(input, result, sources) });
       addToast(t("uw.reportSuccess"), "success");
     } catch (err) {
-      const message = err instanceof Error ? err.message : t("uw.reportError");
-      addToast(`${t("uw.reportFailed")}: ${message}`, "error", 5000);
+      addToast(`${t("uw.reportFailed")}: ${err instanceof Error ? err.message : String(err)}`, "error", 5000);
     } finally {
       setIsGenerating(false);
     }
-  }, [result, input, sources, addToast, t]);
+  };
 
   // Spacer-keuze vult Ψ_g (en kantelt terug naar tabel-modus).
   const handleSpacerChange = (next: Spacer) => {
@@ -311,13 +295,7 @@ export function UwCalculator() {
       (c) => c.id === editConstructionId,
     );
     if (!element) {
-      // Geen match. De store kan nog hydrateren (persist is asynchroon) →
-      // pas een fout melden zodra de hydratie afgerond is, anders re-runt
-      // het effect zodra `projectRooms` gevuld raakt en vindt het alsnog.
-      if (
-        !hasReportedInvalidRef.current &&
-        useProjectStore.persist.hasHydrated()
-      ) {
+      if (!hasReportedInvalidRef.current) {
         hasReportedInvalidRef.current = true;
         addToast(t("uw.invalidEditParams"), "error", 5000);
         navigate("/constructies");

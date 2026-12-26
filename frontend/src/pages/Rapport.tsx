@@ -13,9 +13,12 @@
 import { useCallback, useRef, useState } from "react";
 
 import RapportOpmaakDialog from "../components/rapport/RapportOpmaakDialog";
-import { useReportStore, type ReportSections } from "../store/reportStore";
+import { useReportOptions, useReportStore } from "../store/reportStore";
+import { DEFAULT_REPORT, type ReportSections } from "../types/inputs";
 import { useProjectStore } from "../store/projectStore";
 import { useToastStore } from "../store/toastStore";
+import { runCommand } from "../lib/screenCommands";
+import type { ProjectInfo } from "../types";
 
 /** Volgorde + labels van sectie-toggles in het opties-paneel. */
 const SECTION_LABELS: ReadonlyArray<readonly [keyof ReportSections, string]> = [
@@ -31,34 +34,23 @@ const SECTION_LABELS: ReadonlyArray<readonly [keyof ReportSections, string]> = [
   ["backcover", "Backcover"],
 ];
 
+const { pageSize: _, orientation: __, ...DEFAULT_SECTIONS } = DEFAULT_REPORT;
+
 const MAX_COVER_IMAGE_SIZE = 2 * 1024 * 1024; // 2 MB
+
+const updateProjectInfo = (partial: Partial<ProjectInfo>) => runCommand("project.update", { ...partial });
 
 export function Rapport() {
   const pdfBlobUrl = useReportStore((s) => s.pdfBlobUrl);
   const generatedAt = useReportStore((s) => s.generatedAt);
   const result = useProjectStore((s) => s.result);
+  const outdated = useProjectStore((s) => s.resultOutdated);
   const project = useProjectStore((s) => s.project);
   const [optionsOpen, setOptionsOpen] = useState(true);
   const [opmaakOpen, setOpmaakOpen] = useState(false);
-  const updateProject = useProjectStore((s) => s.updateProject);
-  const sections = useReportStore((s) => s.sections);
-  const setSection = useReportStore((s) => s.setSection);
-  const resetSections = useReportStore((s) => s.resetSections);
-  const pageSize = useReportStore((s) => s.pageSize);
-  const setPageSize = useReportStore((s) => s.setPageSize);
-  const orientation = useReportStore((s) => s.orientation);
-  const setOrientation = useReportStore((s) => s.setOrientation);
+  const options = useReportOptions();
+  const { pageSize, orientation } = options;
   const addToast = useToastStore((s) => s.addToast);
-
-  // Helper: update only the `info` sub-object, leaving the rest of the project
-  // intact. The store exposes the broader `updateProject(partial)` action — we
-  // wrap a thin shim instead of adding a dedicated `updateProjectInfo` action.
-  const updateProjectInfo = useCallback(
-    (partial: Partial<typeof project.info>) => {
-      updateProject({ info: { ...project.info, ...partial } });
-    },
-    [updateProject, project.info],
-  );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -102,13 +94,13 @@ export function Rapport() {
       }
       e.target.value = "";
     },
-    [updateProjectInfo, addToast],
+    [addToast],
   );
 
   const handleCoverImageClear = useCallback(() => {
     updateProjectInfo({ cover_image: null });
     addToast("Voorbladafbeelding verwijderd.", "info");
-  }, [updateProjectInfo, addToast]);
+  }, [addToast]);
 
   // Bust iframe cache when a new PDF is generated.
   const iframeKey = generatedAt ?? 0;
@@ -196,7 +188,7 @@ export function Rapport() {
                     <button
                       key={size}
                       type="button"
-                      onClick={() => setPageSize(size)}
+                      onClick={() => runCommand("report.update", { pageSize: size })}
                       className={`flex-1 rounded border px-3 py-1.5 text-xs transition-colors ${
                         pageSize === size
                           ? "border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] text-on-surface"
@@ -222,7 +214,7 @@ export function Rapport() {
                     <button
                       key={key}
                       type="button"
-                      onClick={() => setOrientation(key)}
+                      onClick={() => runCommand("report.update", { orientation: key })}
                       className={`flex-1 rounded border px-3 py-1.5 text-xs transition-colors ${
                         orientation === key
                           ? "border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] text-on-surface"
@@ -299,9 +291,9 @@ export function Rapport() {
               </h3>
               <button
                 type="button"
-                onClick={resetSections}
+                onClick={() => runCommand("report.update", DEFAULT_SECTIONS)}
                 className="text-[10px] text-on-surface-muted hover:text-on-surface-secondary"
-                title="Alles aan"
+                title="Standaard"
               >
                 reset
               </button>
@@ -317,8 +309,8 @@ export function Rapport() {
                 >
                   <input
                     type="checkbox"
-                    checked={sections[key]}
-                    onChange={(e) => setSection(key, e.target.checked)}
+                    checked={options[key]}
+                    onChange={(e) => runCommand("report.update", { [key]: e.target.checked })}
                     className="h-3.5 w-3.5 cursor-pointer accent-[var(--theme-accent)]"
                   />
                   <span>{label}</span>
@@ -355,7 +347,7 @@ export function Rapport() {
                   Nog geen rapport gegenereerd
                 </h2>
                 <p className="mb-4 text-sm text-on-surface-2">
-                  {result
+                  {outdated ? "Bereken het project opnieuw voordat je een rapport genereert." : result
                     ? 'Klik op "Genereren" in de Ribbon hierboven om een PDF-rapport van de berekening te bouwen.'
                     : "Voer eerst een berekening uit (Vertrekken → Berekenen) — daarna kun je hier het rapport genereren."}
                 </p>

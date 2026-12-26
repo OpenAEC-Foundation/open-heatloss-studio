@@ -7,12 +7,13 @@ import { API_PREFIX } from "./constants";
 import { authFetch } from "./backend";
 import { matchIfcMaterial } from "./ifcMaterialMatcher";
 import type { Project } from "../types";
-import type { ImportedBoundary } from "../components/modeller/types";
+import { newId } from "../openaec-kit/ids";
+import type { ProjectConstruction, ImportedBoundary } from "../components/modeller/types";
 import type {
   CatalogueCategory,
   CatalogueLayer,
 } from "./constructionCatalogue";
-import type { MaterialType, VerticalPosition } from "../types";
+import type { VerticalPosition } from "../types";
 
 // ---------------------------------------------------------------------------
 // Input types (from Revit thermal export JSON)
@@ -407,47 +408,23 @@ export function applyEditsToProject(
 // Catalog → ProjectConstruction bridge
 // ---------------------------------------------------------------------------
 
-/**
- * Shape accepted by `modellerStore.ensureProjectConstruction`. Kept in sync
- * with the store's signature so we don't need to import the store type here.
- */
-type EnsureProjectConstructionInput = {
-  name: string;
-  category: CatalogueCategory;
-  materialType: MaterialType;
-  verticalPosition: VerticalPosition;
-  layers: CatalogueLayer[];
-  catalogueSourceId?: string;
-};
-
-/**
- * Convert thermal-import catalog entries to ProjectConstructions and add them
- * to the modellerStore via the `ensureProjectConstruction` callback. Returns a
- * Map from catalog entry id (e.g. "cat-3") to the assigned project
- * construction id (e.g. "proj-<uuid>").
- *
- * Material ids are passed through as-is from Revit material names (trimmed
- * and lowercased). Unknown material ids fall back to the raw string in
- * `SHORT_NAMES` lookups, which is the existing behaviour for non-catalogue
- * materials.
- */
+/** Every thermal import starts a separate project. Only a catalogue reference in this
+ * import can identify a construction. Two walls with the same name can have different layers. */
 export function importCatalogToProjectConstructions(
   catalog: CatalogEntry[],
-  ensureProjectConstruction: (data: EnsureProjectConstructionInput) => string,
-): Map<string, string> {
+  editedLayers = new Map<string, CatalogueLayer[]>(),
+) {
   const refMap = new Map<string, string>();
-  for (const entry of catalog) {
-    const projConstr = catalogEntryToProjectConstruction(entry);
-    const id = ensureProjectConstruction(projConstr);
-    refMap.set(entry.id, id);
-  }
-  return refMap;
+  const projectConstructions = catalog.map((entry) => {
+    const construction = catalogEntryToProjectConstruction(entry);
+    construction.layers = editedLayers.get(entry.id) ?? construction.layers;
+    refMap.set(entry.id, construction.id);
+    return construction;
+  });
+  return { projectConstructions, refMap };
 }
 
-/** Convert a single CatalogEntry to the shape expected by ensureProjectConstruction. */
-function catalogEntryToProjectConstruction(
-  entry: CatalogEntry,
-): EnsureProjectConstructionInput {
+function catalogEntryToProjectConstruction(entry: CatalogEntry): ProjectConstruction {
   // Derive category and verticalPosition from the first used_for combo.
   // Fallback on "wall" when no usage info is available.
   const firstUse = entry.used_for[0];
@@ -492,6 +469,7 @@ function catalogEntryToProjectConstruction(
   });
 
   return {
+    id: newId(),
     name: entry.description,
     category,
     materialType: "masonry", // default; user can edit later

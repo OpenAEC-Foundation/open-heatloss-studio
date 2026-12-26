@@ -5,7 +5,7 @@
 //! special page lands on its own physical page.
 
 use openaec_layout::{
-    Alignment, Flowable, ImageFlowable, Mm, PageBreak, Paragraph, ParagraphStyle, Pt, Spacer,
+    Alignment, Flowable, ImageData, ImageFlowable, Mm, PageBreak, Paragraph, ParagraphStyle, Pt, Size, Spacer,
 };
 
 use super::brand::OhsBrand;
@@ -32,7 +32,7 @@ pub fn render_cover(
     project: &str,
     date: &str,
     cover: &Cover,
-    _brand: &OhsBrand,
+    frame: Size,
 ) -> Vec<Box<dyn Flowable>> {
     use base64::{Engine as _, engine::general_purpose::STANDARD};
 
@@ -49,9 +49,14 @@ pub fn render_cover(
 
     if let Some(image) = &cover.image {
         let bytes = STANDARD.decode(&image.data).unwrap_or_default();
-        if !bytes.is_empty() {
-            let width: Pt = Mm(170.0).into();
-            if let Ok(img) = ImageFlowable::from_bytes(bytes, width) {
+        let reader = image::ImageReader::new(std::io::Cursor::new(&bytes));
+        if let Some((w, h)) = reader.with_guessed_format().ok().and_then(|r| r.into_dimensions().ok()) {
+            // Reserve room for the title, subtitle, date and spacers, even on a landscape page.
+            let max_h = (frame.height.0 - Pt::from(Mm(100.0)).0).max(0.0);
+            let max_w = frame.width.0.min(Pt::from(Mm(170.0)).0);
+            let scale = (max_w / w as f32).min(max_h / h as f32);
+            if scale > 0.0 {
+                let img = ImageFlowable::new(ImageData::Bytes(bytes), Pt(w as f32 * scale), Pt(h as f32 * scale));
                 out.push(Box::new(img.with_alignment(Alignment::Center)));
                 out.push(Box::new(Spacer::from_mm(14.0)));
             }
@@ -327,7 +332,7 @@ mod tests {
             subtitle: Some("Warmteverliesberekening".into()),
             image: None,
         };
-        let f = render_cover("Project X", "2026-05-09", &cover, &OhsBrand::default());
+        let f = render_cover("Project X", "2026-05-09", &cover, openaec_layout::A4);
         assert!(f.len() >= 2);
     }
 

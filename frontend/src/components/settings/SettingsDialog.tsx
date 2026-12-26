@@ -4,6 +4,7 @@ import { LANGUAGES, changeLanguage } from "../../i18n/config";
 import { getSetting, setSetting } from "../../tauriStore";
 import Modal from "../Modal";
 import ThemedSelect from "../ThemedSelect";
+import AiTab from "./AiTab";
 import "../ThemedSelect.css";
 import "./SettingsDialog.css";
 
@@ -14,7 +15,7 @@ const THEME_OPTIONS = [
   { value: "openaec",       labelKey: "appearance.dark",  swatches: ["#27272A", "#D97706", "#FAFAF9", "#EA580C"] },
 ];
 
-const TAB_IDS = ["general", "appearance", "editor", "files", "shortcuts", "plugins", "about"] as const;
+const TAB_IDS = ["general", "appearance", "editor", "files", "shortcuts", "plugins", "ai", "about"] as const;
 
 export function applyTheme(theme?: string) {
   document.documentElement.setAttribute("data-theme", theme || "kolthof");
@@ -131,6 +132,7 @@ export default function SettingsDialog({
           {activeTab === "files" && <FilesTabContent />}
           {activeTab === "shortcuts" && <ShortcutsTabContent />}
           {activeTab === "plugins" && <PluginsTabContent />}
+          {activeTab === "ai" && <AiTab />}
           {activeTab === "about" && <AboutTabContent />}
         </div>
       </div>

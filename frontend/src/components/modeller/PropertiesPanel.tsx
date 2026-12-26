@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import type { ModelRoom, ModelWindow, Point2D, Selection, WallBoundaryType } from "./types";
-import { BOUNDARY_TYPE_LABELS } from "./types";
+import { BOUNDARY_TYPE_LABELS, roomNumber } from "./types";
 import { polygonArea, segmentsShareEdge, computeWallSegments } from "./geometry";
 import { useAllConstructions, type UnifiedConstructionEntry } from "../../hooks/useAllConstructions";
 import type { CatalogueCategory } from "../../lib/constructionCatalogue";
@@ -161,7 +161,7 @@ export function PropertiesPanel({
         <div className="border-b border-[var(--oaec-border-subtle)] px-4 py-3">
           <span className="text-sm font-bold text-on-surface">Wand {dir}</span>
           <div className="mt-1 text-xs text-on-surface-muted">
-            {room.id} {room.name}
+            {roomNumber(room)} {room.name}
             {segEdges.length > 1 && <span className="ml-1 text-on-surface-muted">({segEdges.length} edges)</span>}
           </div>
         </div>
@@ -199,7 +199,7 @@ export function PropertiesPanel({
 
           <Section title="Aangrenzend">
             <dl className="space-y-1 text-xs">
-              <Row label="Van" value={`${room.id} ${room.name}`} />
+              <Row label="Van" value={`${roomNumber(room)} ${room.name}`.trim()} />
               <Row label="Naar" value={adjacentName ? adjacentName : "Buiten"} />
             </dl>
           </Section>
@@ -249,7 +249,7 @@ export function PropertiesPanel({
           <ul className="space-y-1">
             {rooms.map((r) => (
               <li key={r.id} className="text-xs text-on-surface-secondary">
-                <span className="font-mono font-medium">{r.id}</span> {r.name} — {formatArea(polygonArea(r.polygon) / 1e6)} m²
+                <span className="font-mono font-medium">{roomNumber(r)}</span> {r.name} — {formatArea(polygonArea(r.polygon) / 1e6)} m²
               </li>
             ))}
           </ul>
@@ -268,7 +268,7 @@ export function PropertiesPanel({
       <div className="border-b border-[var(--oaec-border-subtle)] px-4 py-3">
         <div className="flex items-center justify-between">
           <div className="flex items-baseline gap-2">
-            <span className="font-mono text-sm font-bold text-on-surface">{room.id}</span>
+            <span className="font-mono text-sm font-bold text-on-surface">{roomNumber(room)}</span>
             <span className="text-sm text-on-surface-secondary">{room.name}</span>
           </div>
           {onRemoveRoom && (

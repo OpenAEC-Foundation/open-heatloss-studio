@@ -16,6 +16,15 @@ pub struct FooterImageData {
     pub height_px: u32,
 }
 
+impl FooterImageData {
+    /// The page frame and the footer must agree on the space occupied by the image.
+    pub fn size(&self, page_width: Pt) -> Size {
+        let aspect = self.width_px.max(1) as f32 / self.height_px.max(1) as f32;
+        let height = Pt((page_width.0 / aspect).min(Pt::from(Mm(50.0)).0));
+        Size { width: Pt(height.0 * aspect), height }
+    }
+}
+
 /// Same shape as FooterImageData but rendered in the header zone (top of
 /// each content page, above the accent line). Separate type so the
 /// PageCallback can keep them apart without parameter confusion.
@@ -102,8 +111,8 @@ impl PageCallback for OhsPageCallback {
 
         // Optional header-image (logo / beeldmerk). Rendered above the
         // accent line, right-anchored, max 14mm tall. When present the
-        // project-name + report-title text moves below the image so they
-        // don't overlap.
+        // report title ends to its left.
+        let mut title_right = right_edge;
         let header_image_h: Pt = if let Some(img) = &self.header_image {
             let max_w_pt: Pt = Pt(size.width.0 / 3.0);
             let max_h_pt: Pt = Mm(14.0).into();
@@ -115,6 +124,7 @@ impl PageCallback for OhsPageCallback {
                 (Pt(max_h_pt.0 * aspect), max_h_pt)
             };
             let img_x = Pt(right_edge.0 - w_pt.0);
+            title_right = Pt(img_x.0 - Pt::from(Mm(3.0)).0);
             let img_y: Pt = Mm(3.0).into();
             draw.draw_image(img.bytes.clone(), img_x, img_y, w_pt, h_pt);
             h_pt
@@ -142,7 +152,7 @@ impl PageCallback for OhsPageCallback {
         // Top-right: report title
         draw.set_font("LiberationSans", Pt(8.0));
         draw.set_fill_color(self.brand.text_light);
-        draw.draw_text_right(right_edge, Mm(5.0).into(), &self.report_title);
+        draw.draw_text_right(title_right, Mm(5.0).into(), &self.report_title);
 
         // Footer-layout splitst zich in 2 paden:
         //
@@ -158,31 +168,12 @@ impl PageCallback for OhsPageCallback {
         //     IS het visuele footer-element.
 
         if let Some(img) = &self.footer_image {
-            // -- pad B: image-footer — full-bleed onderaan de pagina --
-            // User wil de footer-afbeelding fit op de VOLLEDIGE pagina-
-            // breedte (geen horizontale marge) en flush tegen de
-            // onderrand. Standaard width = page_w, height = page_w/aspect.
-            // Cap height op 50mm zodat een vierkante/tall image niet half
-            // de pagina overneemt. Bij cap: image wordt centered en
-            // ASPECT-CORRECT geschaald (height = 50mm, width = 50mm×aspect
-            // < page_w). Banner-aspect images vullen de volle breedte;
-            // niet-banner images blijven netjes proportioneel.
-            let aspect = img.width_px as f32 / img.height_px.max(1) as f32;
-            let max_h_pt: Pt = Mm(50.0).into();
-            let page_w = size.width.0;
-            let natural_h_at_full_width = page_w / aspect;
-            let (w_pt, h_pt) = if natural_h_at_full_width <= max_h_pt.0 {
-                // Banner-aspect: image past binnen 50mm hoogte → full width
-                (Pt(page_w), Pt(natural_h_at_full_width))
-            } else {
-                // Te tall: cap op 50mm hoogte, breedte volgt aspect
-                (Pt(max_h_pt.0 * aspect), max_h_pt)
-            };
+            let Size { width: w_pt, height: h_pt } = img.size(size.width);
             // Bottom-flush: image bottom op page_h exact (geen marge)
             let img_y = Pt(size.height.0 - h_pt.0);
             // Horizontaal centreren — bij full-width is dat 0, bij cap is
             // 'ie iets ingerukt
-            let img_x = Pt((page_w - w_pt.0) / 2.0);
+            let img_x = Pt((size.width.0 - w_pt.0) / 2.0);
             draw.draw_image(img.bytes.clone(), img_x, img_y, w_pt, h_pt);
 
             // Paginanummer BOVEN de image (3mm gap), klein lettertype

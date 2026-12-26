@@ -16,6 +16,7 @@ import { useProjectStore } from "../../store/projectStore";
 import { BUILDING_TYPE_LABELS } from "../../lib/constants";
 import { buildingTypeV1ToV2 } from "../../lib/projectV2Migration";
 import type {
+  Building,
   BuildingType,
   CoverImage,
   ProjectInfo,
@@ -23,8 +24,11 @@ import type {
 import type {
   BuildingTypeShared,
   ResidentialType,
+  SharedExtra,
   UtilityType,
 } from "../../types/projectV2";
+import { runCommand } from "../../lib/screenCommands";
+import { Field } from "../../openaec-kit/Field";
 
 const MAX_COVER_IMAGE_BYTES = 2 * 1024 * 1024;
 const ALLOWED_COVER_IMAGE_TYPES: ReadonlyArray<CoverImage["media_type"]> = [
@@ -62,21 +66,18 @@ function numVal(v: string): number {
   return v === "" ? 0 : Number(v);
 }
 
+const updateInfo = (partial: Partial<ProjectInfo>) => runCommand("project.update", { ...partial });
+const updateBuilding = (partial: Partial<Building>) => runCommand("building.update", { ...partial });
+const updateSharedExtra = (partial: Partial<SharedExtra>) => runCommand("location.update", { ...partial });
+
 export function AlgemeenTab() {
   const { t } = useTranslation();
-  const { project, updateProject, sharedExtra, updateSharedExtra } = useProjectStore();
+  const { project, sharedExtra } = useProjectStore();
   const norm = useProjectStore((s) => s.norm);
   const addToast = useToastStore((s) => s.addToast);
 
   const info = project.info;
   const building = project.building;
-
-  const updateInfo = useCallback(
-    (partial: Partial<ProjectInfo>) => {
-      updateProject({ info: { ...project.info, ...partial } });
-    },
-    [project.info, updateProject],
-  );
 
   // Building type — kind (woning/utiliteit) is V2-only via sidecar; subtype
   // schrijft naar V1 building.building_type voor woning, en blijft V2-only
@@ -89,9 +90,7 @@ export function AlgemeenTab() {
       const subtype: ResidentialType =
         buildingType.kind === "woning" ? buildingType.subtype : "terraced";
       updateSharedExtra({ building_type: { kind, subtype } });
-      updateProject({
-        building: { ...building, building_type: subtype as BuildingType },
-      });
+      updateBuilding({ building_type: subtype as BuildingType });
     } else {
       const subtype: UtilityType =
         buildingType.kind === "utiliteit" ? buildingType.subtype : "office";
@@ -106,9 +105,7 @@ export function AlgemeenTab() {
       updateSharedExtra({
         building_type: { kind: "woning", subtype: subtype as ResidentialType },
       });
-      updateProject({
-        building: { ...building, building_type: subtype as BuildingType },
-      });
+      updateBuilding({ building_type: subtype as BuildingType });
     } else {
       updateSharedExtra({
         building_type: { kind: "utiliteit", subtype: subtype as UtilityType },
@@ -151,12 +148,12 @@ export function AlgemeenTab() {
       reader.readAsDataURL(file);
       input.value = "";
     },
-    [addToast, updateInfo],
+    [addToast],
   );
 
   const handleCoverImageClear = useCallback(() => {
     updateInfo({ cover_image: null });
-  }, [updateInfo]);
+  }, []);
 
   const subtypeLabels: Record<string, string> =
     buildingType.kind === "woning"
@@ -235,12 +232,12 @@ export function AlgemeenTab() {
           >
             {t("projectSetup.fields.notes", "Notities")}
           </label>
-          <textarea
+          <Field
+            multiline
             id="notes"
             value={sharedExtra.notes ?? ""}
-            onChange={(e) =>
-              updateSharedExtra({ notes: e.target.value || null })
-            }
+            parse={String}
+            onSend={(notes) => updateSharedExtra({ notes: notes || null })}
             rows={3}
             className="mt-1 w-full rounded border border-[var(--oaec-border)] bg-[var(--oaec-surface)] px-2 py-1.5 text-sm"
           />
@@ -260,12 +257,7 @@ export function AlgemeenTab() {
               unit="m²"
               value={building.total_floor_area}
               onChange={(e) =>
-                updateProject({
-                  building: {
-                    ...building,
-                    total_floor_area: numVal(e.target.value),
-                  },
-                })
+                updateBuilding({ total_floor_area: numVal(e.target.value) })
               }
             />
             <Input
@@ -275,9 +267,7 @@ export function AlgemeenTab() {
               value={building.num_floors ?? sharedExtra.num_storeys ?? 1}
               onChange={(e) => {
                 const v = Math.max(1, numVal(e.target.value));
-                updateProject({
-                  building: { ...building, num_floors: v },
-                });
+                updateBuilding({ num_floors: v });
                 updateSharedExtra({ num_storeys: v });
               }}
             />
@@ -324,9 +314,7 @@ export function AlgemeenTab() {
               unit="m²"
               value={building.total_floor_area}
               onChange={(e) =>
-                updateProject({
-                  building: { ...building, total_floor_area: numVal(e.target.value) },
-                })
+                updateBuilding({ total_floor_area: numVal(e.target.value) })
               }
             />
             <Input
@@ -336,9 +324,7 @@ export function AlgemeenTab() {
               value={building.num_floors ?? sharedExtra.num_storeys ?? 1}
               onChange={(e) => {
                 const v = Math.max(1, numVal(e.target.value));
-                updateProject({
-                  building: { ...building, num_floors: v },
-                });
+                updateBuilding({ num_floors: v });
                 updateSharedExtra({ num_storeys: v });
               }}
             />

@@ -12,7 +12,7 @@
  * schrijft naar de project-store. Zie orchestrator-sessie "fase 2b" voor de
  * scope-afspraak.
  */
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { PageHeader } from "../components/layout/PageHeader";
@@ -20,17 +20,13 @@ import { Card } from "../components/ui/Card";
 import { ReconstructionViewer3D } from "../components/ifcReconstruction/ReconstructionViewer3D";
 import { SurfaceTable } from "../components/ifcReconstruction/SurfaceTable";
 import { ComparisonTable } from "../components/ifcReconstruction/ComparisonTable";
-import { runIfcReconstructionInWorker } from "../workers/ifcReconstruction.client";
-import type { ProgressEvent, ReconstructionResult } from "../lib/ifcReconstruction/types";
-import {
-  compareWithPyrevit,
-  flattenFaces,
-  parsePyrevitJson,
-  serializeFacesToClipboardText,
-  serializeFacesToCsv,
-  type ComparisonResult,
-} from "../lib/ifcReconstruction/report";
+import { flattenFaces, serializeFacesToClipboardText } from "../lib/ifcReconstruction/report";
+import { chooseFile } from "../openaec-kit/file";
+import { execute, NotNow, runCommand } from "../lib/screenCommands";
+import { useReconstructionStore } from "../store/reconstructionStore";
 import { useToastStore } from "../store/toastStore";
+
+const fileName = (path: string) => path.split(/[\\/]/).pop();
 
 const inputClass =
   "rounded-md border border-[var(--oaec-border)] bg-[var(--oaec-bg-input)] px-2 py-1 text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary";
@@ -41,81 +37,46 @@ const buttonClass =
 const secondaryButtonClass =
   "rounded-md border border-[var(--oaec-border)] px-3 py-1.5 text-sm font-medium text-on-surface-secondary hover:bg-[var(--oaec-hover)] disabled:cursor-not-allowed disabled:opacity-50";
 
-function downloadTextFile(filename: string, content: string, mime: string): void {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
 export function IfcReconstruction() {
   const { t } = useTranslation();
   const addToast = useToastStore((s) => s.addToast);
 
   const [maaiveldInput, setMaaiveldInput] = useState("");
-  const [ifcFile, setIfcFile] = useState<File | null>(null);
-  const [pyrevitFile, setPyrevitFile] = useState<File | null>(null);
-
-  const [isRunning, setIsRunning] = useState(false);
-  const [progress, setProgress] = useState<ProgressEvent | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<ReconstructionResult | null>(null);
-  const [comparison, setComparison] = useState<ComparisonResult | null>(null);
+  /** The files that were chosen; the browser version only knows their name. */
+  const [ifcPath, setIfcPath] = useState<string | null>(null);
+  const [pyrevitPath, setPyrevitPath] = useState<string | null>(null);
+  const { running, progress, error, result, comparison } = useReconstructionStore();
 
   const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null);
   const [qcOnly, setQcOnly] = useState(false);
 
-  const ifcInputRef = useRef<HTMLInputElement>(null);
-  const pyrevitInputRef = useRef<HTMLInputElement>(null);
-
   const handleRun = useCallback(async () => {
-    if (!ifcFile) return;
-    setIsRunning(true);
-    setError(null);
-    setProgress(null);
-    setResult(null);
-    setComparison(null);
     setSelectedRowKey(null);
-
     const maaiveldMM = maaiveldInput.trim() === "" ? undefined : Number(maaiveldInput.replace(",", "."));
-    const opts = maaiveldMM !== undefined && Number.isFinite(maaiveldMM) ? { maaiveldMM } : {};
-
     try {
-      const r = await runIfcReconstructionInWorker(ifcFile, opts, (event) => setProgress(event));
-      setResult(r);
+      await execute("reconstruction.run", { path: ifcPath, ...(Number.isFinite(maaiveldMM) && { maaiveldMM }) });
       addToast(t("ifcReconstruction.toast.done"), "success");
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      setError(message);
-      addToast(`${t("ifcReconstruction.toast.failed")}: ${message}`, "error", 6000);
-    } finally {
-      setIsRunning(false);
+      if (err instanceof NotNow) return;
+      addToast(`${t("ifcReconstruction.toast.failed")}: ${err instanceof Error ? err.message : String(err)}`, "error", 6000);
     }
-  }, [ifcFile, maaiveldInput, addToast, t]);
+  }, [ifcPath, maaiveldInput, addToast, t]);
 
   const handleCompare = useCallback(async () => {
-    if (!result || !pyrevitFile) return;
     try {
-      const text = await pyrevitFile.text();
-      const parsed = parsePyrevitJson(JSON.parse(text));
-      setComparison(compareWithPyrevit(result, parsed));
+      await execute("reconstruction.compare", { path: pyrevitPath });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       addToast(`${t("ifcReconstruction.toast.compareFailed")}: ${message}`, "error", 6000);
     }
-  }, [result, pyrevitFile, addToast, t]);
+  }, [pyrevitPath, addToast, t]);
 
   const flatRows = useMemo(() => (result ? flattenFaces(result) : []), [result]);
 
-  const handleExportCsv = useCallback(() => {
-    if (flatRows.length === 0) return;
-    downloadTextFile("ifc-reconstructie-oppervlakten.csv", serializeFacesToCsv(flatRows), "text/csv;charset=utf-8");
-  }, [flatRows]);
+  const handleExportCsv = useCallback(async () => {
+    const path = await chooseFile("save", ["csv"], "ifc-reconstructie-oppervlakten");
+    if (path) runCommand("reconstruction.export", { path, overwrite: true });
+  }, []);
 
   const handleCopyClipboard = useCallback(async () => {
     if (flatRows.length === 0) return;
@@ -147,14 +108,10 @@ export function IfcReconstruction() {
         <Card title={t("ifcReconstruction.inputTitle")}>
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1">
-              <label className="text-xs text-on-surface-muted">{t("ifcReconstruction.ifcFile")}</label>
-              <input
-                ref={ifcInputRef}
-                type="file"
-                accept=".ifc"
-                className={inputClass}
-                onChange={(e) => setIfcFile(e.target.files?.[0] ?? null)}
-              />
+              <span className="text-xs text-on-surface-muted">{t("ifcReconstruction.ifcFile")}</span>
+              <button type="button" className={`${inputClass} max-w-72 truncate text-left`} title={ifcPath ?? undefined} onClick={async () => setIfcPath((await chooseFile("open", ["ifc"], "")) ?? ifcPath)}>
+                {ifcPath ? fileName(ifcPath) : t("ifcReconstruction.choose")}
+              </button>
             </div>
             <div className="flex flex-col gap-1">
               <label className="text-xs text-on-surface-muted">{t("ifcReconstruction.maaiveldOverride")}</label>
@@ -167,12 +124,17 @@ export function IfcReconstruction() {
                 className={`${inputClass} w-28`}
               />
             </div>
-            <button className={buttonClass} disabled={!ifcFile || isRunning} onClick={handleRun}>
-              {isRunning ? t("ifcReconstruction.running") : t("ifcReconstruction.start")}
+            <button className={buttonClass} disabled={!ifcPath || !!running} onClick={handleRun}>
+              {running ? t("ifcReconstruction.running") : t("ifcReconstruction.start")}
             </button>
+            {running && (
+              <button className={secondaryButtonClass} onClick={() => runCommand("reconstruction.stop")}>
+                {t("ifcReconstruction.stop")}
+              </button>
+            )}
           </div>
 
-          {isRunning && progress && (
+          {running && progress && (
             <div className="mt-3">
               <div className="mb-1 flex justify-between text-xs text-on-surface-muted">
                 <span>{progress.message ?? progress.phase}</span>
@@ -239,16 +201,12 @@ export function IfcReconstruction() {
               <p className="mb-3 text-xs text-on-surface-muted">{t("ifcReconstruction.compare.description")}</p>
               <div className="flex flex-wrap items-end gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs text-on-surface-muted">{t("ifcReconstruction.compare.pyrevitFile")}</label>
-                  <input
-                    ref={pyrevitInputRef}
-                    type="file"
-                    accept=".json"
-                    className={inputClass}
-                    onChange={(e) => setPyrevitFile(e.target.files?.[0] ?? null)}
-                  />
+                  <span className="text-xs text-on-surface-muted">{t("ifcReconstruction.compare.pyrevitFile")}</span>
+                  <button type="button" className={`${inputClass} max-w-72 truncate text-left`} title={pyrevitPath ?? undefined} onClick={async () => setPyrevitPath((await chooseFile("open", ["json"], "")) ?? pyrevitPath)}>
+                    {pyrevitPath ? fileName(pyrevitPath) : t("ifcReconstruction.choose")}
+                  </button>
                 </div>
-                <button className={buttonClass} disabled={!pyrevitFile} onClick={handleCompare}>
+                <button className={buttonClass} disabled={!pyrevitPath} onClick={handleCompare}>
                   {t("ifcReconstruction.compare.run")}
                 </button>
               </div>

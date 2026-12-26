@@ -64,3 +64,8 @@ jobs:
 
       - name: vitest
         run: npx vitest run
+
+      # Elke knop geeft een opdracht, of staat met een reden in src/module/buttons.txt (openaec/GIDS.md).
+      - name: Buttons give commands
+        working-directory: .
+        run: python3 openaec/check/check_buttons.py

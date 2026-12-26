@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { useLibrary } from "../../hooks/useLibrary";
 import { useClickOutside } from "../../hooks/useClickOutside";
 import {
   resolvePatternId,
@@ -43,6 +44,7 @@ function HatchPreview({
 }
 
 interface MaterialPickerProps {
+  libraryOnly?: boolean;
   onSelect: (material: Material) => void;
   onClose: () => void;
   anchorRect: DOMRect | null;
@@ -52,22 +54,23 @@ export function MaterialPicker({
   onSelect,
   onClose,
   anchorRect,
+  libraryOnly,
 }: MaterialPickerProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
 
   useClickOutside(ref, onClose);
 
+  const { materials } = useLibrary();
   const filtered = useMemo(() => {
-    const materials = searchMaterials(search);
     const map = new Map<MaterialCategory, Material[]>();
-    for (const mat of materials) {
+    for (const mat of searchMaterials(search, libraryOnly ? materials : undefined)) {
       const list = map.get(mat.category) ?? [];
       list.push(mat);
       map.set(mat.category, list);
     }
     return map;
-  }, [search]);
+  }, [search, materials, libraryOnly]);
 
   const handleSelect = useCallback(
     (material: Material) => {

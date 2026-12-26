@@ -12,7 +12,8 @@ import {
   type CatalogueCategory,
 } from "./constructionCatalogue";
 import type { GlaserResult } from "./glaserCalculation";
-import { generateGlaserSvg, svgToPngBase64 } from "./glaserSvg";
+import { generateGlaserSvg } from "./glaserSvg";
+import { rasterizeSvgToPng } from "./reportCharts";
 import { generateMoistureYearSvg } from "./moistureYearSvg";
 import type { LayerInput, RcResult } from "./rcCalculation";
 import { RC_MIN_BOUWBESLUIT } from "./rcCalculation";
@@ -263,7 +264,7 @@ async function buildGlaserSection(input: RcReportInput): Promise<Record<string, 
   let glaserImageBlock: Record<string, unknown> | null = null;
   if (glaserSvg) {
     try {
-      const pngBase64 = await svgToPngBase64(glaserSvg);
+      const { data: pngBase64 } = await rasterizeSvgToPng(glaserSvg, 3);
       glaserImageBlock = {
         type: "image",
         src: {
@@ -346,7 +347,7 @@ async function buildMoistureSection(input: RcReportInput): Promise<Record<string
   let moistureImageBlock: Record<string, unknown> | null = null;
   if (moistureSvg) {
     try {
-      const pngBase64 = await svgToPngBase64(moistureSvg);
+      const { data: pngBase64 } = await rasterizeSvgToPng(moistureSvg, 3);
       moistureImageBlock = {
         type: "image",
         src: {

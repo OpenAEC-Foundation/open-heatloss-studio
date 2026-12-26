@@ -46,6 +46,7 @@ import {
   type VlakType,
   type WindowDef,
 } from "../../types/bengGeometry";
+import { runCommand } from "../../lib/screenCommands";
 
 // ---------------------------------------------------------------------------
 // Keuzelijsten (label = NL, waarde = normatieve serde-string). Enum-labels
@@ -173,7 +174,6 @@ function SectionCard({
 export function BengGeometryEditor() {
   const { t } = useTranslation();
   const bengGeometry = useProjectStore((s) => s.bengGeometry);
-  const updateBengGeometry = useProjectStore((s) => s.updateBengGeometry);
 
   const geo: BengGeometry = bengGeometry ?? {};
   const opaqueDefs = geo.opaque_defs ?? [];
@@ -181,16 +181,16 @@ export function BengGeometryEditor() {
   const zones = geo.zones ?? [];
 
   const setOpaqueDefs = useCallback(
-    (next: OpaqueConstructionDef[]) => updateBengGeometry({ opaque_defs: next }),
-    [updateBengGeometry],
+    (next: OpaqueConstructionDef[]) => runCommand("beng.update", { opaque_defs: next }),
+    [],
   );
   const setWindowDefs = useCallback(
-    (next: WindowDef[]) => updateBengGeometry({ window_defs: next }),
-    [updateBengGeometry],
+    (next: WindowDef[]) => runCommand("beng.update", { window_defs: next }),
+    [],
   );
   const setZones = useCallback(
-    (next: BengZone[]) => updateBengGeometry({ zones: next }),
-    [updateBengGeometry],
+    (next: BengZone[]) => runCommand("beng.update", { zones: next }),
+    [],
   );
 
   return (

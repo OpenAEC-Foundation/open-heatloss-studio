@@ -8,8 +8,7 @@
  * aangemaakt. Toekenning per vertrek gebeurt in de Vertrekken-tabel
  * (`components/rooms/RoomTable.tsx`); de ventilatiebalans groepeert erop.
  *
- * Alle mutaties lopen via de bestaande undo-aware store-actions
- * (`addZone` / `renameZone` / `removeZone`) — geen eigen data-logica.
+ * Wijzigen gaat met de opdrachten `zone.*`.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,14 +17,12 @@ import { Card } from "../ui/Card";
 import { useProjectStore } from "../../store/projectStore";
 import type { Zone } from "../../types";
 import { normalizeZoneName, zoneNameExists } from "./zoneNames";
+import { runCommand } from "../../lib/screenCommands";
 
 export function ZonesCard() {
   const { t } = useTranslation();
   const zones = useProjectStore((s) => s.project.building.zones);
   const rooms = useProjectStore((s) => s.project.rooms);
-  const addZone = useProjectStore((s) => s.addZone);
-  const renameZone = useProjectStore((s) => s.renameZone);
-  const removeZone = useProjectStore((s) => s.removeZone);
 
   const [newName, setNewName] = useState("");
   const [addError, setAddError] = useState<string | null>(null);
@@ -52,10 +49,10 @@ export function ZonesCard() {
       setAddError(duplicateMsg);
       return;
     }
-    addZone(name);
+    runCommand("zone.add", { name });
     setNewName("");
     setAddError(null);
-  }, [newName, addZone, zoneList, duplicateMsg]);
+  }, [newName, zoneList, duplicateMsg]);
 
   const handleRemove = useCallback(
     (zone: Zone) => {
@@ -68,9 +65,9 @@ export function ZonesCard() {
         );
         if (!ok) return;
       }
-      removeZone(zone.id);
+      runCommand("zone.remove", { id: zone.id });
     },
-    [roomCountFor, removeZone],
+    [roomCountFor],
   );
 
   return (
@@ -89,7 +86,7 @@ export function ZonesCard() {
               key={zone.id}
               zone={zone}
               roomCount={roomCountFor(zone.id)}
-              onRename={(name) => renameZone(zone.id, name)}
+              onRename={(name) => runCommand("zone.update", { id: zone.id, name })}
               onRemove={() => handleRemove(zone)}
               isDuplicateName={(name) => zoneNameExists(zoneList, name, zone.id)}
             />

@@ -441,16 +441,35 @@ export const MATERIAL_CATEGORY_VISUALS: Record<MaterialCategory, CategoryVisual>
 
 // ---------- Query functies ----------
 
-/** Haal materiaal op basis van id. */
+/** De materialen in het geopende project, en de eigen materialen uit de bibliotheek van de gebruiker. */
+let inProject = new Map<string, Material>();
+let own = MATERIAL_INDEX;
+const byId = (materials: Material[]) => new Map(materials.map((m) => [m.id, m]));
+export const setProjectMaterials = (materials: Material[]) => void (inProject = byId(materials));
+export const setOwnMaterials = (materials: Material[]) => void (own = byId(materials));
+
+/** An import has no project materials of its own yet. Ignore the tab still on screen. */
+export const getLibraryMaterial = (id: string) => own.get(id);
+
+/** Haal materiaal op basis van id. Wat in het project staat gaat voor: daar is het mee berekend. */
 export function getMaterialById(id: string): Material | undefined {
-  return MATERIAL_INDEX.get(id);
+  return inProject.get(id) ?? own.get(id);
+}
+
+/** Alles wat de gebruiker in een constructie kan kiezen. */
+function choosable(): Material[] {
+  const available = new Map(own);
+  for (const [id, material] of inProject) {
+    if (own.has(id) || !MATERIAL_INDEX.has(id)) available.set(id, material);
+  }
+  return [...available.values()];
 }
 
 /** Zoek materialen op naam + keywords (case-insensitive substring match). */
-export function searchMaterials(query: string): Material[] {
-  if (!query.trim()) return MATERIALS_DATABASE;
+export function searchMaterials(query: string, materials = choosable()): Material[] {
+  if (!query.trim()) return materials;
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return MATERIALS_DATABASE.filter((m) => {
+  return materials.filter((m) => {
     const haystack = [m.name, ...m.keywords].join(" ").toLowerCase();
     return terms.every((term) => haystack.includes(term));
   });

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
@@ -11,10 +11,7 @@ import { Card } from "../components/ui/Card";
 import { Table, Th, Td } from "../components/ui/Table";
 import { PageHeader } from "../components/layout/PageHeader";
 import { useProjectStore } from "../store/projectStore";
-import { useToastStore } from "../store/toastStore";
-import { exportProject } from "../lib/importExport";
-import { buildReportData } from "../lib/reportBuilder";
-import { buildIsso53Report } from "../lib/isso53ReportBuilder";
+import { exportProjectJson } from "../lib/openProject";
 import { bblMinimumVentilationRate } from "../lib/roomDefaults";
 import {
   HDD_NL,
@@ -29,7 +26,7 @@ import {
   isso53DonutSummary,
   isso53StackedBarRooms,
 } from "../lib/isso53ChartData";
-import { generateReportDirect } from "../lib/reportClient";
+import { useReport } from "../hooks/useReport";
 
 /** Format a number as W (watts) with locale formatting. */
 function fmtW(value: number): string {
@@ -43,54 +40,12 @@ function fmt2(value: number): string {
 
 export function Results() {
   const navigate = useNavigate();
-  const { project, result } = useProjectStore();
+  const { project, result, resultOutdated } = useProjectStore();
   const norm = useProjectStore((s) => s.norm);
-  const isso53Building = useProjectStore((s) => s.isso53Building);
   const isso53Rooms = useProjectStore((s) => s.isso53Rooms);
-  const addToast = useToastStore((s) => s.addToast);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [zoomedChart, setZoomedChart] = useState<"bar" | "donut" | "construction" | null>(null);
+  const { isGenerating, exportReport } = useReport();
 
-  const handleExport = useCallback(() => {
-    exportProject(project, result as ProjectResult | null);
-  }, [project, result]);
-
-  const handleGenerateReport = useCallback(async () => {
-    if (!result) return;
-    setIsGenerating(true);
-    try {
-      // Norm-routing — ISSO 53 gebruikt een eigen builder; backend is
-      // norm-onafhankelijk en accepteert beide JSON-shapes.
-      const reportData =
-        norm === "isso53"
-          ? await buildIsso53Report(
-              project,
-              result as unknown as Isso53ProjectResult,
-              isso53Building,
-              isso53Rooms,
-            )
-          : await buildReportData(project, result as ProjectResult);
-      const blob = await generateReportDirect(reportData);
-
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${project.info.name || "rapport"}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      addToast("Rapport gegenereerd", "success");
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Onbekende fout";
-      addToast(`Rapport mislukt: ${message}`, "error", 5000);
-    } finally {
-      setIsGenerating(false);
-    }
-  }, [project, result, norm, isso53Building, isso53Rooms, addToast]);
-
-  if (!result) {
+  if (!result || resultOutdated) {
     return (
       <div>
         <PageHeader
@@ -104,7 +59,7 @@ export function Results() {
         <div className="p-6">
           <Card>
             <p className="text-center text-sm text-on-surface-muted">
-              Nog geen berekening uitgevoerd. Ga naar Project en klik op Berekenen.
+              {resultOutdated ? "De resultaten zijn mogelijk verouderd." : "Nog geen berekening uitgevoerd."} Ga naar Project en klik op Berekenen.
             </p>
           </Card>
         </div>
@@ -122,15 +77,21 @@ export function Results() {
         project={project}
         isso53Rooms={isso53Rooms}
         isGenerating={isGenerating}
-        onGenerateReport={handleGenerateReport}
-        onExport={handleExport}
+        onGenerateReport={() => void exportReport()}
+        onExport={() => void exportProjectJson()}
         onBack={() => navigate("/project")}
       />
     );
   }
 
-  // ISSO 51-pad: result is hier gegarandeerd het ProjectResult-shape.
-  const { summary, rooms } = result as ProjectResult;
+  return <Isso51Results project={project} result={result as ProjectResult} />;
+}
+
+function Isso51Results({ project, result }: { project: Project; result: ProjectResult }) {
+  const navigate = useNavigate();
+  const { isGenerating, exportReport } = useReport();
+  const [zoomedChart, setZoomedChart] = useState<"bar" | "donut" | "construction" | null>(null);
+  const { summary, rooms } = result;
 
   // Gebouwtotalen — onafhankelijk van norm (geldt voor zowel ISSO 51 als 53).
   // q_v effectief = som van per-kamer q_v (of BBL-fallback als q_v leeg is).
@@ -171,12 +132,12 @@ export function Results() {
           <div className="flex gap-2">
             <Button
               variant="primary"
-              onClick={handleGenerateReport}
+              onClick={exportReport}
               disabled={isGenerating}
             >
               {isGenerating ? "Genereren..." : "Genereer rapport"}
             </Button>
-            <Button variant="ghost" onClick={handleExport}>
+            <Button variant="ghost" onClick={() => void exportProjectJson()}>
               Export JSON
             </Button>
             <Button variant="secondary" onClick={() => navigate("/project")}>

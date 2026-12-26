@@ -9,6 +9,7 @@
     "files": "Files",
     "shortcuts": "Shortcuts",
     "plugins": "Plugins",
+    "ai": "Connect to AI",
     "about": "About"
   },
   "general": {
@@ -64,5 +65,25 @@
     "framework": "Framework",
     "license": "License",
     "description": "Heat loss calculation according to ISSO 51:2023. Available as web app, desktop app (Tauri) and calculation library."
+  },
+  "ai": {
+    "text": "Claude, Codex or another AI assistant can do everything you can do in this app, and you see it happen.",
+    "allow": "AI may operate this app",
+    "launcher": "You set this in the OpenAEC launcher, for all your apps in one place.",
+    "whenClosed": "When the app is closed",
+    "launch": "Start the app",
+    "headless": "Work without a window",
+    "error": "Do nothing",
+    "readFolder": "May open from",
+    "writeFolder": "May save in",
+    "documents": "Documents (default)",
+    "choose": "Choose…",
+    "connect": "Say this to your AI assistant",
+    "say": "Connect yourself to Open Heatloss Studio. Run this: {{- command}}",
+    "json": "Another assistant: put this in its settings (mcpServers)",
+    "copy": "Copy",
+    "copied": "Copied",
+    "browser": "Connecting to AI works in the desktop app.",
+    "failed": "That did not work: {{error}}"
   }
 }

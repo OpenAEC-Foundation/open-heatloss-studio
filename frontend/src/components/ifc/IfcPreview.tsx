@@ -8,7 +8,7 @@
  *
  * Verschillen met OCS:
  * - OCS bron-data = cost schedule + items; OHS bron-data = project + result
- *   + modeller (via buildIfcEnergyDocument).
+ *   + modeller: de tekst van het `.ifcx`-bestand zelf.
  * - OCS gebruikt `generateIfcCostFile` voor STEP; OHS gebruikt
  *   `generateIfcStepFromProject` (eigen implementatie, IfcProject + Site +
  *   Building + Spaces + Walls/Slabs/Roofs met isso51:: PropertySets).
@@ -17,16 +17,12 @@
  *   PR kan beide registries delen voor click-to-sync.
  */
 import "./ifc-preview.css";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useProjectStore } from "../../store/projectStore";
-import { useModellerStore } from "../modeller/modellerStore";
 import { generateIfcStepFromProject } from "../../lib/ifcStepGenerator";
-import {
-  buildIfcEnergyDocument,
-  serializeIfcEnergy,
-} from "../../lib/ifcenergy";
-import type { ProjectResult } from "../../types";
+import { ifcxCopy } from "../../lib/ifcxCopy";
+import { getState, runCommand, subscribe } from "../../lib/screenCommands";
 
 // ───────────────────────────────────────────────────────────────────
 // Syntax highlighting for STEP lines (verbatim van OCS)
@@ -252,32 +248,24 @@ interface StepLine {
 
 export const IfcPreview: React.FC = () => {
   const project = useProjectStore((s) => s.project);
-  const result = useProjectStore((s) => s.result);
-  const modellerState = useModellerStore();
+  const state = useSyncExternalStore(subscribe, getState);
   const [splitPos, setSplitPos] = useState(50);
   const [isDragging, setIsDragging] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   // --- Generated content ---
   const stepContent = useMemo(() => generateIfcStepFromProject(project), [project]);
-  const ifcxContent = useMemo(() => {
-    const doc = buildIfcEnergyDocument({
-      project,
-      result: result as ProjectResult | null,
-      modeller: {
-        rooms: modellerState.rooms,
-        windows: modellerState.windows,
-        doors: modellerState.doors,
-        projectConstructions: modellerState.projectConstructions,
-        wallConstructions: modellerState.wallConstructions,
-        floorConstructions: modellerState.floorConstructions,
-        roofConstructions: modellerState.roofConstructions,
-        wallBoundaryTypes: modellerState.wallBoundaryTypes,
-        underlay: modellerState.underlay,
-      },
-    });
-    return serializeIfcEnergy(doc);
-  }, [project, result, modellerState]);
+  // Disable copy and download while a new version is being prepared, also after changing tabs.
+  const [copy, setCopy] = useState<{ state: typeof state; text: string; error?: string }>();
+  React.useEffect(() => {
+    let current = true;
+    ifcxCopy().then(
+      (text) => { if (current) setCopy({ state, text }); },
+      (error) => { if (current) setCopy({ state, text: "", error: String(error) }); },
+    );
+    return () => { current = false; };
+  }, [state]);
+  const ifcxContent = copy?.state === state ? copy.text : "";
 
   const stepLines: StepLine[] = useMemo(
     () => stepContent.split("\n").map((text, i) => ({ lineNumber: i + 1, text })),
@@ -330,21 +318,12 @@ export const IfcPreview: React.FC = () => {
   const projectName = project.info.name || "project";
   const safeName = projectName.replace(/[^a-zA-Z0-9_\-\s]/g, "").trim() || "project";
 
-  const handleDownloadStep = () => {
-    const blob = new Blob([stepContent], { type: "application/x-step" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${safeName}.ifc`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
   const handleDownloadIfcx = () => {
     const blob = new Blob([ifcxContent], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${safeName}.ifcenergy`;
+    a.download = `${safeName}.ifcx`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -382,7 +361,7 @@ export const IfcPreview: React.FC = () => {
           </div>
           <div className="ifc-toolbar-actions">
             <button className="ifc-toolbar-btn" onClick={handleCopyStep}>Kopieer</button>
-            <button className="ifc-toolbar-btn" onClick={handleDownloadStep}>Download .ifc</button>
+            <button className="ifc-toolbar-btn" onClick={() => runCommand("project.exportStep")}>Download .ifc</button>
           </div>
         </div>
         <div className="ifc-code">
@@ -405,17 +384,17 @@ export const IfcPreview: React.FC = () => {
       <div className="ifc-panel" style={{ width: `${100 - splitPos}%` }}>
         <div className="ifc-toolbar">
           <div className="ifc-toolbar-info">
-            <span className="ifc-toolbar-label">IFCX (.ifcenergy)</span>
+            <span className="ifc-toolbar-label">IFCX (.ifcx)</span>
             <span className="ifc-toolbar-meta">{ifcxLineCount} regels</span>
             <span className="ifc-toolbar-meta">{ifcxFileSize}</span>
           </div>
           <div className="ifc-toolbar-actions">
-            <button className="ifc-toolbar-btn" onClick={handleCopyIfcx}>Kopieer</button>
-            <button className="ifc-toolbar-btn" onClick={handleDownloadIfcx}>Download .ifcenergy</button>
+            <button className="ifc-toolbar-btn" disabled={!ifcxContent} onClick={handleCopyIfcx}>Kopieer</button>
+            <button className="ifc-toolbar-btn" disabled={!ifcxContent} onClick={handleDownloadIfcx}>Download .ifcx</button>
           </div>
         </div>
         <div className="ifc-code ifc-json-tree">
-          {jsonTree ? (
+          {copy?.state === state && copy.error ? <p role="alert">{copy.error}</p> : jsonTree ? (
             <JsonTreeRow
               node={jsonTree}
               depth={0}

@@ -58,3 +58,26 @@ fn generates_valid_pdf_for_minimal_input() {
     let pages = doc.get_pages();
     assert!(!pages.is_empty(), "expected at least one page");
 }
+
+#[test]
+fn square_cover_and_footer_leave_the_date_on_the_cover() {
+    let image = serde_json::json!({
+        "media_type": "image/png",
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII="
+    });
+    let data: ReportData = serde_json::from_value(serde_json::json!({
+        "template": "standaard_rapport",
+        "format": "A3",
+        "orientation": "landscape",
+        "project": "Huis",
+        "date": "2026-01-31",
+        "cover": { "subtitle": "Warmteverliesberekening", "image": image },
+        "footer": { "image": image },
+        "sections": [{ "title": "Invoer", "level": 1, "content": [
+            { "type": "paragraph", "text": "Test" }
+        ] }]
+    })).unwrap();
+    let bytes = generator::generate_pdf(&data).unwrap();
+    let pdf = lopdf::Document::load_mem(&bytes).unwrap();
+    assert_eq!(pdf.get_pages().len(), 2, "one cover and one content page");
+}

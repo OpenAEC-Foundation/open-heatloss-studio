@@ -259,3 +259,11 @@
   background: var(--theme-hover);
   color: var(--theme-accent);
 }
+
+.titlebar-update {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}

@@ -1,4 +1,17 @@
 {
+  "unsavedChanges": "Dit project heeft wijzigingen die niet zijn opgeslagen. Toch sluiten?",
+  "session": {
+    "saved": "Opgeslagen als {{name}}",
+    "merged": "Iemand anders heeft dit bestand ook gewijzigd. Dat is erin bewaard gebleven; open het bestand opnieuw om het te zien.",
+    "clash": "Niet opgeslagen: iemand anders heeft hetzelfde gewijzigd. Sla op onder een andere naam, of open het bestand opnieuw.",
+    "tab": "Er kwam een ander project naar voren. Er is niets gedaan."
+  },
+  "update": {
+    "ready": "Versie {{version}} staat klaar",
+    "now": "Bijwerken",
+    "busy": "Bezig met downloaden…",
+    "failed": "Bijwerken mislukt"
+  },
   "ok": "OK",
   "cancel": "Annuleren",
   "save": "Opslaan",
@@ -11,6 +24,7 @@
   "no": "Nee",
   "export": "Exporteren",
   "import": "Importeren",
+  "printPreview": "Afdrukvoorbeeld",
   "print": "Afdrukken",
   "copy": "Kopiëren",
   "cut": "Knippen",
@@ -46,6 +60,7 @@
   "projectNamePrompt": "Projectnaam:",
   "calculationComplete": "Berekening voltooid",
   "calculationFailed": "Berekening mislukt",
+  "calculationsMoved": "De dakafvoeren en de hellingbaan horen nu bij het project. Wat je had ingevuld staat in dit project; met Ongedaan maken haal je het eruit.",
   "reportGenerated": "Rapport gegenereerd",
   "reportFailed": "Rapport genereren mislukt",
   "projectExported": "Project geexporteerd",
@@ -763,6 +778,8 @@
     "inputTitle": "IFC-bestand",
     "ifcFile": "IFC-bestand (.ifc)",
     "maaiveldOverride": "Maaiveld-override (mm)",
+    "choose": "Bestand kiezen…",
+    "stop": "Stoppen",
     "start": "Start reconstructie",
     "running": "Bezig…",
     "view3dTitle": "3D-weergave",

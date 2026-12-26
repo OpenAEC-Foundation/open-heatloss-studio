@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Field } from "../../openaec-kit/Field";
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -116,13 +117,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             </label>
           )}
           <div className="relative">
-            <input
-              ref={ref}
+            <Field
               id={id}
               type={type}
-              value={value as InputHTMLAttributes<HTMLInputElement>["value"]}
-              onChange={onChange}
-              onBlur={onBlur}
+              value={String(value ?? "")}
+              parse={String}
+              onSend={(text) => onChange?.({ target: { value: text } } as ChangeEvent<HTMLInputElement>)}
               onKeyDown={onKeyDown}
               className={`w-full rounded-md border-[1.5px] bg-[var(--oaec-bg-input)] px-3 py-2 text-sm text-on-surface
                 transition-colors placeholder:text-on-surface-muted

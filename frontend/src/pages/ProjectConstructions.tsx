@@ -18,14 +18,16 @@ import { useNavigate } from "react-router-dom";
 
 import { useModellerStore } from "../components/modeller/modellerStore";
 import type { ProjectConstruction } from "../components/modeller/types";
-import { useCatalogueStore } from "../store/catalogueStore";
+import { useLibrary } from "../hooks/useLibrary";
 import { useProjectStore } from "../store/projectStore";
 import {
   CATALOGUE_CATEGORY_LABELS,
   type CatalogueCategory,
   type CatalogueEntry,
 } from "../lib/constructionCatalogue";
+import { copyFromCatalogue } from "../lib/copyFromCatalogue";
 import { calculateRc, roundUValue, type RcResult } from "../lib/rcCalculation";
+import { runCommand } from "../lib/screenCommands";
 
 const CATEGORY_ORDER: CatalogueCategory[] = [
   "wanden",
@@ -46,15 +48,13 @@ const FRAME_CATEGORY = "kozijnen_vullingen" as const;
 
 type ViewTab = "project" | "catalogus";
 
+const removeProjectConstruction = (id: string) => runCommand("construction.remove", { id });
+
 export function ProjectConstructions() {
   const projectConstructions = useModellerStore(
     (s) => s.projectConstructions,
   );
-  const removeProjectConstruction = useModellerStore(
-    (s) => s.removeProjectConstruction,
-  );
-  const copyFromCatalogue = useModellerStore((s) => s.copyFromCatalogue);
-  const catalogueEntries = useCatalogueStore((s) => s.entries);
+  const { catalogue: catalogueEntries } = useLibrary();
 
   const [tab, setTab] = useState<ViewTab>("project");
   const [search, setSearch] = useState("");
@@ -259,9 +259,6 @@ function ProjectConstructionCard({
   onDelete: () => void;
   onCancelDelete: () => void;
 }) {
-  const updateProjectConstruction = useModellerStore(
-    (s) => s.updateProjectConstruction,
-  );
   const navigate = useNavigate();
 
   const isFrame = pc.category === FRAME_CATEGORY;
@@ -307,7 +304,7 @@ function ProjectConstructionCard({
       cancelEditName();
       return;
     }
-    updateProjectConstruction(pc.id, { name: trimmed });
+    runCommand("construction.update", { id: pc.id, name: trimmed });
     setIsEditingName(false);
   };
 
@@ -345,7 +342,7 @@ function ProjectConstructionCard({
       cancelEditUValue();
       return;
     }
-    updateProjectConstruction(pc.id, { uValue: parsed });
+    runCommand("construction.update", { id: pc.id, uValue: parsed, elements: true });
     setIsEditingUValue(false);
   };
 
@@ -622,7 +619,6 @@ function CatalogueEntryCard({
   inProject: boolean;
   onCopy: () => void;
 }) {
-  const updateEntry = useCatalogueStore((s) => s.updateEntry);
 
   // Local edit state (niet in de store — UI state per card).
   const [isEditingName, setIsEditingName] = useState(false);
@@ -654,7 +650,7 @@ function CatalogueEntryCard({
       cancelEditName();
       return;
     }
-    updateEntry(entry.id, { name: trimmed });
+    runCommand("catalogue.update", { id: entry.id, name: trimmed });
     setIsEditingName(false);
   };
 

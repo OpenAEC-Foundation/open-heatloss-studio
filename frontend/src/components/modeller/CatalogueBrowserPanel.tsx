@@ -4,12 +4,13 @@
  */
 import { useState } from "react";
 
-import { useCatalogueStore } from "../../store/catalogueStore";
+import { useLibrary } from "../../hooks/useLibrary";
 import { useModellerStore } from "./modellerStore";
 import {
   CATALOGUE_CATEGORY_LABELS,
   type CatalogueCategory,
 } from "../../lib/constructionCatalogue";
+import { copyFromCatalogue } from "../../lib/copyFromCatalogue";
 
 const CATEGORY_ORDER: CatalogueCategory[] = [
   "wanden",
@@ -19,11 +20,10 @@ const CATEGORY_ORDER: CatalogueCategory[] = [
 ];
 
 export function CatalogueBrowserPanel() {
-  const entries = useCatalogueStore((s) => s.entries);
+  const { catalogue: entries } = useLibrary();
   const projectConstructions = useModellerStore(
     (s) => s.projectConstructions,
   );
-  const copyFromCatalogue = useModellerStore((s) => s.copyFromCatalogue);
   const [search, setSearch] = useState("");
 
   // Group by category

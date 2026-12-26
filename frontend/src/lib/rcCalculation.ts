@@ -65,6 +65,12 @@ export interface LayerInput {
   stud?: StudConfig;
 }
 
+export function selectLayerMaterial(layer: LayerInput, materialId: string): LayerInput {
+  if (layer.materialId === materialId) return layer;
+  const { lambdaOverride: _, ...rest } = layer;
+  return { ...rest, materialId };
+}
+
 export interface LayerResult {
   /** Op of buiten de sterk geventileerde spouw. */
   excluded?: boolean;
@@ -155,14 +161,15 @@ function fallbackResistance(
 export function calculateRc(
   layers: LayerInput[],
   position: VerticalPosition,
+  materialById = getMaterialById,
 ): RcResult {
-  const { activeLayers, rSi, rSe } = constructionBoundary(layers, position);
+  const { activeLayers, rSi, rSe } = constructionBoundary(layers, position, materialById);
 
   const hasInhomogeneous = activeLayers.some((l) => l.stud);
 
   // Bouw per-laag resultaten op
   const layerResults: LayerResult[] = layers.map((input, index) => {
-    const material = getMaterialById(input.materialId);
+    const material = materialById(input.materialId);
     // Bewaar de rij-index voor de editor en het rapport.
     if (index >= activeLayers.length) {
       return {
@@ -196,7 +203,7 @@ export function calculateRc(
     const rHomogeneous = layerResistance(material, input.thickness, input.lambdaOverride);
 
     if (input.stud) {
-      const studMaterial = getMaterialById(input.stud.materialId);
+      const studMaterial = materialById(input.stud.materialId);
       const studLambda = studMaterial?.lambda ?? 0;
       const fStud = input.stud.width / input.stud.spacing;
       const dMeters = input.thickness / 1000;
@@ -231,7 +238,7 @@ export function calculateRc(
 
   // Als er inhomogene lagen zijn → combined method
   if (hasInhomogeneous) {
-    return calculateCombined(activeLayers, layerResults, rSi, rSe);
+    return calculateCombined(activeLayers, layerResults, rSi, rSe, materialById);
   }
 
   // Standaard homogene berekening
@@ -262,6 +269,7 @@ function calculateCombined(
   layerResults: LayerResult[],
   rSi: number,
   rSe: number,
+  materialById: typeof getMaterialById,
 ): RcResult {
   // Bepaal fractionele oppervlakken.
   // Vereenvoudiging: we nemen aan dat alle inhomogene lagen dezelfde
@@ -295,7 +303,7 @@ function calculateCombined(
 
   for (let i = 0; i < inputs.length; i++) {
     const input = inputs[i]!;
-    const material = getMaterialById(input.materialId);
+    const material = materialById(input.materialId);
     if (!material) {
       // Geen database-match — gebruik lambdaOverride voor homogene bijdrage.
       const rFallback = fallbackResistance(
@@ -311,7 +319,7 @@ function calculateCombined(
     const dMeters = input.thickness / 1000;
 
     if (input.stud) {
-      const studMaterial = getMaterialById(input.stud.materialId);
+      const studMaterial = materialById(input.stud.materialId);
       const studLambda = studMaterial?.lambda ?? 0;
       const lambdaIns = input.lambdaOverride ?? material.lambda ?? 0;
 

@@ -9,12 +9,11 @@
  * Retries automatically when the browser comes back online after a network
  * error, and exposes a manual retry handler for the StatusBar.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "./useAuth";
 import { useProjectStore } from "../store/projectStore";
-import { useSaveStatusStore } from "../store/saveStatusStore";
 import { useToastStore } from "../store/toastStore";
 import { saveExistingServerProject } from "../lib/serverProjects";
 import { ConflictError, SessionExpiredError } from "../lib/backend";
@@ -25,27 +24,30 @@ export function useAutoSave(): void {
   const { t } = useTranslation("common");
   const auth = useAuth();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [retry, setRetry] = useState(0);
   const pendingRetryRef = useRef(false);
   const addToast = useToastStore((s) => s.addToast);
 
-  const isDirty = useProjectStore((s) => s.isDirty);
+  const isDirty = useProjectStore((s) => s.serverDirty);
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const project = useProjectStore((s) => s.project);
   const serverUpdatedAt = useProjectStore((s) => s.serverUpdatedAt);
 
-  // Save function extracted so it can be called from the timer, the online
-  // handler and the StatusBar retry button.
+  // Save function extracted so it can be called from the timer and the online
+  // handler.
   const saveRef = useRef<(() => Promise<void>) | null>(null);
   saveRef.current = async () => {
     const state = useProjectStore.getState();
     const id = state.activeProjectId;
-    if (!id || !state.isDirty) return;
+    if (!id || !state.serverDirty) return;
 
     try {
       // Stuurt de volledige envelope (modeller-geometrie, sharedExtra,
       // ISSO 53 + ventilatie-sidecars) — pariteit met de file-save. De
       // helper werkt isDirty/serverUpdatedAt en de statusindicator bij.
-      await saveExistingServerProject(id);
+      // An assistant may have switched tabs while this save was queued. Debounce again
+      // even if the original tab is back in front before React notices the switch.
+      if (await saveExistingServerProject(id) === null) setRetry(n => n + 1);
       pendingRetryRef.current = false;
       // Geen succes-toast meer: de persistente StatusBar-indicator toont
       // "opgeslagen HH:MM" — een toast elke 5 s was ruis.
@@ -74,16 +76,17 @@ export function useAutoSave(): void {
     }
   };
 
-  // Maak de save handmatig triggerbaar vanuit de StatusBar (retry-knop).
+  // Closing the browser itself only allows a native warning. Include background tabs.
+  const pending = useProjectStore(s => s.pendingServerTabs.size > 0);
   useEffect(() => {
-    const store = useSaveStatusStore.getState();
-    store.registerRetryHandler(() => {
-      void saveRef.current?.();
-    });
-    return () => {
-      useSaveStatusStore.getState().registerRetryHandler(null);
+    if (!pending) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
     };
-  }, []);
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [pending]);
 
   // Retry on reconnect.
   useEffect(() => {
@@ -117,5 +120,5 @@ export function useAutoSave(): void {
         clearTimeout(timerRef.current);
       }
     };
-  }, [auth.isLoggedIn, activeProjectId, isDirty, project, serverUpdatedAt]);
+  }, [auth.isLoggedIn, activeProjectId, isDirty, project, serverUpdatedAt, retry]);
 }

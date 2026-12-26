@@ -40,6 +40,7 @@ import {
   m3hLabel,
 } from "../ventilation/shared";
 import { formatArea } from "../../lib/formatNumber";
+import { Field } from "../../openaec-kit/Field";
 
 // ---------------------------------------------------------------------------
 // Props
@@ -257,23 +258,14 @@ function RoomRow({
           onClick={(e) => e.stopPropagation()}
         >
           pers.
-          <input
+          <Field
             type="number"
             min={0}
             step={1}
             value={vr.occupancy ?? ""}
             placeholder="–"
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v === "") {
-                onChangeOccupancy(undefined);
-                return;
-              }
-              const n = Number(v);
-              onChangeOccupancy(
-                Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined,
-              );
-            }}
+            parse={(text) => Math.floor(Number(text)) || ""}
+            onSend={(n) => onChangeOccupancy(Number(n) > 0 ? Number(n) : undefined)}
             className="w-12 rounded border border-primary/20 bg-surface px-1 py-0.5 text-right text-[10px] tabular-nums text-on-surface"
             title="Bezetting (personen-toeslag: max(opp×dm³/m², pers×pp, minimum))"
           />

@@ -19,6 +19,9 @@ import type {
   Isso53RuimteType,
 } from "../../types/projectV2";
 import { EditableSelect } from "./EditableSelect";
+import { runCommand } from "../../lib/screenCommands";
+import { Field } from "../../openaec-kit/Field";
+import type { Isso53RoomState } from "../../types/projectV2";
 
 const GEBRUIKS_FUNCTIES: Isso53GebruiksFunctie[] = [
   "kantoor",
@@ -67,10 +70,11 @@ interface Isso53RoomFunctionCellProps {
   roomId: string;
 }
 
+const updateIsso53Room = (id: string, partial: Partial<Isso53RoomState>) => runCommand("isso53.updateRoom", { id, ...partial });
+
 export function Isso53RoomFunctionCell({ roomId }: Isso53RoomFunctionCellProps) {
   const { t } = useTranslation();
   const sidecar = useProjectStore((s) => s.isso53Rooms[roomId]);
-  const updateIsso53Room = useProjectStore((s) => s.updateIsso53Room);
   const rooms = useProjectStore((s) => s.project.rooms);
 
   // Is deze ruimte ergens in het project een ONVERWARMD doel (impliciet, via
@@ -125,18 +129,14 @@ export function Isso53RoomFunctionCell({ roomId }: Isso53RoomFunctionCellProps) 
       />
       <label className="flex items-center gap-1 text-xs text-on-surface-variant">
         <span className="shrink-0">{t("isso53.room.personenLabel")}</span>
-        <input
+        <Field
           type="number"
           min={0}
           step={1}
           value={personen ?? ""}
           placeholder={t("isso53.room.personenPlaceholder")}
-          onChange={(e) => {
-            const raw = e.target.value;
-            updateIsso53Room(roomId, {
-              personen: raw === "" ? null : Number(raw),
-            });
-          }}
+          parse={(text) => (text === "" ? "" : Number(text))}
+          onSend={(n) => updateIsso53Room(roomId, { personen: n === "" ? null : Number(n) })}
           className="w-full rounded border-none bg-transparent px-1 py-0.5 text-xs
             text-on-surface outline-none hover:bg-[var(--oaec-hover)]
             focus:bg-[var(--oaec-bg-input)] focus:ring-1 focus:ring-primary"
@@ -175,19 +175,15 @@ export function Isso53RoomFunctionCell({ roomId }: Isso53RoomFunctionCellProps) 
           <span className="shrink-0">
             {t("isso53.room.unheatedFactorLabel")}
           </span>
-          <input
+          <Field
             type="number"
             min={0}
             max={1}
             step={0.01}
             value={unheatedFactor ?? ""}
             placeholder={t("isso53.room.unheatedFactorPlaceholder")}
-            onChange={(e) => {
-              const raw = e.target.value;
-              updateIsso53Room(roomId, {
-                unheatedFactor: raw === "" ? undefined : Number(raw),
-              });
-            }}
+            parse={(text) => (text === "" ? "" : Number(text))}
+            onSend={(n) => updateIsso53Room(roomId, { unheatedFactor: n === "" ? undefined : Number(n) })}
             className="w-full rounded border-none bg-transparent px-1 py-0.5 text-xs
               text-on-surface outline-none hover:bg-[var(--oaec-hover)]
               focus:bg-[var(--oaec-bg-input)] focus:ring-1 focus:ring-primary"

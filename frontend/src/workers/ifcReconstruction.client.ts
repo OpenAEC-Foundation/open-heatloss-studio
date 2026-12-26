@@ -20,11 +20,13 @@ import type { ProgressCallback, ReconstructionOptions, ReconstructionResult } fr
  * @param file The IFC file (or its already-read bytes).
  * @param opts Reconstruction options (maaiveld override).
  * @param onProgress Optional progress callback, invoked on the main thread.
+ * @param signal Stops the worker; the promise is then rejected.
  */
 export function runIfcReconstructionInWorker(
   file: File | ArrayBuffer,
   opts: ReconstructionOptions = {},
   onProgress?: ProgressCallback,
+  signal?: AbortSignal,
 ): Promise<ReconstructionResult> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./ifcReconstruction.worker.ts", import.meta.url), {
@@ -38,6 +40,10 @@ export function runIfcReconstructionInWorker(
       fn();
       worker.terminate();
     }
+
+    const stop = () => settle(() => reject(new Error("Stopped.")));
+    signal?.addEventListener("abort", stop);
+    if (signal?.aborted) return stop();
 
     worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
       const msg = e.data;

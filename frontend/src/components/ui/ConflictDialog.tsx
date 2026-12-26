@@ -1,9 +1,9 @@
 import { useCallback } from "react";
 
 import { Button } from "./Button";
-import { useProjectStore } from "../../store/projectStore";
-import { openServerProject } from "../../lib/serverProjects";
+import { bindServer, useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
+import { execute, getState } from "../../lib/screenCommands";
 
 export function ConflictDialog() {
   const hasConflict = useProjectStore((s) => s.hasConflict);
@@ -13,9 +13,7 @@ export function ConflictDialog() {
   const handleReload = useCallback(async () => {
     if (!activeProjectId) return;
     try {
-      // Zelfde import-pad als bestand-openen: envelope herstelt geometrie
-      // + sidecars, legacy kaal project_data laadt met defaults.
-      await openServerProject(activeProjectId);
+      await execute("server.reload");
       addToast("Laatste versie geladen", "info", 2000);
     } catch {
       addToast("Kon project niet herladen", "error");
@@ -23,7 +21,8 @@ export function ConflictDialog() {
   }, [activeProjectId, addToast]);
 
   const handleDismiss = useCallback(() => {
-    useProjectStore.setState({ hasConflict: false });
+    const { front } = getState();
+    if (front) bindServer(front, { hasConflict: false });
   }, []);
 
   if (!hasConflict) return null;

@@ -1,4 +1,4 @@
-import type { BoundaryType, MaterialType, VerticalPosition } from "../types";
+import type { BoundaryType, ConstructionElement, MaterialType, VerticalPosition } from "../types";
 import type { ProjectConstruction } from "../components/modeller/types";
 import { calculateRc } from "./rcCalculation";
 
@@ -727,4 +727,18 @@ export function resolveConstruction(
 
   // Fall back to catalogue
   return catalogueEntries.find((e) => e.id === entryId) ?? null;
+}
+
+/** Fingerprint for deduplication: same type = same construction. */
+export function constructionFingerprint(c: ConstructionElement): string {
+  return `${c.description}|${c.u_value}|${c.material_type}|${c.vertical_position ?? "wall"}|${c.boundary_type}`;
+}
+
+/** Map element to CatalogueCategory based on position and layer presence. */
+export function categoryFromElement(ce: ConstructionElement): CatalogueCategory {
+  if (ce.vertical_position === "ceiling") return "daken";
+  if (ce.vertical_position === "floor") return "vloeren_plafonds";
+  // Elements without layers are typically kozijnen/vullingen (glass, doors)
+  if (!ce.layers || ce.layers.length === 0) return "kozijnen_vullingen";
+  return "wanden";
 }

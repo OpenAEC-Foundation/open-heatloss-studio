@@ -14,7 +14,7 @@ export { Ribbon } from "./Ribbon";
 
 // Store
 export { useModellerStore } from "./modellerStore";
-export type { UnderlayImage } from "./modellerStore";
+export type { UnderlayImage } from "./types";
 
 // Geometry helpers
 export { polygonArea, signedPolygonArea, polygonCenter, pointInPolygon, segmentsShareEdge, getSharedEdges, offsetPolygon, splitPolygon, mergePolygons, removeCollinearVertices, computeWallSegments, edgeToSegmentMap } from "./geometry";
@@ -73,4 +73,4 @@ export { ProjectLibraryPanel } from "./ProjectLibraryPanel";
 export { IfcWallTypeReview } from "./IfcWallTypeReview";
 
 // Example data (for development/testing)
-export { EXAMPLE_ROOMS, EXAMPLE_WINDOWS, FLOOR_LABELS } from "./exampleData";
+export { EXAMPLE_ROOMS, FLOOR_LABELS } from "./exampleData";

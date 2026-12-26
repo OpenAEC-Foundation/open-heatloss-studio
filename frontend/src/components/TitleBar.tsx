@@ -1,18 +1,22 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
+import { runCommand } from "../lib/screenCommands";
 import { isTauri } from "../lib/backend";
+import { lookForUpdate, startUpdate, type Newer } from "../openaec-kit/update";
+import { useToastStore } from "../store/toastStore";
 import { useAuth } from "../hooks/useAuth";
 import "./TitleBar.css";
 
 interface TitleBarProps {
+  onPrintPreview: () => void;
   onSettingsClick?: () => void;
   onFeedbackClick?: () => void;
   /** Callback voor de Save quick-access knop (zelfde flow als Ctrl+S). */
   onSave?: () => void | Promise<void>;
 }
 
-function TitleBar({ onSettingsClick, onFeedbackClick, onSave }: TitleBarProps) {
+function TitleBar({ onSettingsClick, onFeedbackClick, onSave, onPrintPreview }: TitleBarProps) {
   const { t } = useTranslation();
   const [isMaximized, setIsMaximized] = useState(false);
   const [appVersion, setAppVersion] = useState("");
@@ -107,6 +111,7 @@ function TitleBar({ onSettingsClick, onFeedbackClick, onSave }: TitleBarProps) {
           className="titlebar-quick-btn"
           title={`${t("undo")} (Ctrl+Z)`}
           aria-label={t("undo")}
+          onClick={() => runCommand("edit.undo")}
           tabIndex={-1}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -118,6 +123,7 @@ function TitleBar({ onSettingsClick, onFeedbackClick, onSave }: TitleBarProps) {
           className="titlebar-quick-btn"
           title={`${t("redo")} (Ctrl+Y)`}
           aria-label={t("redo")}
+          onClick={() => runCommand("edit.redo")}
           tabIndex={-1}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -127,8 +133,9 @@ function TitleBar({ onSettingsClick, onFeedbackClick, onSave }: TitleBarProps) {
         </button>
         <button
           className="titlebar-quick-btn"
-          title={`${t("print")} (Ctrl+P)`}
-          aria-label={t("print")}
+          title={`${t("printPreview")} (Ctrl+P)`}
+          aria-label={t("printPreview")}
+          onClick={onPrintPreview}
           tabIndex={-1}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -158,6 +165,7 @@ function TitleBar({ onSettingsClick, onFeedbackClick, onSave }: TitleBarProps) {
       </span>
 
       <div className="titlebar-controls">
+        {isTauri() && <UpdateNotice />}
         {!isTauri() && <UserBadge />}
         <button
           className="send-feedback-btn"
@@ -212,6 +220,37 @@ function TitleBar({ onSettingsClick, onFeedbackClick, onSave }: TitleBarProps) {
         )}
       </div>
     </div>
+  );
+}
+
+/** "Version … is ready", with the button that updates the app. The app looks once, when it starts. */
+function UpdateNotice() {
+  const { t } = useTranslation();
+  const addToast = useToastStore((s) => s.addToast);
+  const [newer, setNewer] = useState<Newer | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Without internet nobody knows whether there is a newer one, and that is nothing to say at the start.
+  useEffect(() => void lookForUpdate().then(setNewer).catch(() => {}), []);
+  if (!newer) return null;
+
+  const update = async () => {
+    setBusy(true);
+    try {
+      await startUpdate();
+    } catch (error) {
+      addToast(`${t("update.failed")}: ${error instanceof Error ? error.message : String(error)}`, "error", 8000);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <span className="titlebar-update">
+      {t("update.ready", { version: newer.latest })}
+      <button className="send-feedback-btn" onClick={update} disabled={busy} tabIndex={-1}>
+        {t(busy ? "update.busy" : "update.now")}
+      </button>
+    </span>
   );
 }
 

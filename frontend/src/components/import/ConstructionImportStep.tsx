@@ -34,12 +34,8 @@ interface ConstructionImportStepProps {
   rooms: ThermalRoom[];
   project: Project;
   catalog: CatalogEntry[];
-  /**
-   * Called when user applies LayerEditor results for a catalog entry.
-   * The U-value is shared between every ConstructionElement with that
-   * `catalog_ref`.
-   */
-  onCatalogUValue?: (catalogId: string, uValue: number) => void;
+  editedLayers: Map<string, ConstructionElementLayer[]>;
+  onLayers: (catalogId: string, layers: ConstructionElementLayer[]) => void;
 }
 
 /** Get a room's display name by id, falling back to the id. */
@@ -157,7 +153,8 @@ export function ConstructionImportStep({
   rooms,
   project,
   catalog,
-  onCatalogUValue,
+  editedLayers,
+  onLayers,
 }: ConstructionImportStepProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -202,18 +199,18 @@ export function ConstructionImportStep({
 
   // LayerEditor apply: save U-value
   const handleLayerApply = useCallback(
-    (_layers: ConstructionElementLayer[], uValue: number) => {
+    (layers: ConstructionElementLayer[], uValue: number) => {
       if (editingId) {
         setCalculatedUValues((prev) => {
           const next = new Map(prev);
           next.set(editingId, uValue);
           return next;
         });
-        onCatalogUValue?.(editingId, uValue);
+        onLayers(editingId, layers);
       }
       setEditingId(null);
     },
-    [editingId, onCatalogUValue],
+    [editingId, onLayers],
   );
 
   const handleLayerClose = useCallback(() => {
@@ -227,7 +224,7 @@ export function ConstructionImportStep({
     ? catalog.find((e) => e.id === editingId) ?? null
     : null;
   const editingLayers = editingEntry
-    ? catalogLayersToEditorLayers(editingEntry.layers)
+    ? editedLayers.get(editingEntry.id) ?? catalogLayersToEditorLayers(editingEntry.layers)
     : [];
   const editingDisplayOverrides = editingEntry
     ? catalogLayerDisplayNames(editingEntry.layers)
@@ -417,6 +414,7 @@ export function ConstructionImportStep({
       {/* LayerEditor modal */}
       {editingId && editingEntry && (
         <LayerEditor
+          libraryOnly
           key={editingId}
           layers={editingLayers}
           position={editingPosition}

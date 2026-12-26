@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 
-import { getMaterialById, type Material } from "../../lib/materialsDatabase";
+import { getLibraryMaterial, getMaterialById, type Material } from "../../lib/materialsDatabase";
 import {
   calculateRc,
+  selectLayerMaterial,
   RC_MIN_BOUWBESLUIT,
   type LayerInput,
 } from "../../lib/rcCalculation";
@@ -13,6 +14,7 @@ import type {
 import { MaterialPicker } from "./MaterialPicker";
 
 interface LayerEditorProps {
+  libraryOnly?: boolean;
   layers: ConstructionElementLayer[];
   position: VerticalPosition;
   onApply: (layers: ConstructionElementLayer[], uValue: number) => void;
@@ -33,7 +35,9 @@ export function LayerEditor({
   onApply,
   onClose,
   layerDisplayOverrides,
+  libraryOnly,
 }: LayerEditorProps) {
+  const materialById = libraryOnly ? getLibraryMaterial : getMaterialById;
   const [layers, setLayers] = useState<ConstructionElementLayer[]>(
     () => initialLayers.map((l) => ({ ...l })),
   );
@@ -55,8 +59,8 @@ export function LayerEditor({
     [layers],
   );
   const rcResult = useMemo(
-    () => calculateRc(layerInputs, position),
-    [layerInputs, position],
+    () => calculateRc(layerInputs, position, materialById),
+    [layerInputs, position, materialById],
   );
 
   const rcMin = RC_MIN_BOUWBESLUIT[position];
@@ -121,7 +125,7 @@ export function LayerEditor({
       if (pickerIndex === null) return;
       setLayers((prev) =>
         prev.map((l, i) =>
-          i === pickerIndex ? { ...l, materialId: material.id } : l,
+          i === pickerIndex ? selectLayerMaterial(l, material.id) : l,
         ),
       );
       setPickerIndex(null);
@@ -207,7 +211,7 @@ export function LayerEditor({
               {/* Lagen */}
               {layers.map((layer, index) => {
                 const material = layer.materialId
-                  ? getMaterialById(layer.materialId)
+                  ? materialById(layer.materialId)
                   : undefined;
                 const layerResult = rcResult.layers[index];
                 const displayOverride =
@@ -399,6 +403,7 @@ export function LayerEditor({
       {/* MaterialPicker portal */}
       {pickerIndex !== null && (
         <MaterialPicker
+          libraryOnly={libraryOnly}
           anchorRect={pickerRect}
           onSelect={handleSelectMaterial}
           onClose={handleClosePicker}

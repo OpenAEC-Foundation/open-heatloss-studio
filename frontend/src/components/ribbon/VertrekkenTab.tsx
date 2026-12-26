@@ -5,15 +5,14 @@ import RibbonButton from "./RibbonButton";
 import RibbonGroup from "./RibbonGroup";
 import { plusIcon, calculatorIcon, buildingIcon } from "./icons";
 import { useProjectStore } from "../../store/projectStore";
-import { createRoom } from "../../lib/roomDefaults";
 import { useRunCalculation } from "../../hooks/useRunCalculation";
 import { useToastStore } from "../../store/toastStore";
+import { runCommand } from "../../lib/screenCommands";
 
 export default function VertrekkenTab() {
   const { t } = useTranslation("ribbon");
   const { t: tc } = useTranslation("common");
   const navigate = useNavigate();
-  const addRoom = useProjectStore((s) => s.addRoom);
   const project = useProjectStore((s) => s.project);
   const isCalculating = useProjectStore((s) => s.isCalculating);
   const addToast = useToastStore((s) => s.addToast);
@@ -21,7 +20,7 @@ export default function VertrekkenTab() {
   const hasRooms = project.rooms.length > 0;
 
   const handleAddRoom = () => {
-    addRoom(createRoom(project.building.default_heating_system));
+    runCommand("room.add");
     navigate("/rooms");
   };
 

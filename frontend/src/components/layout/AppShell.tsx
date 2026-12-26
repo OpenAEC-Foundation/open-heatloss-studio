@@ -1,21 +1,13 @@
-import { useDocumentsStore } from "../../store/documentsStore";
-import { useState, useEffect, useCallback, type ReactNode } from "react";
+import { useState, useEffect, useEffectEvent, useCallback, type ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 
 import { isTauri } from "../../lib/backend";
-import {
-  exportIfcEnergy,
-  openProjectFile,
-  openedProjectRoute,
-  extractAndLinkConstructions,
-} from "../../lib/importExport";
+import { openProject, saveProject } from "../../lib/openProject";
+import { execute, runCommand } from "../../lib/screenCommands";
 import { useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
-import { useRecentFilesStore } from "../../store/recentFilesStore";
-import type { ProjectResult } from "../../types";
 import i18next from "../../i18n/config";
 import { getSetting } from "../../tauriStore";
-import { useModellerStore } from "../modeller/modellerStore";
 import TitleBar from "../TitleBar";
 import TabBar from "../TabBar";
 import Ribbon from "../ribbon/Ribbon";
@@ -28,6 +20,7 @@ import { Sidebar } from "./Sidebar";
 import { NormSwitchContext } from "./NormSwitchContext";
 import { ToastContainer } from "../ui/Toast";
 import { ConflictDialog } from "../ui/ConflictDialog";
+import { useReport } from "../../hooks/useReport";
 import { useAutoSave } from "../../hooks/useAutoSave";
 import "../../themes.css";
 
@@ -68,116 +61,45 @@ export function AppShell({ children }: AppShellProps) {
       .catch(() => {});
   }, []);
 
-  // ─── File-association handling ────────────────────────────────────────
-  // When Windows opens a `.ifcenergy` file via double-click, Tauri's backend
-  // emits an `open-file` event with the absolute path. Listen once and run
-  // the same import pipeline as Bestand → Openen → Lokaal bestand.
+  // The launch file belongs to this window. React Router changes navigate on every
+  // page change, which must never reopen that file or switch back to its tab.
+  const importPath = useEffectEvent(async (path: string) => {
+    const route = await openProject(path);
+    if (route) navigate(route);
+  });
+
   useEffect(() => {
     if (!isTauri()) return;
-    let unlisten: (() => void) | undefined;
     let cancelled = false;
-
-    (async () => {
-      try {
-        const [{ listen }, { readTextFile }, { invoke }] = await Promise.all([
-          import("@tauri-apps/api/event"),
-          import("@tauri-apps/plugin-fs"),
-          import("@tauri-apps/api/core"),
-        ]);
-
-        // Helper that imports the project at `path` and routes the user
-        // to /rooms — identical to Backstage.handleFileSelected.
-        const importPath = async (path: string) => {
-          try {
-            const text = await readTextFile(path);
-            const imported = openProjectFile(text, (p) =>
-              useDocumentsStore.getState().newTab(p.info?.name || path.split(/[\\/]/).pop()));
-            if (imported.type === "thermal") {
-              addToast(
-                "Thermal import — open via de wizard i.p.v. dubbelklik",
-                "info",
-              );
-              return;
-            }
-            extractAndLinkConstructions(imported.project);
-            useProjectStore.getState().setProject(imported.project, {
-              norm: imported.norm,
-              isso53Building: imported.isso53?.building,
-              isso53Rooms: imported.isso53?.rooms,
-              sharedExtra: imported.sharedExtra,
-              ventilation: imported.ventilation,
-            });
-            // setProject reset currentLocalPath naar null; daarna pas
-            // het echte pad zetten zodat Bestand → Opslaan stil terug-
-            // schrijft naar dit bestand.
-            useProjectStore.getState().setCurrentLocalPath(path);
-            if (imported.result) {
-              useProjectStore.getState().setResult(imported.result);
-            }
-            const fileName = path.split(/[\\/]/).pop() ?? "project.ifcenergy";
-            useRecentFilesStore.getState().push({
-              name: imported.project.info.name || fileName,
-              fileName,
-              path,
-            });
-            navigate(openedProjectRoute(imported.project));
-            addToast(i18next.t("backstage:opened"), "success");
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            addToast(`Openen mislukt: ${msg}`, "error");
-          }
-        };
-
-        // 1. Cold-launch: check if argv carried a path
-        try {
-          const initial = await invoke<string | null>("launched_with_file");
-          if (initial && !cancelled) {
-            void importPath(initial);
-          }
-        } catch {
-          // Tauri command missing (dev mode or older build) — ignore
-        }
-
-        // 2. Subsequent open-file events (single-instance pickup)
-        unlisten = await listen<string>("open-file", (event) => {
-          if (cancelled) return;
-          if (typeof event.payload === "string" && event.payload.length > 0) {
-            void importPath(event.payload);
-          }
-        });
-      } catch {
-        // Event API or fs plugin failed to load — silently skip
-      }
-    })();
+    const listener = import("@tauri-apps/api/event").then(({ listen }) =>
+      listen<string>("open-file", ({ payload }) => {
+        if (!cancelled && typeof payload === "string" && payload) void importPath(payload);
+      }),
+    ).catch(() => undefined);
+    void import("@tauri-apps/api/core")
+      .then(({ invoke }) => invoke<string | null>("launched_with_file"))
+      .then((path) => {
+        if (path && !cancelled) void importPath(path);
+      })
+      .catch(() => {}); // Older desktop builds may lack this command.
 
     return () => {
       cancelled = true;
-      if (unlisten) unlisten();
+      void listener.then((unlisten) => unlisten?.());
     };
-  }, [navigate, addToast]);
+  }, []);
 
   // Bestand, werkbalk en sneltoetsen gebruiken dezelfde lokale opslag.
   // Alleen de expliciete serveroptie in het menu schrijft naar de server.
   const performSave = useCallback(async (saveAs = false) => {
-    const state = useProjectStore.getState();
-    try {
-      const targetPath = saveAs ? undefined : state.currentLocalPath;
-      const writtenPath = await exportIfcEnergy(
-        state.project,
-        state.result as ProjectResult | null,
-        targetPath,
-        saveAs,
-      );
-      if (writtenPath) {
-        useProjectStore.getState().setCurrentLocalPath(writtenPath);
-        addToast("Opgeslagen in " + writtenPath, "success", 6000);
-      }
-      setBackstageOpen(false);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      addToast(`Opslaan mislukt: ${msg}`, "error");
-    }
-  }, [addToast]);
+    if (await saveProject(saveAs)) setBackstageOpen(false);
+  }, []);
+
+  const { showReport, isGenerating } = useReport(() => navigate("/rapport"));
+  const printPreview = () => {
+    if (isGenerating) return;
+    void showReport();
+  };
 
   // --- Global keyboard shortcuts ---
   const handleKeyDown = useCallback(
@@ -189,6 +111,12 @@ export function AppShell({ children }: AppShellProps) {
         return;
       }
 
+      if (ctrl && !e.shiftKey && e.key === "p") {
+        e.preventDefault();
+        printPreview();
+        return;
+      }
+
       // Skip other shortcuts while typing in an input/textarea
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -196,10 +124,10 @@ export function AppShell({ children }: AppShellProps) {
 
       if (ctrl && !e.shiftKey && e.key === "n") {
         e.preventDefault();
-        useProjectStore.getState().reset();
-        useModellerStore.getState().resetToExample();
-        navigate("/project");
-        addToast(i18next.t("newProject"), "info");
+        void execute("file.new").then(() => {
+          navigate("/project");
+          addToast(i18next.t("newProject"), "info");
+        });
         return;
       }
 
@@ -212,25 +140,17 @@ export function AppShell({ children }: AppShellProps) {
       // Undo/Redo
       if (ctrl && !e.shiftKey && e.key === "z") {
         e.preventDefault();
-        if (location.pathname === "/modeller") {
-          useModellerStore.getState().undo();
-        } else {
-          useProjectStore.getState().undo();
-        }
+        runCommand("edit.undo");
         return;
       }
 
       if (ctrl && (e.key === "y" || (e.shiftKey && e.key === "Z"))) {
         e.preventDefault();
-        if (location.pathname === "/modeller") {
-          useModellerStore.getState().redo();
-        } else {
-          useProjectStore.getState().redo();
-        }
+        runCommand("edit.redo");
         return;
       }
     },
-    [navigate, addToast, location.pathname, performSave],
+    [navigate, addToast, performSave, printPreview],
   );
 
   useEffect(() => {
@@ -248,6 +168,7 @@ export function AppShell({ children }: AppShellProps) {
         onSettingsClick={() => setSettingsOpen(true)}
         onFeedbackClick={() => setFeedbackOpen(true)}
         onSave={performSave}
+        onPrintPreview={printPreview}
       />
       <Ribbon onFileTabClick={() => setBackstageOpen(true)} />
       <TabBar />
