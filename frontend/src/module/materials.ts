@@ -1,10 +1,11 @@
 // A project has every material it uses in itself, with its values: so its file is complete on another computer, where the library
 // is another one, and a later version of the app calculates with the same values.
-import { getMaterialById } from "../lib/materialsDatabase";
+import { ready } from "./library";
+import { getLibraryMaterial } from "../lib/materialsDatabase";
 import type { HeatlossDocument } from "./document";
 
 /** The materials in the layers of the project that are not in the project yet. */
-function missing(doc: HeatlossDocument): string[] {
+export function missingMaterials(doc: HeatlossDocument): string[] {
   const known = new Set(doc.materials.map((m) => m.id));
   const used = new Set<string>();
   const look = (layers: readonly { materialId: string; stud?: { materialId: string } | null }[] | null | undefined) => {
@@ -16,9 +17,12 @@ function missing(doc: HeatlossDocument): string[] {
   return [...used];
 }
 
-export function withMaterials(doc: HeatlossDocument): HeatlossDocument {
-  const added = missing(doc).flatMap((id) => {
-    const found = getMaterialById(id);
+export async function withMaterials(doc: HeatlossDocument): Promise<HeatlossDocument> {
+  const missing = missingMaterials(doc);
+  if (!missing.length) return doc;
+  await ready();
+  const added = missing.flatMap((id) => {
+    const found = getLibraryMaterial(id);
     if (!found) return [];
     const { isBuiltIn: _, ...material } = found;
     return [material];

@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { getLibraryMaterial, getMaterialById, type Material } from "../../lib/materialsDatabase";
 import {
   calculateRc,
+  selectLayerMaterial,
   RC_MIN_BOUWBESLUIT,
   type LayerInput,
 } from "../../lib/rcCalculation";
@@ -124,7 +125,7 @@ export function LayerEditor({
       if (pickerIndex === null) return;
       setLayers((prev) =>
         prev.map((l, i) =>
-          i === pickerIndex ? { ...l, materialId: material.id } : l,
+          i === pickerIndex ? selectLayerMaterial(l, material.id) : l,
         ),
       );
       setPickerIndex(null);

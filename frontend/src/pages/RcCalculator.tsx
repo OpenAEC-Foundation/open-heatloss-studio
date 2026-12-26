@@ -13,7 +13,7 @@ import {
 } from "../lib/constructionCatalogue";
 import { analyseRc, DEFAULT_SHEET } from "../lib/rcAnalysis";
 import { getMaterialById, type Material } from "../lib/materialsDatabase";
-import { RC_MIN_BOUWBESLUIT, type LayerInput } from "../lib/rcCalculation";
+import { RC_MIN_BOUWBESLUIT, selectLayerMaterial, type LayerInput } from "../lib/rcCalculation";
 import { FASTENER_MATERIALS } from "../lib/fastenerCorrection";
 import { CLIMATE_FORFAITAIR, listClimateOptions } from "../lib/climateData";
 import { useLibrary } from "../hooks/useLibrary";
@@ -307,7 +307,7 @@ function RcEditor({ sent }: { sent: RefObject<string[]> }) {
       if (pickerIndex === null) return;
       setLayers((prev) =>
         prev.map((l, i) =>
-          i === pickerIndex ? { ...l, materialId: material.id } : l,
+          i === pickerIndex ? selectLayerMaterial(l, material.id) : l,
         ),
       );
       setPickerIndex(null);

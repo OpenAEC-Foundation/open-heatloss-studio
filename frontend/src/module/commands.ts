@@ -28,6 +28,7 @@ import { DEFAULT_BBL_FUNCTION, type VentilationRoomState, type VentilationState,
 import list from "./commands.json";
 import { changed, emptyDocument, emptyModel, inputHash, outdated, type HeatlossDocument, type Model, type Result } from "./document";
 import { pathOf, UUID } from "./ifcx";
+import { missingMaterials } from "./materials";
 import { catalogueCommands, getLibrary, isModified, materialCommands, ready } from "./library";
 import { linkConstructions, normOf, readProject, writeOlder } from "./older";
 import { preview } from "./preview";
@@ -232,7 +233,8 @@ export const commands: Record<string, Command> = {
   "climate.update": (doc, fields) => withProject(doc, { climate: changed(doc.project.climate, fields) }),
   "ventilation.update": (doc, fields) => {
     // When the recovery controls disappear, a hidden manual temperature must not override outdoor air.
-    const clear = fields.has_heat_recovery === false && !("supply_temperature" in fields);
+    const clear = doc.project.ventilation.has_heat_recovery &&
+      (fields.has_heat_recovery === false || fields.has_heat_recovery === null) && !("supply_temperature" in fields);
     return withProject(doc, { ventilation: changed(doc.project.ventilation, clear ? { ...fields, supply_temperature: null } : fields, VENTILATION) });
   },
   "location.update": (doc, fields) => ({ ...doc, sharedExtra: changed(doc.sharedExtra, fields, DEFAULT_SHARED_EXTRA) }),
@@ -299,7 +301,7 @@ export const commands: Record<string, Command> = {
     });
     return [withModel(doc, { projectConstructions: all }), { ids }];
   },
-  "construction.update": (doc, { id, elements, ...fields }) => {
+  "construction.update": async (doc, { id, elements, ...fields }) => {
     const projectConstructions = change(doc.model.projectConstructions, id, "construction", (c) => {
       const updated = changed(c, fields);
       updated.layers ??= [];
@@ -313,6 +315,8 @@ export const commands: Record<string, Command> = {
     const syncAll = Object.keys(fields).length === 0;
     const construction = projectConstructions.find((c) => c.id === id)!;
     const { name, layers, materialType, verticalPosition } = construction;
+    // A linked element needs the new layer values before its U-value is calculated.
+    if (fields.layers && missingMaterials(next).length) await ready();
     return withProject(next, {
       rooms: next.project.rooms.map((r) => (r.constructions.some((c) => c.project_construction_id === id) ? {
         ...r,

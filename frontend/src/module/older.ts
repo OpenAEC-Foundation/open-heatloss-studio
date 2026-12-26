@@ -112,7 +112,7 @@ function fill(id: string, given: Fields, modeller: Fields, older: Older): Heatlo
   const { model, rest: drawing } = readModel(modeller, id);
   const project = readProject(raw);
   // A file from before the constructions of a project: they are made from its elements. In a later one an element without is meant so.
-  const linked = model.projectConstructions.length ? { project, constructions: model.projectConstructions } : linkConstructions(project, [], id);
+  const linked = modeller.projectConstructions === undefined ? linkConstructions(project, [], id) : { project, constructions: model.projectConstructions };
   doc.project = linked.project;
   doc.model = { ...model, projectConstructions: linked.constructions };
   doc.result = readResult(result);

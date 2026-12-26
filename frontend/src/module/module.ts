@@ -6,7 +6,6 @@ import { commands, needed } from "./commands";
 import { setProjectMaterials } from "../lib/materialsDatabase";
 import { emptyDocument, type HeatlossDocument } from "./document";
 import { isOurs, readIfcx, writeIfcx } from "./ifcx";
-import { ready } from "./library";
 import { withMaterials } from "./materials";
 import { ENVELOPE_NS, readOlder, writeOlder } from "./older";
 import { SEPARATE } from "./schemas";
@@ -29,12 +28,10 @@ export function create(): void {
 }
 
 export async function open(text: string, kind: string): Promise<void> {
-  await ready();
   // An .ifcenergy file that was renamed to .ifcx still opens.
   const older = kind !== "ifcx" || (!isOurs(text) && text.includes(`"${ENVELOPE_NS}"`));
   const doc = older && !isOurs(text) ? readOlder(text) : readIfcx(text);
-  setProjectMaterials(doc.materials);
-  show(withMaterials(doc));
+  show(await withMaterials(doc));
 }
 
 export function write(kind: string): string {
@@ -45,12 +42,10 @@ export async function run(id: string, params: Params): Promise<unknown> {
   const command = commands[id];
   if (!command) throw new Error(`Unknown command ${id}.`);
   needed(id, params);
-  // A new document can also use a material before the first file is opened.
-  await ready();
   const done = await command(project, params);
   const [doc, answer] = Array.isArray(done) ? done : [done, undefined];
   if (doc !== project) {
-    show(withMaterials(doc));
+    show(await withMaterials(doc));
   }
   return answer;
 }

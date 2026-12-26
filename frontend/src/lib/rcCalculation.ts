@@ -65,6 +65,12 @@ export interface LayerInput {
   stud?: StudConfig;
 }
 
+export function selectLayerMaterial(layer: LayerInput, materialId: string): LayerInput {
+  if (layer.materialId === materialId) return layer;
+  const { lambdaOverride: _, ...rest } = layer;
+  return { ...rest, materialId };
+}
+
 export interface LayerResult {
   /** Op of buiten de sterk geventileerde spouw. */
   excluded?: boolean;

@@ -13,7 +13,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { calculateRc, type LayerInput } from "./rcCalculation.ts";
+import { calculateRc, selectLayerMaterial, type LayerInput } from "./rcCalculation.ts";
 
 describe("calculateRc — lambdaOverride fallback", () => {
   // -------------------------------------------------------------------------
@@ -133,4 +133,13 @@ describe("calculateRc — lambdaOverride fallback", () => {
     expect(result.uValue).toBeGreaterThan(0);
     expect(result.uValue).toBeLessThan(1.0);
   });
+});
+
+it("drops the imported lambda only when selecting a different layer material", () => {
+  const layer = { materialId: "hout-osb", thickness: 100, lambdaOverride: 0.13 };
+  expect(selectLayerMaterial({ ...layer, thickness: 150 }, layer.materialId).lambdaOverride).toBe(0.13);
+  const pir = selectLayerMaterial(layer, "isolatie-kunststof-pir");
+  expect(pir.lambdaOverride).toBeUndefined();
+  expect(calculateRc([pir], "wall").uValue).toBeCloseTo(0.221, 3);
+  expect(layer.lambdaOverride).toBe(0.13);
 });

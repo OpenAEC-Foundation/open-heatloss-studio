@@ -581,6 +581,47 @@ describe("project data regressions", () => {
 });
 
 describe("calculation inputs across sessions", () => {
+  it("only needs a readable library for missing materials or library commands", async () => {
+    const before = rust.library_read;
+    const read = vi.fn(() => { throw new Error("Unreadable library"); });
+    try {
+      rust.library_read = read;
+      vi.resetModules();
+      const fresh = await import("./module");
+      await fresh.open(write("ifcx"), "ifcx");
+      await fresh.run("project.update", { name: "Recovered" });
+      await fresh.run("construction.update", { id: ids.wall, elements: true });
+      expect(read).not.toHaveBeenCalled();
+      const file = JSON.parse(fresh.write("json"));
+      file.materials = [];
+      file.project_constructions[0].layers = [{ materialId: "hout-osb", thickness: 100 }];
+      await expect(fresh.open(JSON.stringify(file), "json")).rejects.toThrow("Unreadable library");
+      expect(fresh.getProject().project.info.name).toBe("Recovered");
+      await expect(fresh.run("material.list", {})).rejects.toThrow("Unreadable library");
+    } finally { rust.library_read = before; }
+  });
+
+  it.each(["json", "ifcenergy"])("keeps an explicit empty construction list and fresh result in %s", async kind => {
+    for (const { id } of getProject().model.projectConstructions) await run("construction.remove", { id });
+    expect(getProject().project.rooms.some(r => r.constructions.length)).toBe(true);
+    await run("calculation.run", {});
+    await open(write(kind), kind);
+    expect(getProject().model.projectConstructions).toHaveLength(0);
+    expect(outdated(getProject())).toBe(false);
+  });
+
+  it.each([false, null])("clears supply temperature only when recovery changes from on to %s", async off => {
+    await run("ventilation.update", { has_heat_recovery: false, supply_temperature: 19 });
+    await run("ventilation.update", { has_heat_recovery: off });
+    expect(getProject().project.ventilation.supply_temperature).toBe(19);
+    await run("ventilation.update", { has_heat_recovery: true });
+    await run("ventilation.update", { has_heat_recovery: off });
+    expect(getProject().project.ventilation.supply_temperature).toBeUndefined();
+    await run("ventilation.update", { has_heat_recovery: true });
+    await run("ventilation.update", { has_heat_recovery: off, supply_temperature: 17 });
+    expect(getProject().project.ventilation.supply_temperature).toBe(17);
+  });
+
   it("uses the edited material on the very first open in a fresh session", async () => {
     const file = JSON.parse(write("json"));
     const layers = [{ materialId: "hout-osb", thickness: 100 }];
@@ -613,7 +654,7 @@ describe("calculation inputs across sessions", () => {
     const wall = room.constructions[0];
     const other = { ...wall, id: "other", layers: [{ materialId: "hout-osb", thickness: 100 }] };
     room.constructions = [wall, other];
-    file.project_constructions = [];
+    delete file.project_constructions;
     await open(JSON.stringify(file), "json");
     const [a, b] = getProject().project.rooms.find(r => r.id === room.id)!.constructions;
     expect(a!.project_construction_id).not.toEqual(b!.project_construction_id);
