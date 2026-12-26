@@ -174,6 +174,7 @@ function ZoneRow({
         type="text"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
+        data-commit-on-blur={draft !== zone.name || undefined}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();

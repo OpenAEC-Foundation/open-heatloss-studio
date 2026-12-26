@@ -392,6 +392,7 @@ function EditableField({ label, value, onChange }: { label: string; value: strin
       <div className="flex items-center justify-between text-xs">
         <span className="text-on-surface-muted">{label}</span>
         <input
+          data-commit-on-blur={draft !== value || undefined}
           autoFocus value={draft} onChange={(e) => setDraft(e.target.value)}
           onBlur={() => { if (draft.trim()) onChange(draft.trim()); setEditing(false); }}
           onKeyDown={(e) => {
@@ -420,6 +421,7 @@ function EditableNumberField({ label, value, onChange }: { label: string; value:
       <div className="flex items-center justify-between text-xs">
         <span className="text-on-surface-muted">{label}</span>
         <input
+          data-commit-on-blur={draft !== String(value) || undefined}
           autoFocus type="number" value={draft} onChange={(e) => setDraft(e.target.value)}
           onBlur={() => { const n = parseInt(draft, 10); if (!isNaN(n) && n > 0) onChange(n); setEditing(false); }}
           onKeyDown={(e) => {
@@ -463,6 +465,7 @@ function ElevationField({ value, fallback, onChange }: {
             autoFocus
             type="number"
             value={draft}
+            data-commit-on-blur={draft !== String(value ?? "") || undefined}
             placeholder={String(fallback)}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={() => {

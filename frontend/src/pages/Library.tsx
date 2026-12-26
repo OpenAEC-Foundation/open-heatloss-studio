@@ -1003,6 +1003,7 @@ function ConstructionRow({
               value={draftName}
               onChange={(e) => setDraftName(e.target.value)}
               onKeyDown={handleNameKeyDown}
+              data-commit-on-blur={draftName !== entry.name || undefined}
               onBlur={commitRenameName}
               onClick={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}

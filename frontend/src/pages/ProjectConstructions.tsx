@@ -391,6 +391,7 @@ function ProjectConstructionCard({
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
                 onKeyDown={handleNameKeyDown}
+                data-commit-on-blur={draftName !== pc.name || undefined}
                 onBlur={commitEditName}
                 onClick={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
@@ -433,6 +434,7 @@ function ProjectConstructionCard({
                         value={draftUValue}
                         onChange={(e) => setDraftUValue(e.target.value)}
                         onKeyDown={handleUValueKeyDown}
+                        data-commit-on-blur={Number(draftUValue) > 0 && Number(draftUValue) !== pc.uValue || undefined}
                         onBlur={commitEditUValue}
                         onClick={(e) => e.stopPropagation()}
                         onMouseDown={(e) => e.stopPropagation()}
@@ -678,6 +680,7 @@ function CatalogueEntryCard({
               value={draftName}
               onChange={(e) => setDraftName(e.target.value)}
               onKeyDown={handleNameKeyDown}
+              data-commit-on-blur={draftName !== entry.name || undefined}
               onBlur={commitEditName}
               onClick={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}

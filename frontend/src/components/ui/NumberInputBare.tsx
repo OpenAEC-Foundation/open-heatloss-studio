@@ -58,7 +58,7 @@ export function NumberInputBare({
 
   const commit = (rawDraft: string) => {
     const normalized = normalizeDecimal(rawDraft.trim());
-    if (normalized === lastCommittedRef.current) return;
+    if (normalized === lastCommittedRef.current || !Number.isFinite(Number(normalized))) return;
     lastCommittedRef.current = normalized;
     onCommit(normalized);
   };
@@ -68,6 +68,7 @@ export function NumberInputBare({
       {...rest}
       type="text"
       inputMode="decimal"
+      data-commit-on-blur={draft !== lastCommittedRef.current && Number.isFinite(Number(normalizeDecimal(draft))) || undefined}
       value={editing ? draft : initial}
       onFocus={() => setEditing(true)}
       onChange={(e) => {

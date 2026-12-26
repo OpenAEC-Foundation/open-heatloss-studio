@@ -88,6 +88,7 @@ export function EditableCell({
         inputMode={type === "number" ? "decimal" : "text"}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
+        data-commit-on-blur={draft !== String(value) && (type !== "number" || !draft.trim() || evaluateNumericInput(draft) !== null) || undefined}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === "Enter") commit();

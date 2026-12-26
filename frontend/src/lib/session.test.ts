@@ -17,10 +17,11 @@ import { EXAMPLE_ROOMS } from "../components/modeller/exampleData";
 import { useModellerStore } from "../components/modeller/modellerStore";
 import { emptyDocument } from "../module/document";
 import { makeEverything } from "../module/everything";
+import * as heatloss from "../module/module";
 import { getProject, write } from "../module/module";
 import { keepDocuments, keepNow, olderDocuments, resumeDocuments } from "./keepDocuments";
 import { readIfcx, writeIfcx } from "../module/ifcx";
-import { execute, getState, mayClose, snapshot, restore } from "./screenCommands";
+import { execute, getState, mayClose, runCommand, setDragged, snapshot, restore } from "./screenCommands";
 import { useReportStore } from "../store/reportStore";
 import { useProjectStore } from "../store/projectStore";
 import { useSaveStatusStore } from "../store/saveStatusStore";
@@ -75,6 +76,37 @@ describe("with a session", () => {
     while (getState().documents.length) await execute("file.close", { discard: true });
     await execute("file.new");
     useSaveStatusStore.getState().resetStatus();
+  });
+
+  it("finishes a field and a drag once before the assistant reads the document", async () => {
+    const field = {
+      dataset: { commitOnBlur: "true" }, validity: { badInput: false },
+      blur: vi.fn(() => {
+        documentState.activeElement = null;
+        runCommand("climate.update", { theta_e: -7 });
+      }),
+    };
+    const documentState: { activeElement: typeof field | null } = { activeElement: field };
+    vi.stubGlobal("document", documentState);
+    const stopDrag = vi.fn(() => runCommand("project.update", { name: "Moved" }));
+    setDragged({ stopDrag });
+    await expect(assistantCommand("document.inspect", { part: "project" }, "assistant"))
+      .resolves.toMatchObject({ project: { climate: { theta_e: -7 }, info: { name: "Moved" } } });
+    expect(field.blur).toHaveBeenCalledOnce();
+    expect(stopDrag).toHaveBeenCalledOnce();
+  });
+
+  it("does not turn a partial number into an edit or close over a rejected command", async () => {
+    const field = {
+      dataset: { commitOnBlur: "true" }, validity: { badInput: true },
+      blur: vi.fn(() => runCommand("room.update", { id: "missing", name: "Lost" })),
+    };
+    vi.stubGlobal("document", { activeElement: field });
+    await assistantCommand("document.inspect", { part: "project" }, "assistant");
+    expect(field.blur).not.toHaveBeenCalled();
+    field.validity.badInput = false;
+    expect(await mayClose()).toBe(false);
+    expect(field.blur).toHaveBeenCalledOnce();
   });
 
   it("protects the recovery copy until a tab opens or the person discards it", async () => {
@@ -351,11 +383,19 @@ describe("with a session", () => {
     await show("B", "B");
     await execute("project.update", { name: "Changed B" });
     const fetch = answers({ body: { updated_at: "next" } });
-    const switching = assistantCommand("document.select", { index: 0 }, "assistant");
-    // Queue the assistant's switch just ahead of the timer firing for B.
-    await Promise.resolve();
-    const saving = saveExistingServerProject("B");
-    await switching;
+    // Fire the timer for B while the session is opening A, before it publishes
+    // the new front tab. The assistant may have waited for a pending edit first.
+    const open = heatloss.open;
+    let saving: ReturnType<typeof saveExistingServerProject> | undefined;
+    const opening = vi.spyOn(heatloss, "open").mockImplementationOnce((...args) => {
+      saving = saveExistingServerProject("B");
+      return open(...args);
+    });
+    try {
+      await assistantCommand("document.select", { index: 0 }, "assistant");
+    } finally {
+      opening.mockRestore();
+    }
     expect(await saving).toBeNull();
     expect(status()).toBe("idle");
     expect(fetch).not.toHaveBeenCalled();

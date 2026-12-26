@@ -14,7 +14,7 @@ import { browserCall } from "./browserCalls";
 import { hasInstallerSave, installerFiles } from "./installerSave";
 import { resumeDocuments } from "./keepDocuments";
 import { moveCalculations, startLibrary } from "./olderStorage";
-import { mayClose } from "./screenCommands";
+import { finishEdits, mayClose } from "./screenCommands";
 import { startServerCommands } from "./serverCommands";
 
 const KINDS = ["ifcx", "ifcenergy", "json"];
@@ -30,6 +30,7 @@ export async function startHeatloss(): Promise<void> {
       return hasInstallerSave() ? ["ifcenergy", "json"] : KINDS;
     },
     tabs: true,
+    before: finishEdits,
     name: () => module.getProject().project.info.name.trim(),
     mayDrop: async () => window.confirm(i18next.t("unsavedChanges")),
     say: (message, wrong, about) => {

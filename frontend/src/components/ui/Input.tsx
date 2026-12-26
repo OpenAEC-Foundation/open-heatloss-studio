@@ -143,7 +143,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     // ─────────────────────────────────────────────────────────── numeric path
     const commit = (rawDraft: string) => {
       const normalized = normalizeDecimal(rawDraft.trim());
-      if (normalized === lastCommittedRef.current) return;
+      if (normalized === lastCommittedRef.current || !Number.isFinite(Number(normalized))) return;
       // Onveranderd doorgeven via een synthetisch event-shape; React's
       // ChangeEvent is een SyntheticEvent en heeft `target.value` als
       // string, wat alle bestaande callers verwerken via `numVal()`.
@@ -198,6 +198,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             id={id}
             type="text"
             inputMode="decimal"
+            data-commit-on-blur={draft !== lastCommittedRef.current && Number.isFinite(Number(normalizeDecimal(draft))) || undefined}
             // Tijdens edit toont draft, anders de externe value als string.
             value={editing ? draft : value == null || value === "" ? "" : stripFloatNoise(value)}
             onFocus={handleFocus}

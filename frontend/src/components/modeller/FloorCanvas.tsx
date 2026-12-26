@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Stage, Layer, Group, Line, Rect, Text, Shape, Circle, Arrow } from "react-konva";
 import Konva from "konva";
+import { setDragged } from "../../lib/screenCommands";
 
 import type { ModelRoom, ModelWindow, ModelDoor, ModellerTool, Point2D, SnapSettings, Selection, WallBoundaryType } from "./types";
 import { pointInPolygon, polygonArea, polygonCenter, getSharedEdges, segmentsShareEdge, computeWallSegments, edgeToSegmentMap } from "./geometry";
@@ -698,6 +699,8 @@ export function FloorCanvas({
         ref={stageRef}
         width={size.width}
         height={size.height}
+        onDragStart={(event) => setDragged(event.target)}
+        onDragEnd={() => setDragged(null)}
         onWheel={handleWheel}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
