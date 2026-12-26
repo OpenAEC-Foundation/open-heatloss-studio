@@ -20,6 +20,11 @@ pub fn tool(headless: fn(Folders, Option<&str>) -> Result<Box<dyn Host>, String>
 /// What the tool does in Rust, for `host.call(name, input)` in the module: in the app and without a window. The browser
 /// version asks the API for the same (frontend/src/lib/browserCalls.ts). Both are JSON.
 pub fn call(name: &str, input: &str) -> Result<String, String> {
+    // Without this a fault in here is the end of the whole program: the engine without a window cannot pass a panic on.
+    std::panic::catch_unwind(|| run(name, input)).unwrap_or_else(|_| Err(format!("{name} went wrong. The project is as it was.")))
+}
+
+fn run(name: &str, input: &str) -> Result<String, String> {
     match name {
         "calculate" => answer(commands::calculate(read(input)?)),
         "calculate_v2" => answer(commands::calculate_v2(read(input)?)),
@@ -82,4 +87,20 @@ fn vabi(base64: &str) -> Result<isso51_core::model::Project, String> {
     let project = isso51_core::import::import_vabi_project(&file).map_err(|e| e.to_string());
     let _ = std::fs::remove_file(&file);
     project
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Wherever a line in a table ends, also in the middle of a character of more than one byte.
+    #[test]
+    fn a_report_takes_every_text_in_a_table() {
+        for n in 0..12 {
+            let cell = format!("{}19.7 dm³/s (71 m³/h) per m² bij −10 °C", "x".repeat(n));
+            let row = vec![cell; 8];
+            let report = serde_json::json!({ "template": "standaard_rapport", "project": "P", "sections": [{ "title": "Tabel", "level": 1, "content": [{ "type": "table", "headers": row, "rows": [row] }] }] });
+            assert!(call("report_pdf", &report.to_string()).unwrap().starts_with("\"JVBERi"));
+        }
+    }
 }
