@@ -304,10 +304,12 @@ def the_switch(tool, found, work, app, given, changes):
             try:
                 seen, since = "", time.monotonic()
                 while time.monotonic() - since < TIMEOUT:
+                    # The server without a window is gone once the app has all its documents. That is asked first: the app
+                    # gets them one by one, so an answer from before that can be about another one.
+                    gone = not any(one.get("headless") for one in tool.listening(found["app"]))
                     code, out, err = tool.run("send", "document.inspect")
                     seen = out if code == 0 else err
-                    # The server without a window is gone once the app has its document.
-                    if code == 0 and json.loads(out).get("path") and not any(one.get("headless") for one in tool.listening(found["app"])):
+                    if gone and code == 0 and json.loads(out).get("path"):
                         break
                     time.sleep(0.5)
                 state = json.loads(seen) if is_json(seen.encode()) else {}
@@ -556,6 +558,8 @@ def the_file(tool, found, work, given, changes):
                 print("      none of the --change commands works in a file of someone else: give one that adds something")
                 continue
             shutil.copy(opened, file)
+            # An app with tabs only brings a file to the front that is open already, with what was changed in it.
+            mcp.call(find_run, commands=[{"command": "file.close", "params": {"discard": True}}])
             mcp.call(find_run, commands=[{"command": "file.open", "params": {"path": str(file), "discard": True}}])
             shutil.copy(meanwhile, file)
             good, text = mcp.call(find_run, commands=works)
