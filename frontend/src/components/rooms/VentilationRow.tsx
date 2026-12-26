@@ -183,6 +183,7 @@ export function VentilationRow({
               q<sub>v</sub>
             </span>
             <NumberInputBare
+              of={room.id}
               value={room.ventilation_rate ?? ""}
               onCommit={handleQvChange}
               className="w-16 rounded border border-[var(--oaec-border)] bg-[var(--oaec-bg-input)] px-1.5 py-0.5 text-right text-xs text-on-surface tabular-nums focus:border-primary focus:outline-none"
@@ -191,6 +192,7 @@ export function VentilationRow({
             <span className="text-[10px] text-on-surface-muted">dm³/s</span>
             <span className="text-on-surface-muted">↔</span>
             <NumberInputBare
+              of={room.id}
               value={
                 room.ventilation_rate != null
                   ? (room.ventilation_rate * 3.6).toFixed(1)
@@ -285,6 +287,7 @@ export function VentilationRow({
               f<sub>buitenlucht</sub>
             </span>
             <NumberInputBare
+              of={room.id}
               value={room.fraction_outside_air ?? ""}
               onCommit={handleFractionChange}
               className="w-14 rounded border border-[var(--oaec-border)] bg-[var(--oaec-bg-input)] px-1.5 py-0.5 text-right text-xs text-on-surface tabular-nums focus:border-primary focus:outline-none"

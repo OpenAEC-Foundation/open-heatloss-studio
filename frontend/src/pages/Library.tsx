@@ -1,4 +1,4 @@
-import { useInlineEdit } from "../hooks/usePendingEdit";
+import { useNameEdit } from "../hooks/useInput";
 import { Pencil } from "lucide-react";
 import {
   useCallback,
@@ -894,7 +894,7 @@ function ConstructionRow({
   const [draft, setDraft] = useState<Partial<CatalogueEntry>>({});
   const navigate = useNavigate();
 
-  const rename = useInlineEdit(entry.name, name => onUpdate({ name }));
+  const rename = useNameEdit(entry.id, entry.name, name => onUpdate({ name }));
 
   const handleStartEdit = useCallback(() => {
     if (entry.layers?.length) {

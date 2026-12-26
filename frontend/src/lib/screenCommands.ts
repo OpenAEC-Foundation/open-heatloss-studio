@@ -1,6 +1,5 @@
 /** Form patches distinguish clearing a field from leaving it alone. The shared session
  * omits undefined parameters, so make an explicit clear part of the command first. */
-import { commitPendingEdits } from "../hooks/usePendingEdit";
 import { flushSync } from "react-dom";
 import { useProjectStore } from "../store/projectStore";
 import * as session from "../openaec-kit/session";
@@ -17,21 +16,18 @@ export function setDragged(node: typeof dragged) {
   dragged = node;
 }
 
-// Pending fields and dragend synchronously give their usual commands. Collect only those
-// commands so the session can wait for them and propagate an error to its caller.
+// Collect commands from dragend so the session can await them and report errors.
 type Edit = { id: string; params?: session.Params };
 let collecting: Edit[] | null = null;
 
-export async function finishEdits() {
+export async function finishDrag() {
   const drag = dragged;
+  if (!drag) return;
   dragged = null;
   const edits: Edit[] = [];
   collecting = edits;
   try {
-    flushSync(() => {
-      commitPendingEdits();
-      drag?.stopDrag();
-    });
+    flushSync(() => drag.stopDrag());
   } finally {
     collecting = null;
   }
@@ -48,21 +44,15 @@ function mayDropServerEdits(): boolean {
 
 /** The session asks about local edits. Also check each locally saved copy whose server is behind. */
 export async function mayClose(): Promise<boolean> {
-  // We may select another tab before the shared close prompt.
-  try {
-    await finishEdits();
-  } catch (error) {
-    useProjectStore.getState().setError(String(error));
-    return false;
-  }
-  await session.execute("document.inspect", { part: "project" });
+  // Let the session finish typing and handle rejected edits before selecting any server tabs.
+  if (!(await session.mayClose())) return false;
   const confirmed = new Map<string, string>();
   for (;;) {
     const { pendingServerTabs } = useProjectStore.getState();
     const tabs = session.snapshot();
     const pending = tabs.filter(t => t.now === t.saved && pendingServerTabs.has(t.id) && confirmed.get(t.id) !== t.now);
     const next = pending.find(t => t.front) ?? pending[0];
-    if (!next) return session.mayClose();
+    if (!next) return true;
     if (!next.front) {
       await session.execute("document.select", { index: tabs.indexOf(next) });
       continue;
@@ -74,7 +64,7 @@ export async function mayClose(): Promise<boolean> {
 
 export async function execute(id: string, params?: session.Params) {
   if (id === "file.close" && params?.discard !== true) {
-    await finishEdits();
+    await finishDrag();
     // Inspect joins the session queue behind pending saves and tab switches.
     await session.execute("document.inspect", { part: "project" });
     if (!mayDropServerEdits()) throw new session.NotNow();

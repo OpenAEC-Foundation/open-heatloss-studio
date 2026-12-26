@@ -214,6 +214,7 @@ export const ConstructionCells = memo(function ConstructionCells({
           </select>
           {!isLinked && (
             <EditableCell
+              of={construction.id}
               value={construction.description}
               onChange={(v) => onUpdate({ description: v })}
               placeholder="Beschrijving..."
@@ -267,6 +268,8 @@ export const ConstructionCells = memo(function ConstructionCells({
       </td>
       <td className="px-2 py-1 text-right">
         <EditableCell
+          of={construction.id}
+          min={0}
           value={construction.area}
           onChange={handleArea}
           type="number"
@@ -278,6 +281,8 @@ export const ConstructionCells = memo(function ConstructionCells({
         <div className="flex flex-col items-end gap-0.5">
           <div className="flex items-center justify-end gap-1">
             <EditableCell
+              of={construction.id}
+              min={0}
               value={construction.u_value}
               onChange={handleUValue}
               type="number"

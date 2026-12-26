@@ -1,8 +1,9 @@
-import { useDraftInput } from "../../hooks/usePendingEdit";
-import { useEffect, useRef, useState } from "react";
+import { useInlineEdit } from "../../hooks/useInput";
 import { evaluateNumericInput } from "../../lib/expressionInput";
 
 interface EditableCellProps {
+  of: string;
+  min?: number;
   value: string | number;
   onChange: (value: string) => void;
   type?: "text" | "number";
@@ -19,6 +20,8 @@ interface EditableCellProps {
 }
 
 export function EditableCell({
+  of,
+  min,
   value,
   onChange,
   type = "text",
@@ -27,28 +30,19 @@ export function EditableCell({
   className = "",
   displayFormatter,
 }: EditableCellProps) {
-  const [editing, setEditing] = useState(false);
-  const input = useDraftInput(String(value), onChange, {
-    close: () => setEditing(false),
-    parse: raw => {
-      if (type !== "number" || !raw.trim()) return raw;
+  const { editing, start, input } = useInlineEdit({
+    of, shown: String(value),
+    valid: raw => {
+      if (type !== "number") return true;
       const result = evaluateNumericInput(raw);
-      return result === null ? null : String(result);
+      return result !== null && (min === undefined || result >= min);
     },
+    commit: raw => onChange(type === "number" ? String(evaluateNumericInput(raw)) : raw),
   });
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (editing) {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    }
-  }, [editing]);
 
   if (editing) {
     return (
       <input
-        ref={inputRef}
         // Numerieke modus gebruikt een tekst-input zodat operator-tekens
         // (* / + - en haakjes) ingetypt kunnen worden voor rekenexpressies;
         // een <input type="number"> zou die tekens weigeren. inputMode houdt
@@ -75,7 +69,7 @@ export function EditableCell({
 
   return (
     <span
-      onClick={() => setEditing(true)}
+      onClick={start}
       className={`inline-block w-full cursor-text rounded px-1.5 py-0.5 text-sm
         hover:bg-[var(--oaec-hover)] ${isEmpty ? "text-on-surface-muted" : "text-on-surface"} ${className}`}
     >

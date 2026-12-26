@@ -1,4 +1,4 @@
-import { useInlineEdit } from "../hooks/usePendingEdit";
+import { useInlineEdit, useNameEdit, validDecimal } from "../hooks/useInput";
 /**
  * Project Constructions page — manages per-project construction library.
  *
@@ -260,12 +260,11 @@ function ProjectConstructionCard({
 
   const isFrame = pc.category === FRAME_CATEGORY;
 
-  const rename = useInlineEdit(pc.name, name => runCommand("construction.update", { id: pc.id, name }));
-  const thermal = useInlineEdit(String(pc.uValue ?? ""), text => {
-    const uValue = Number(text);
-    if (Number.isFinite(uValue) && uValue > 0 && uValue !== pc.uValue) {
-      runCommand("construction.update", { id: pc.id, uValue, elements: true });
-    }
+  const rename = useNameEdit(pc.id, pc.name, name => runCommand("construction.update", { id: pc.id, name }));
+  const thermal = useInlineEdit({
+    of: pc.id, shown: String(pc.uValue ?? ""),
+    valid: text => validDecimal(text, { above: 0 }),
+    commit: text => runCommand("construction.update", { id: pc.id, uValue: Number(text.replace(",", ".")), elements: true }),
   });
 
   const hasLayers = pc.layers.length > 0;
@@ -331,9 +330,7 @@ function ProjectConstructionCard({
                       <span>U =</span>
                       <input
                         {...thermal.input}
-                        type="number"
-                        step="0.01"
-                        min="0.01"
+                        inputMode="decimal"
                         onClick={(e) => e.stopPropagation()}
                         onMouseDown={(e) => e.stopPropagation()}
                         className={U_VALUE_EDIT_INPUT_CLASS}
@@ -520,7 +517,7 @@ function CatalogueEntryCard({
   onCopy: () => void;
 }) {
 
-  const rename = useInlineEdit(entry.name, name => runCommand("catalogue.update", { id: entry.id, name }));
+  const rename = useNameEdit(entry.id, entry.name, name => runCommand("catalogue.update", { id: entry.id, name }));
 
   return (
     <div className="flex items-center gap-4 rounded border border-[var(--oaec-border)] bg-[var(--oaec-bg-lighter)] px-4 py-3">

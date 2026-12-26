@@ -1,4 +1,4 @@
-import { useDraftInput } from "../../hooks/usePendingEdit";
+import { useInlineEdit, useNameEdit, validDecimal } from "../../hooks/useInput";
 import { useState } from "react";
 
 import type { ModelRoom, ModelWindow, Point2D, Selection, WallBoundaryType } from "./types";
@@ -77,6 +77,7 @@ export function PropertiesPanel({
       (w) => w.roomId === selection.roomId && w.wallIndex === selection.wallIndex && Math.abs(w.offset - selection.offset) < 1,
     );
     if (win) {
+      const windowId = win.id ?? `${win.roomId}/${win.wallIndex}/${win.offset}`;
       const poly = room.polygon;
       const a = poly[win.wallIndex]!;
       const b = poly[(win.wallIndex + 1) % poly.length]!;
@@ -101,12 +102,12 @@ export function PropertiesPanel({
             </div>
           </div>
           <div className="space-y-2 px-4 py-3">
-            <EditableNumberField
+            <EditableNumberField of={windowId} above={0}
               label="Breedte (mm)"
               value={win.width}
               onChange={(val) => onUpdateWindow?.(win.roomId, win.wallIndex, win.offset, { width: val })}
             />
-            <EditableNumberField
+            <EditableNumberField of={windowId}
               label="Positie (mm)"
               value={Math.round(win.offset)}
               onChange={(val) => onUpdateWindow?.(win.roomId, win.wallIndex, win.offset, { offset: val })}
@@ -283,7 +284,7 @@ export function PropertiesPanel({
       <div className="space-y-4 px-4 py-3">
         <Section title="Eigenschappen">
           <div className="space-y-2">
-            <EditableField label="Naam" value={room.name} onChange={(val) => onUpdateRoom?.(room.id, { name: val })} />
+            <EditableField of={room.id} label="Naam" value={room.name} onChange={(val) => onUpdateRoom?.(room.id, { name: val })} />
             <div className="flex items-center justify-between text-xs">
               <span className="text-on-surface-muted">Functie</span>
               <select
@@ -297,13 +298,13 @@ export function PropertiesPanel({
               </select>
             </div>
             <Row label="Vloeroppervlak" value={`${formatArea(area)} m\u00B2`} />
-            <EditableNumberField label="Hoogte (mm)" value={room.height} onChange={(val) => onUpdateRoom?.(room.id, { height: val })} />
-            <ElevationField
+            <EditableNumberField of={room.id} above={0} label="Hoogte (mm)" value={room.height} onChange={(val) => onUpdateRoom?.(room.id, { height: val })} />
+            <ElevationField of={room.id}
               value={room.elevation}
               fallback={room.floor * (room.height + 300)}
               onChange={(val) => onUpdateRoom?.(room.id, { elevation: val })}
             />
-            <EditableNumberField
+            <EditableNumberField of={room.id}
               label="Temperatuur (°C)"
               value={room.temperature ?? 20}
               onChange={(val) => onUpdateRoom?.(room.id, { temperature: val })}
@@ -384,18 +385,15 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-function EditableField({ label, value, onChange }: { label: string; value: string; onChange?: (val: string) => void }) {
-  const [editing, setEditing] = useState(false);
-  const input = useDraftInput(value, text => {
-    if (text.trim()) onChange?.(text.trim());
-  }, { close: () => setEditing(false) });
+function EditableField({ of, label, value, onChange }: { of: string; label: string; value: string; onChange?: (val: string) => void }) {
+  const { editing, start, input } = useNameEdit(of, value, text => onChange?.(text));
   if (!onChange) return <Row label={label} value={value} />;
   if (editing) {
     return (
       <div className="flex items-center justify-between text-xs">
         <span className="text-on-surface-muted">{label}</span>
         <input
-          autoFocus {...input}
+          {...input}
           className="w-28 rounded border border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] px-1.5 py-0.5 text-right text-xs text-on-surface outline-none"
         />
       </div>
@@ -404,23 +402,26 @@ function EditableField({ label, value, onChange }: { label: string; value: strin
   return (
     <div className="flex items-center justify-between text-xs">
       <span className="text-on-surface-muted">{label}</span>
-      <button onClick={() => setEditing(true)} className="font-mono text-on-surface hover:text-[var(--theme-accent)] hover:underline">{value}</button>
+      <button onClick={start} className="font-mono text-on-surface hover:text-[var(--theme-accent)] hover:underline">{value}</button>
     </div>
   );
 }
 
-function EditableNumberField({ label, value, onChange }: { label: string; value: number; onChange?: (val: number) => void }) {
-  const [editing, setEditing] = useState(false);
-  const input = useDraftInput(String(value), text => {
-    const n = parseInt(text, 10); if (n > 0) onChange?.(n);
-  }, { close: () => setEditing(false) });
+function EditableNumberField({ of, above, label, value, onChange }: {
+  of: string; above?: number; label: string; value: number; onChange?: (val: number) => void;
+}) {
+  const { editing, start, input } = useInlineEdit({
+    of, shown: String(value),
+    valid: text => validDecimal(text, { above }),
+    commit: text => onChange?.(Number(text.replace(",", "."))),
+  });
   if (!onChange) return <Row label={label} value={String(value)} />;
   if (editing) {
     return (
       <div className="flex items-center justify-between text-xs">
         <span className="text-on-surface-muted">{label}</span>
         <input
-          autoFocus type="number" {...input}
+          inputMode="decimal" {...input}
           className="w-20 rounded border border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] px-1.5 py-0.5 text-right text-xs text-on-surface outline-none"
         />
       </div>
@@ -429,7 +430,7 @@ function EditableNumberField({ label, value, onChange }: { label: string; value:
   return (
     <div className="flex items-center justify-between text-xs">
       <span className="text-on-surface-muted">{label}</span>
-      <button onClick={() => setEditing(true)} className="font-mono text-on-surface hover:text-[var(--theme-accent)] hover:underline">{value}</button>
+      <button onClick={start} className="font-mono text-on-surface hover:text-[var(--theme-accent)] hover:underline">{value}</button>
     </div>
   );
 }
@@ -438,16 +439,17 @@ function EditableNumberField({ label, value, onChange }: { label: string; value:
 // Elevation (peil) field — allows negative/zero, shows fallback as placeholder
 // ---------------------------------------------------------------------------
 
-function ElevationField({ value, fallback, onChange }: {
+function ElevationField({ of, value, fallback, onChange }: {
+  of: string;
   value: number | undefined;
   fallback: number;
   onChange?: (val: number | undefined) => void;
 }) {
-  const [editing, setEditing] = useState(false);
-  const input = useDraftInput(String(value ?? ""), text => {
-    if (!text) onChange?.(undefined);
-    else { const n = parseInt(text, 10); if (!isNaN(n)) onChange?.(n); }
-  }, { close: () => setEditing(false) });
+  const { editing, start, input } = useInlineEdit({
+    of, shown: String(value ?? ""),
+    valid: text => validDecimal(text, { allowEmpty: true }),
+    commit: text => onChange?.(text === "" ? undefined : Number(text.replace(",", "."))),
+  });
   const display = value !== undefined ? String(value) : `${fallback} (auto)`;
 
   if (!onChange) return <Row label="Peil (mm)" value={display} />;
@@ -458,14 +460,13 @@ function ElevationField({ value, fallback, onChange }: {
         <span className="text-on-surface-muted">Peil (mm)</span>
         <div className="flex items-center gap-1">
           <input
-            autoFocus
-            type="number"
+            inputMode="decimal"
             placeholder={String(fallback)} {...input}
             className="w-20 rounded border border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] px-1.5 py-0.5 text-right text-xs text-on-surface outline-none"
           />
           {value !== undefined && (
             <button
-              onClick={() => { onChange(undefined); setEditing(false); }}
+              onClick={() => onChange(undefined)}
               className="text-[10px] text-on-surface-muted hover:text-on-surface-secondary"
               title="Reset naar automatisch"
             >
@@ -481,7 +482,7 @@ function ElevationField({ value, fallback, onChange }: {
     <div className="flex items-center justify-between text-xs">
       <span className="text-on-surface-muted">Peil (mm)</span>
       <button
-        onClick={() => setEditing(true)}
+        onClick={start}
         className={`font-mono hover:text-[var(--theme-accent)] hover:underline ${value !== undefined ? "text-on-surface" : "text-on-surface-muted"}`}
       >
         {display}

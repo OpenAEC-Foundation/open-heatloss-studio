@@ -232,6 +232,8 @@ export const commands: Record<string, Command> = {
   "project.update": (doc, fields) => withProject(doc, { info: { ...changed(doc.project.info, fields), name: fields.name === undefined ? doc.project.info.name : text(fields.name ?? "") } }),
   "building.update": (doc, { frame_u_value, ...fields }) => {
     const next = withProject(doc, { building: changed(doc.project.building, fields, BUILDING) });
+    // The V2 export also reads this count from the shared building details.
+    if (fields.num_floors !== undefined) next.sharedExtra = { ...doc.sharedExtra, num_storeys: next.project.building.num_floors ?? null };
     if (frame_u_value === undefined) return next;
     const { frameUValueOverride: _, ...project } = next.project;
     return { ...next, project: typeof frame_u_value === "number" && frame_u_value > 0 ? { ...project, frameUValueOverride: frame_u_value } : project };

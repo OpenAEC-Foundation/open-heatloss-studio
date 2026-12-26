@@ -46,7 +46,8 @@ src/components/layout/AppShell.tsx: printPreview # gives report.preview, in hook
 src/components/layout/Topbar.tsx: login # logging in
 src/components/layout/Topbar.tsx: logout # logging in
 src/components/modeller/CatalogueBrowserPanel.tsx: () => copyFromCatalogue(entry) # gives construction.add, in lib/copyFromCatalogue.ts
-src/components/modeller/FloorCanvas.tsx: (e) => { if (e.key === "Enter") { const newLen = parseFloat(editingDim.draft) * 1000; if (!isNaN(newLen) && newLen > 100 # gives what was typed to the component around it
+src/components/modeller/FloorCanvas.tsx: e => { draft.onKeyDown(e); if (e.key === "Escape" || e.key === "Enter") e.currentTarget.blur(); } # Escape discards the wall length and Enter finishes editing
+src/components/modeller/FloorCanvas.tsx: () => { draft.onBlur(); close(); } # gives model.updateRoom through the wall length field and Modeller
 src/components/modeller/FloorCanvas.tsx: (wallIndex) => { const seg = segs.find((s) => s.edgeIndices.includes(wallIndex)); if (!seg) return; setEditingDim({ room # drawing: Modeller gives the command when it is done
 src/components/modeller/FloorCanvas.tsx: (wallIndex) => { const segIdx = edgeToSegmentMap(segs).get(wallIndex); const seg = segIdx !== undefined ? segs[segIdx] : # drawing: Modeller gives the command when it is done
 src/components/modeller/FloorCanvas.tsx: h # drawing: Modeller gives the command when it is done
@@ -55,6 +56,7 @@ src/components/modeller/FloorCanvas3D.tsx: (e) => e.stopPropagation() # only the
 src/components/modeller/FloorCanvas3D.tsx: handleClick # only the view
 src/components/modeller/IfcWallTypeReview.tsx: () => toggleSelect(wt.globalId) # what is chosen in the list
 src/components/modeller/IfcWallTypeReview.tsx: handleImport # gives construction.addAll, in pages/Modeller.tsx
+src/components/modeller/PropertiesPanel.tsx: start # opens the inline editor
 src/components/modeller/VentilationBalancePanel.tsx: (e) => e.stopPropagation() # keeps the click here
 src/components/rapport/RapportOpmaakDialog.tsx: () => inputRef.current?.click() # opens a list, a field or a window
 src/components/ribbon/ConstructiesTab.tsx: () => navigate("/constructies") # goes to another page or opens a window
@@ -83,6 +85,7 @@ src/components/rooms/ConstructionPicker.tsx: (e) => e.stopPropagation() # keeps 
 src/components/rooms/ConstructionRow.tsx: (e) => handleSelectConstruction(e.target.value) # gives it to RoomTable, that gives element.add, element.update or room.update
 src/components/rooms/ConstructionRow.tsx: handleApplyLayers # gives it to RoomTable, that gives element.add, element.update or room.update
 src/components/rooms/ConstructionRow.tsx: handleOpenUwCalculator # goes to another page or opens a window
+src/components/rooms/EditableCell.tsx: start # opens the inline editor
 src/components/rooms/RoomTable.tsx: (e) => e.stopPropagation() # keeps the click here
 src/components/rooms/RoomTable.tsx: handleOpenPicker # opens a list, a field or a window
 src/components/rooms/RoomTable.tsx: handleSelectProject # gives it to RoomTable, that gives element.add, element.update or room.update

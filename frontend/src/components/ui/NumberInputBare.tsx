@@ -10,11 +10,12 @@
  * (waar `.` mid-typing tot een lege intermediate value leidt en de cursor
  * naar de decimaalplek springt).
  */
-import { useDecimalInput } from "../../hooks/usePendingEdit";
+import { useDecimalInput } from "../../hooks/useInput";
 import type { InputHTMLAttributes } from "react";
 
 interface NumberInputBareProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type"> {
+  of: string;
   value: number | string | null | undefined;
   /** Wordt aangeroepen op blur/Enter met de genormaliseerde string-waarde
    *  ("." als decimaalseparator). Empty string betekent leeg veld. */
@@ -22,13 +23,14 @@ interface NumberInputBareProps
 }
 
 export function NumberInputBare({
+  of,
   value,
   onCommit,
   onBlur,
   onKeyDown,
   ...rest
 }: NumberInputBareProps) {
-  const numeric = useDecimalInput(String(value ?? ""), onCommit);
+  const numeric = useDecimalInput(of, String(value ?? ""), onCommit, { allowEmpty: true, min: rest.min, max: rest.max });
   return (
     <input
       {...rest}

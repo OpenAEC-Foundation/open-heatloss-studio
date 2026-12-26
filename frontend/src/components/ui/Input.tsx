@@ -1,8 +1,10 @@
-import { useDecimalInput } from "../../hooks/usePendingEdit";
+import { useDecimalInput } from "../../hooks/useInput";
 import { type ChangeEvent, type InputHTMLAttributes, forwardRef } from "react";
 import { Field } from "../../openaec-kit/Field";
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+  integer?: boolean;
+  allowEmpty?: boolean;
   label?: string;
   unit?: string;
   error?: string;
@@ -49,6 +51,8 @@ function stripFloatNoise(value: unknown): string {
 export const Input = forwardRef<HTMLInputElement, InputProps>(
   (
     {
+      integer,
+      allowEmpty,
       label,
       unit,
       error,
@@ -69,10 +73,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
 
     const isNumeric = type === "number";
 
-    const numeric = useDecimalInput(value == null ? "" : stripFloatNoise(value), text => {
+    const numeric = useDecimalInput(id, value == null ? "" : stripFloatNoise(value), text => {
       const target = { value: text };
       onChange?.({ target, currentTarget: target } as ChangeEvent<HTMLInputElement>);
-    });
+    }, { min: props.min, max: props.max, integer, allowEmpty });
 
     if (!isNumeric) {
       return (

@@ -1,4 +1,4 @@
-import { useDraftInput } from "../../hooks/usePendingEdit";
+import { useDraft } from "../../openaec-kit/useDraft";
 /**
  * Zones-card — beheer van gebouw-zones (`Building.zones`) op de
  * Project-pagina, naast de overige gebouw-brede instellingen
@@ -151,9 +151,11 @@ function ZoneRow({
   /** True als `name` (trim, case-insensitief) al een ándere zone is. */
   isDuplicateName: (name: string) => boolean;
 }) {
-  const input = useDraftInput(zone.name, name => {
-    if (name && !isDuplicateName(name)) onRename(name);
-  }, { parse: raw => raw.trim() });
+  const input = useDraft({
+    of: zone.id, shown: zone.name,
+    valid: raw => !!raw.trim() && !isDuplicateName(raw.trim()),
+    commit: raw => onRename(raw.trim()),
+  });
 
   return (
     <li className="flex items-center gap-2 px-2 py-1.5">

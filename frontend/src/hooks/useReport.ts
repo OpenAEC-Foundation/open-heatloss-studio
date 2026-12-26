@@ -2,7 +2,7 @@
 import { useState } from "react";
 
 import i18next from "../i18n/instance";
-import { execute, finishEdits, NotNow } from "../lib/screenCommands";
+import { execute, finishDrag, NotNow } from "../lib/screenCommands";
 import { useProjectStore } from "../store/projectStore";
 import { useReportOptions, useReportStore } from "../store/reportStore";
 import { useToastStore } from "../store/toastStore";
@@ -15,7 +15,9 @@ export function useReport(onPreviewReady?: () => void) {
 
   const make = async (work: () => Promise<void>) => {
     try {
-      await finishEdits();
+      await finishDrag();
+      // Let the session apply the last field before checking whether the result is current.
+      await execute("document.inspect", { part: "project" });
     } catch (error) {
       addToast(String(error), "error");
       return;
