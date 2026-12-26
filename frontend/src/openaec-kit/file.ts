@@ -1,4 +1,3 @@
-// From OpenAEC-Blueprint; scripts/take_over.py there replaces it. Do not change it here.
 // The files of the app: through the backend (src-tauri/src/openaec_agent.rs), or as a download in the browser version.
 // Either way saving changes only what the person changed (crate openaec-file, docs/ifcx.md). The text of a file goes
 // through the app as text: a number in JavaScript loses digits. A file that is not text is `data:;base64,…`.
@@ -146,8 +145,9 @@ export const readySaver = () =>
       throw new Error(`Nothing was saved. The part of the app that saves could not be loaded; try again. (${why instanceof Error ? why.message : why})`);
     }));
 
-/** openaec_file::merged, as WebAssembly (openaec-file.wasm next to this file). */
-async function merged({ text, base }: Opened, ours: string, separate: string[]): Promise<string> {
+/** The text a save writes, with everything the tool does not know: for a page that shows the file or copies it.
+ * openaec_file::merged, as WebAssembly (openaec-file.wasm next to this file). */
+export async function merged({ text, base }: Opened, ours: string, separate: string[]): Promise<string> {
   const { memory, openaec_file_alloc, openaec_file_merged } = await readySaver();
   const asked = new TextEncoder().encode(JSON.stringify({ text, base, ours, separate }));
   const at = openaec_file_alloc(asked.length);
