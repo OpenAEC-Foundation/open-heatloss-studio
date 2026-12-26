@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { runCommand } from "../openaec-kit/session";
+import { runCommand } from "../lib/screenCommands";
 import { isTauri } from "../lib/backend";
 import { lookForUpdate, startUpdate, type Newer } from "../openaec-kit/update";
 import { useToastStore } from "../store/toastStore";

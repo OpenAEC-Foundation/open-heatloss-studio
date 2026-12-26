@@ -11,7 +11,7 @@ import {
   type CatalogueCategory,
 } from "../../lib/constructionCatalogue";
 import { calculateRc } from "../../lib/rcCalculation";
-import { runCommand } from "../../openaec-kit/session";
+import { runCommand } from "../../lib/screenCommands";
 
 const CATEGORY_ORDER: CatalogueCategory[] = [
   "wanden",

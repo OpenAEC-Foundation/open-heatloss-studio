@@ -5,7 +5,7 @@ import Modal from "../Modal";
 import { useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
 import { MAP_51_TO_53, writeNormSwitchBackup } from "../../lib/normSwitch";
-import { execute } from "../../openaec-kit/session";
+import { execute } from "../../lib/screenCommands";
 import type { ActiveNorm } from "../../types/projectV2";
 import type { ProjectResult } from "../../types";
 import "./NormChoiceModal.css";

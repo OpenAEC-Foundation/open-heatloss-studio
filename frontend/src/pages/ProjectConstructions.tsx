@@ -27,7 +27,7 @@ import {
 } from "../lib/constructionCatalogue";
 import { copyFromCatalogue } from "../lib/copyFromCatalogue";
 import { calculateRc, roundUValue, type RcResult } from "../lib/rcCalculation";
-import { runCommand } from "../openaec-kit/session";
+import { runCommand } from "../lib/screenCommands";
 
 const CATEGORY_ORDER: CatalogueCategory[] = [
   "wanden",

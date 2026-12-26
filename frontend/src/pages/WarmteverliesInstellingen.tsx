@@ -42,7 +42,7 @@ import type {
   InfiltrationMethod,
   VentilationConfig,
 } from "../types";
-import { runCommand } from "../openaec-kit/session";
+import { runCommand } from "../lib/screenCommands";
 
 const BULK_APPLY_CONFIRM_THRESHOLD = 5;
 const DEFAULT_HEATING_SYSTEM_ISSO51: HeatingSystem = "radiator_ht";

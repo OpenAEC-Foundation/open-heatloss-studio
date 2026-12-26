@@ -13,7 +13,7 @@ import {
 import { useModellerToolStore } from "../../store/modellerToolStore";
 import { getProject } from "../../module/module";
 import { chooseFile } from "../../openaec-kit/file";
-import { runCommand } from "../../openaec-kit/session";
+import { runCommand } from "../../lib/screenCommands";
 import type { ModellerTool, SnapMode } from "../modeller/types";
 import { FLOOR_LABELS } from "../modeller/exampleData";
 

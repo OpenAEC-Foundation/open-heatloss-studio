@@ -28,7 +28,7 @@ import {
 } from "../lib/hwaCalculation";
 import { NumberInput } from "../components/ui/NumberInput";
 import { Field } from "../openaec-kit/Field";
-import { runCommand } from "../openaec-kit/session";
+import { runCommand } from "../lib/screenCommands";
 import { useProjectStore } from "../store/projectStore";
 import { DEFAULT_RAINWATER } from "../types/inputs";
 import type {

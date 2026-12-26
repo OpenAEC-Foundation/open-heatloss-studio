@@ -28,7 +28,7 @@ import {
 } from "../lib/productCatalog";
 import type { VentilationSystemType } from "../types";
 import type { ProjectV2 } from "../types/projectV2";
-import { execute, getState, runCommand, subscribe } from "../openaec-kit/session";
+import { execute, getState, runCommand, subscribe } from "../lib/screenCommands";
 import { Field } from "../openaec-kit/Field";
 import { NumberInput } from "../components/ui/NumberInput";
 import { DEFAULT_TOJULI, type CoolingSystem, type CoolingSystemKind, type TojuliInput } from "../types/inputs";

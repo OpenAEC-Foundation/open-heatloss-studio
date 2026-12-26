@@ -20,7 +20,7 @@ import { PageHeader } from "../components/layout/PageHeader";
 import { unbindServer, useProjectStore } from "../store/projectStore";
 import { buildV2Payload } from "../lib/projectV2Migration";
 import { isIncomplete } from "../lib/browserCalls";
-import { execute, NotNow, runCommand } from "../openaec-kit/session";
+import { execute, NotNow, runCommand } from "../lib/screenCommands";
 import type { Uniec3CertifiedResults } from "../types/uniec";
 import type {
   AutomationInput,

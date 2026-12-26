@@ -17,7 +17,7 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/layout/PageHeader";
 import { NumberInput } from "../components/ui/NumberInput";
-import { execute, getState, runCommand, subscribe } from "../openaec-kit/session";
+import { execute, getState, runCommand, subscribe } from "../lib/screenCommands";
 import { useProjectStore } from "../store/projectStore";
 import { DEFAULT_COOLING, type CoolingInput } from "../types/inputs";
 

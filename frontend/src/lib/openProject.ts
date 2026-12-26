@@ -2,7 +2,7 @@
 import i18next from "../i18n/config";
 import { getProject } from "../module/module";
 import { ThermalExport } from "../module/older";
-import { execute, getState, NotNow } from "../openaec-kit/session";
+import { execute, getState, NotNow } from "./screenCommands";
 import { useRecentFilesStore } from "../store/recentFilesStore";
 import { useToastStore } from "../store/toastStore";
 

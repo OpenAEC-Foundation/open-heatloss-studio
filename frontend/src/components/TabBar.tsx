@@ -9,7 +9,7 @@
  */
 import { useSyncExternalStore } from "react";
 
-import { execute, getState, runCommand, subscribe } from "../openaec-kit/session";
+import { execute, getState, runCommand, subscribe } from "../lib/screenCommands";
 import "./TabBar.css";
 
 /** De kruisjes sluiten elke tab; de opdracht sluit de voorste. */

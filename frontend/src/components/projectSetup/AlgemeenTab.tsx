@@ -27,7 +27,7 @@ import type {
   SharedExtra,
   UtilityType,
 } from "../../types/projectV2";
-import { runCommand } from "../../openaec-kit/session";
+import { runCommand } from "../../lib/screenCommands";
 import { Field } from "../../openaec-kit/Field";
 
 const MAX_COVER_IMAGE_BYTES = 2 * 1024 * 1024;

@@ -17,7 +17,7 @@ import { Card } from "../ui/Card";
 import { useProjectStore } from "../../store/projectStore";
 import type { Zone } from "../../types";
 import { normalizeZoneName, zoneNameExists } from "./zoneNames";
-import { runCommand } from "../../openaec-kit/session";
+import { runCommand } from "../../lib/screenCommands";
 
 export function ZonesCard() {
   const { t } = useTranslation();

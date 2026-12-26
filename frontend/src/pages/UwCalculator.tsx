@@ -27,7 +27,7 @@ import { useProjectStore } from "../store/projectStore";
 import { useToastStore } from "../store/toastStore";
 import type { Spacer } from "../types/project";
 import { chooseFile } from "../openaec-kit/file";
-import { execute, runCommand } from "../openaec-kit/session";
+import { execute, runCommand } from "../lib/screenCommands";
 
 // ---------- Constanten ----------
 

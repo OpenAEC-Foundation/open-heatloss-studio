@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { runCommand } from "../openaec-kit/session";
+import { runCommand } from "../lib/screenCommands";
 import { useProjectStore } from "../store/projectStore";
 import { useSaveStatusStore } from "../store/saveStatusStore";
 import "./StatusBar.css";

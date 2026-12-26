@@ -7,7 +7,7 @@ import { plusIcon, calculatorIcon, buildingIcon } from "./icons";
 import { useProjectStore } from "../../store/projectStore";
 import { useRunCalculation } from "../../hooks/useRunCalculation";
 import { useToastStore } from "../../store/toastStore";
-import { runCommand } from "../../openaec-kit/session";
+import { runCommand } from "../../lib/screenCommands";
 
 export default function VertrekkenTab() {
   const { t } = useTranslation("ribbon");

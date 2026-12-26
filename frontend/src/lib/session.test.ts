@@ -18,7 +18,7 @@ import { useModellerStore } from "../components/modeller/modellerStore";
 import { emptyDocument } from "../module/document";
 import { makeEverything } from "../module/everything";
 import { getProject, write } from "../module/module";
-import { execute, getState } from "../openaec-kit/session";
+import { execute, getState } from "./screenCommands";
 import { useProjectStore } from "../store/projectStore";
 import { useSaveStatusStore } from "../store/saveStatusStore";
 import { logoutRedirect } from "./auth";
@@ -70,6 +70,28 @@ describe("with a session", () => {
     while (getState().documents.length) await execute("file.close", { discard: true });
     await execute("file.new");
     useSaveStatusStore.getState().resetStatus();
+  });
+
+  it("clears ventilation fields when switching D to C without clearing omitted values", async () => {
+    await execute("ventilation.update", { system_type: "system_d", has_heat_recovery: true, supply_temperature: 15, heat_recovery_efficiency: 0.8, has_preheating: false });
+    await execute("ventilation.update", { system_type: "system_c", has_heat_recovery: false, supply_temperature: undefined, heat_recovery_efficiency: undefined });
+    expect(shown().project.ventilation).toEqual({ system_type: "system_c", has_heat_recovery: false, has_preheating: false });
+  });
+
+  it("clears an entered occupancy", async () => {
+    const { id } = await execute("room.add", { name: "A" }) as { id: string };
+    await execute("ventilationBalance.updateRoom", { id, occupancy: 10 });
+    await execute("ventilationBalance.updateRoom", { id, occupancy: undefined });
+    expect(shown().ventilation.rooms[id]?.occupancy).toBeUndefined();
+  });
+
+  it("clears a linked construction and room overrides", async () => {
+    const ids = await makeEverything((id, params) => execute(id, params));
+    await execute("element.update", { id: ids.facade, project_construction_id: undefined });
+    await execute("room.update", { id: ids.living, supply_air_temperature: undefined });
+    const room = shown().project.rooms.find((r) => r.id === ids.living)!;
+    expect(room.constructions[0]?.project_construction_id).toBeUndefined();
+    expect(room.supply_air_temperature).toBeUndefined();
   });
 
   it.each([

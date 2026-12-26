@@ -1,4 +1,4 @@
-import { runCommand } from "../openaec-kit/session";
+import { runCommand } from "./screenCommands";
 import type { CatalogueEntry } from "./constructionCatalogue";
 
 /** A construction of the catalogue as one of the project: the parameters of `construction.add`. */

@@ -46,7 +46,7 @@ import {
   type VlakType,
   type WindowDef,
 } from "../../types/bengGeometry";
-import { runCommand } from "../../openaec-kit/session";
+import { runCommand } from "../../lib/screenCommands";
 
 // ---------------------------------------------------------------------------
 // Keuzelijsten (label = NL, waarde = normatieve serde-string). Enum-labels

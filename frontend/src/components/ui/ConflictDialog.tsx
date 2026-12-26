@@ -3,7 +3,7 @@ import { useCallback } from "react";
 import { Button } from "./Button";
 import { bindServer, useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
-import { execute, getState } from "../../openaec-kit/session";
+import { execute, getState } from "../../lib/screenCommands";
 
 export function ConflictDialog() {
   const hasConflict = useProjectStore((s) => s.hasConflict);

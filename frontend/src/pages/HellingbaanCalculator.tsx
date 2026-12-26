@@ -30,7 +30,7 @@ import {
   isReferentieNormConform,
 } from "../lib/hellingbaanCalculation";
 import { NumberInput } from "../components/ui/NumberInput";
-import { runCommand } from "../openaec-kit/session";
+import { runCommand } from "../lib/screenCommands";
 import { useProjectStore } from "../store/projectStore";
 import { DEFAULT_RAMP } from "../types/inputs";
 import type {

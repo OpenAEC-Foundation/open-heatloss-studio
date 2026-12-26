@@ -21,7 +21,7 @@ import { useModellerStore } from "../components/modeller/modellerStore";
 import { useToastStore } from "../store/toastStore";
 import type { MaterialType } from "../types";
 import { chooseFile } from "../openaec-kit/file";
-import { execute, getState, runCommand, subscribe } from "../openaec-kit/session";
+import { execute, getState, runCommand, subscribe } from "../lib/screenCommands";
 import { stable } from "../module/document";
 
 // ---------- Constanten ----------

@@ -17,7 +17,7 @@ import { useReportOptions, useReportStore } from "../store/reportStore";
 import { DEFAULT_REPORT, type ReportSections } from "../types/inputs";
 import { useProjectStore } from "../store/projectStore";
 import { useToastStore } from "../store/toastStore";
-import { runCommand } from "../openaec-kit/session";
+import { runCommand } from "../lib/screenCommands";
 import type { ProjectInfo } from "../types";
 
 /** Volgorde + labels van sectie-toggles in het opties-paneel. */

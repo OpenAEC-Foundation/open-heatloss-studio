@@ -38,7 +38,7 @@ import {
 import { calculateRc } from "../../lib/rcCalculation";
 import { unbindServer } from "../../store/projectStore";
 import { newId } from "../../openaec-kit/ids";
-import { execute } from "../../openaec-kit/session";
+import { execute } from "../../lib/screenCommands";
 import { useModellerStore } from "../modeller/modellerStore";
 
 import { FileUploadStep } from "./FileUploadStep";

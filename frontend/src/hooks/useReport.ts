@@ -2,7 +2,7 @@
 import { useState } from "react";
 
 import i18next from "../i18n/instance";
-import { execute, NotNow } from "../openaec-kit/session";
+import { execute, NotNow } from "../lib/screenCommands";
 import { useProjectStore } from "../store/projectStore";
 import { useReportOptions, useReportStore } from "../store/reportStore";
 import { useToastStore } from "../store/toastStore";

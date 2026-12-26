@@ -28,7 +28,7 @@ import { useModellerToolStore } from "../store/modellerToolStore";
 import { useAllConstructions } from "../hooks/useAllConstructions";
 import { asProjectConstruction } from "../lib/copyFromCatalogue";
 import { openProject, saveProject } from "../lib/openProject";
-import { execute, runCommand } from "../openaec-kit/session";
+import { execute, runCommand } from "../lib/screenCommands";
 import type { VentilationTerminalType } from "../types/ventilation";
 import { defaultBblFunction, deriveOverflowRelations } from "../lib/ventilationBalance";
 import { useVentilationBalance } from "../hooks/useVentilationBalance";

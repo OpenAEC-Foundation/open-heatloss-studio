@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 
 import { isTauri } from "../../lib/backend";
 import { openProject, saveProject } from "../../lib/openProject";
-import { execute, runCommand } from "../../openaec-kit/session";
+import { execute, runCommand } from "../../lib/screenCommands";
 import { useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
 import i18next from "../../i18n/config";

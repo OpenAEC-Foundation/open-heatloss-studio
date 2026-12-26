@@ -57,7 +57,7 @@ import { formatArea } from "../lib/formatNumber";
 import type { Room } from "../types";
 import { Field } from "../openaec-kit/Field";
 import { chooseFile } from "../openaec-kit/file";
-import { execute } from "../openaec-kit/session";
+import { execute } from "../lib/screenCommands";
 
 export function VentilationBalance() {
   const {

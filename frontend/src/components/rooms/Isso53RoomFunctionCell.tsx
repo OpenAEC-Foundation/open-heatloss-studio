@@ -19,7 +19,7 @@ import type {
   Isso53RuimteType,
 } from "../../types/projectV2";
 import { EditableSelect } from "./EditableSelect";
-import { runCommand } from "../../openaec-kit/session";
+import { runCommand } from "../../lib/screenCommands";
 import { Field } from "../../openaec-kit/Field";
 import type { Isso53RoomState } from "../../types/projectV2";
 

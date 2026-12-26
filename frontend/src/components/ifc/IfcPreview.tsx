@@ -22,7 +22,7 @@ import React, { useCallback, useMemo, useState, useSyncExternalStore } from "rea
 import { useProjectStore } from "../../store/projectStore";
 import { generateIfcStepFromProject } from "../../lib/ifcStepGenerator";
 import { write } from "../../module/module";
-import { getState, runCommand, subscribe } from "../../openaec-kit/session";
+import { getState, runCommand, subscribe } from "../../lib/screenCommands";
 
 // ───────────────────────────────────────────────────────────────────
 // Syntax highlighting for STEP lines (verbatim van OCS)

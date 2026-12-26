@@ -8,7 +8,7 @@ import {
   SessionExpiredError,
 } from "../../lib/backend";
 import { openProject } from "../../lib/openProject";
-import { execute, NotNow } from "../../openaec-kit/session";
+import { execute, NotNow } from "../../lib/screenCommands";
 import { useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
 import { useRecentFilesStore, type RecentFile } from "../../store/recentFilesStore";

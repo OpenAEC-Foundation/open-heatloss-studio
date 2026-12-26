@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 
-import { execute } from "../openaec-kit/session";
+import { execute } from "../lib/screenCommands";
 import { useProjectStore } from "../store/projectStore";
 
 /**

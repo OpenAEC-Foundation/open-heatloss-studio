@@ -15,7 +15,7 @@ import {
 } from "../lib/ventilationBalance";
 import { checkUnitCapacity, findCatalogUnit } from "../lib/ventilationUnits";
 import type { BblFunctionKey, VentilationSystemKey, VentilationUnit } from "../types/ventilation";
-import { runCommand } from "../openaec-kit/session";
+import { runCommand } from "../lib/screenCommands";
 
 const setSystem = (system: VentilationSystemKey) => runCommand("ventilationBalance.setSystem", { system });
 const updateUnit = (id: string, partial: Partial<Omit<VentilationUnit, "id">>) => runCommand("ventilationUnit.update", { id, ...partial });

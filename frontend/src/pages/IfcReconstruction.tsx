@@ -22,7 +22,7 @@ import { SurfaceTable } from "../components/ifcReconstruction/SurfaceTable";
 import { ComparisonTable } from "../components/ifcReconstruction/ComparisonTable";
 import { flattenFaces, serializeFacesToClipboardText } from "../lib/ifcReconstruction/report";
 import { chooseFile } from "../openaec-kit/file";
-import { execute, NotNow, runCommand } from "../openaec-kit/session";
+import { execute, NotNow, runCommand } from "../lib/screenCommands";
 import { useReconstructionStore } from "../store/reconstructionStore";
 import { useToastStore } from "../store/toastStore";
 

@@ -26,7 +26,7 @@ import {
 } from "../lib/materialsDatabase";
 import { useLibrary } from "../hooks/useLibrary";
 import { isModified } from "../module/library";
-import { runCommand } from "../openaec-kit/session";
+import { runCommand } from "../lib/screenCommands";
 import type { MaterialType, VerticalPosition } from "../types";
 
 type LibrarySection = "constructies" | "materialen";

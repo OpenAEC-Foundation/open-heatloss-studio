@@ -10,7 +10,7 @@ import { PageHeader } from "../components/layout/PageHeader";
 import { useAuth } from "../hooks/useAuth";
 import { useProjectStore } from "../store/projectStore";
 import { openProject, saveProject } from "../lib/openProject";
-import { execute, NotNow } from "../openaec-kit/session";
+import { execute, NotNow } from "../lib/screenCommands";
 import { useRunCalculation } from "../hooks/useRunCalculation";
 import { useToastStore } from "../store/toastStore";
 

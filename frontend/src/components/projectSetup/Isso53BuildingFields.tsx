@@ -28,7 +28,7 @@ import type {
   Isso53WindPressureType,
   Qv10Class,
 } from "../../types/projectV2";
-import { runCommand } from "../../openaec-kit/session";
+import { runCommand } from "../../lib/screenCommands";
 import type { Isso53BuildingState } from "../../types/projectV2";
 
 const BUILDING_SHAPES: Isso53BuildingShape[] = [

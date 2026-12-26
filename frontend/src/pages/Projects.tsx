@@ -5,7 +5,7 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/layout/PageHeader";
 import { unbindServer, useProjectStore } from "../store/projectStore";
-import { execute, NotNow } from "../openaec-kit/session";
+import { execute, NotNow } from "../lib/screenCommands";
 import type { ProjectSummary } from "../types";
 
 export function Projects() {

@@ -10,7 +10,7 @@ import { ConstructionCells } from "./ConstructionRow";
 import { ConstructionPicker } from "./ConstructionPicker";
 import { RoomHeaderCells } from "./RoomHeaderRow";
 import { VentilationRow } from "./VentilationRow";
-import { execute, runCommand } from "../../openaec-kit/session";
+import { execute, runCommand } from "../../lib/screenCommands";
 
 const EMPTY_ROOM_CELLS = (
   <>

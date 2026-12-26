@@ -11,7 +11,7 @@ import { useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
 import type { CoverImage, ProjectInfo, ReportStyle } from "../../types";
 import "./RapportOpmaakDialog.css";
-import { runCommand } from "../../openaec-kit/session";
+import { runCommand } from "../../lib/screenCommands";
 
 const MAX_IMAGE_SIZE = 2 * 1024 * 1024; // 2 MB
 
