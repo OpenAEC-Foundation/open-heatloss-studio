@@ -61,11 +61,14 @@ Volledig in pure Rust (`crates/isso51-core`), getest tegen drie referentie-fixtu
 
 ### Bestandsformaat (`.ifcx`)
 
-Het project staat in een `.ifcx` (IFC5 alpha), met een eigen node voor elk vertrek, element, constructie, zone en installatie. Alles wat je in de app invult zit erin, ook de resultaten. Wat een ander programma in het bestand zette, blijft bij het opslaan staan. De definities van de eigen begrippen (`openaec::heatloss::…`) staan in elk bestand.
+Nieuwe projecten worden opgeslagen als `.ifcx` (IFC5 alpha). Vertrekken, elementen, constructies, zones en installaties krijgen elk een eigen node. Het bestand bevat ook de berekende resultaten en de definities van de eigen begrippen (`openaec::heatloss::…`).
 
-Daarnaast ondersteund:
-- **`.ifcenergy`** en **`.json`** — de oudere formaten; openen en opslaan kan nog
-- **`.isso51.json`** (legacy read-only) — eerdere proprietary envelope; volledig backwards-compatibel bij openen
+Opslaan zonder wijziging laat het bestand byte voor byte intact. Bij een wijziging leest de app het bestand opnieuw. Gegevens van andere programma’s en wijzigingen van collega’s blijven behouden. Hebben jullie hetzelfde veld gewijzigd, dan stopt het opslaan en kun je een kopie maken.
+
+Oudere projecten in `.ifcenergy` of `.json` behouden bij opslaan hun formaat. Kies **Opslaan als** om over te stappen op `.ifcx`. In de OpenAEC Installer blijft `.ifcenergy` het standaardformaat zolang de Installer alleen dat formaat ondersteunt.
+
+**Andere formaten voor import en export**
+
 - **IFC import** via Python `ifc-tool` sidecar (PyInstaller bundle, IfcOpenShell-based) — `.ifc` STEP files → ruimtes, ramen, deuren en wandtypes
 - **IFC4X3 STEP export** — pure-TS generator in IFC-tab (geen Python afhankelijkheid)
 - **IFCX export** met `isso51::` namespace + `isso51::modeller::` constants voor 2D/3D-geometrie
@@ -118,8 +121,16 @@ Hetzelfde rapport **zonder venster**: `heatloss-cli run --in project.ifcx --cmd 
 - **Linux AppImage** via GitHub Actions
 - **File-association** voor `.ifcx` en `.ifcenergy` — dubbelklikken opent app met het bestand geladen
 - **REST API** (`crates/isso51-api`) — public `/calculate`, `/calculate/ifcx`, `/schemas/*`; authenticated `/projects/*`, `/cloud/*`, `/report` (Authentik forward-auth)
-- **AI en scripts** — alles wat je in de app doet is een opdracht (`frontend/src/module/commands.json`). `heatloss-cli` geeft dezelfde opdrachten op de opdrachtregel, als MCP-server (`heatloss-cli mcp`) en als API (`heatloss-cli serve`). In de app: **Voorkeuren → Verbinden met AI**
+- **AI en scripts** — stel onder **Voorkeuren → Verbinden met AI** in welke mappen toegankelijk zijn en wat er gebeurt als het venster gesloten is. De instellingen van de OpenAEC-launcher hebben voorrang als die de app beheert.
 - **Cloud opslag** via Nextcloud (multi-tenant, group-folder mounts) — voor server-deployments
+
+### Opdrachten
+
+`heatloss-cli commands --json` geeft de volledige lijst met parameters en zoekwoorden. Gebruik `heatloss-cli run` voor een los bestand. Met `send`, `mcp` en `serve` werk je in het project dat vooraan staat. Als de app gesloten is en je werken zonder venster hebt gekozen, delen die drie één achtergrondproces. Met `heatloss-cli headless --stop` sla je de geopende documenten op en stop je dat proces.
+
+Voor een eigen sessie zonder venster kun je bijvoorbeeld `heatloss-cli serve --read-root ./projecten --write-root ./rapporten` gebruiken. De eerste regel geeft het lokale adres en de toegangssleutel. De API beschrijft de opdrachten op `/v1/openapi.json`. Een assistent vindt en gebruikt dezelfde opdrachten met `heatloss_command_search` en `heatloss_command_run`.
+
+IFC-reconstructie vereist nog een open venster. De opdrachten voor serverprojecten werken alleen in de webversie waarin je bent ingelogd.
 
 ---
 
@@ -225,12 +236,8 @@ open-heatloss-studio/
 
 ### Korte termijn (open punten)
 
-- **TOC paginanummers** — vereist two-pass layout in `openaec-layout` submodule (build → inspecteer section page-positions → rebuild TOC → re-render). Substantieel werk.
-- **`.ifcenergy` Phase 2** — envelope splitsen naar per-entity IFCX entries (IfcSpace · IfcWall · IfcSlab · IfcRoof · IfcWindow · IfcDoor · IfcMaterial). Zie [issue #12](https://github.com/OpenAEC-Foundation/open-heatloss-studio/issues/12). Voorbereiding al gedaan via namespace-constants in `crates/isso51-ifcx/src/namespace.rs`.
-- **Tabbed views** — meerdere projecten tegelijk geopend, geïnspireerd op Open Calc Studio's `FileTabBar`. Refactor van `projectStore` naar een per-document model.
 - **Modeller editable mode** — momenteel read-only viewer; editor-architectuur op branch [`claude/modeller-2d3d-viewer`](https://github.com/OpenAEC-Foundation/open-heatloss-studio/tree/claude/modeller-2d3d-viewer)
 - **Echte 3D IFC viewer** in IFC-tab (`@thatopen/components` setup)
-- **TitleBar Undo/Redo/Print** quick-access knoppen wiren (zelfde patroon als Save fix)
 
 ### Middellange termijn
 
