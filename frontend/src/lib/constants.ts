@@ -203,7 +203,7 @@ export const HEATING_SYSTEM_LABELS: Record<string, string> = {
   local_gas_heater: "Gaskachel",
   ir_panel_wall: "IR paneel (wand)",
   ir_panel_ceiling: "IR paneel (plafond)",
-  radiator_ht: "Radiator HT (>50°C)",
+  radiator_ht: "Radiator HT (boven 50°C)",
   radiator_lt: "Radiator LT (≤50°C)",
   ceiling_heating: "Plafondverwarming",
   wall_heating: "Wandverwarming",
@@ -211,7 +211,7 @@ export const HEATING_SYSTEM_LABELS: Record<string, string> = {
   floor_heating_with_radiator_ht: "Vloerverw. + radiator HT",
   floor_heating_with_radiator_lt: "Vloerverw. + radiator LT",
   floor_heating_main_high: "Vloerverw. (≥27°C)",
-  floor_heating_main_low: "Vloerverw. (<27°C)",
+  floor_heating_main_low: "Vloerverw. (onder 27°C)",
   floor_and_wall_heating: "Vloer- + wandverwarming",
   fan_convector: "Fanconvector",
 };
@@ -224,7 +224,7 @@ export const HEATING_SYSTEM_LABELS: Record<string, string> = {
  */
 export const HEATING_SYSTEM_LABELS_ISSO53: Record<string, string> = {
   lokaleVerwarming: "Lokale verwarming (gaskachel/heater)",
-  radiatorenConvHtEnLuchtverwarming: "Radiator HT / Luchtverwarming (>50°C)",
+  radiatorenConvHtEnLuchtverwarming: "Radiator HT / Luchtverwarming (boven 50°C)",
   radiatorenConvLt: "Radiator LT (≤50°C)",
   plafondverwarming: "Plafondverwarming",
   wandverwarming: "Wandverwarming",

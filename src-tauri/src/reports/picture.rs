@@ -31,6 +31,8 @@ fn fontdb() -> Arc<usvg::fontdb::Database> {
                 all.load_font_data(font.to_vec());
             }
             all.set_sans_serif_family(FONT);
+            // usvg appends the generic serif family when none of the requested fonts match.
+            all.set_serif_family(FONT);
             Arc::new(all)
         })
         .clone()
