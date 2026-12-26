@@ -16,8 +16,8 @@ function missing(doc: HeatlossDocument): string[] {
   return [...used];
 }
 
-/** Of these ids only the library of the user can say what they are. */
-export const unknownMaterials = (doc: HeatlossDocument) => missing(doc).some((id) => !getMaterialById(id));
+/** Read the library before taking a material, including edits to built-in materials. */
+export const unknownMaterials = (doc: HeatlossDocument) => missing(doc).length > 0;
 
 export function withMaterials(doc: HeatlossDocument): HeatlossDocument {
   const added = missing(doc).flatMap((id) => {

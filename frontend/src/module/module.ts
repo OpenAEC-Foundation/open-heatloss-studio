@@ -45,7 +45,7 @@ export async function run(id: string, params: Params): Promise<unknown> {
   if (!command) throw new Error(`Unknown command ${id}.`);
   needed(id, params);
   // A file of an older version can have a material of the library that was not read yet.
-  if (unknownMaterials(project)) await ready();
+  if (unknownMaterials(project) || id === "construction.update") await ready();
   const done = await command(project, params);
   const [doc, answer] = Array.isArray(done) ? done : [done, undefined];
   if (doc !== project) {

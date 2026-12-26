@@ -443,20 +443,23 @@ export const MATERIAL_CATEGORY_VISUALS: Record<MaterialCategory, CategoryVisual>
 
 /** De materialen in het geopende project, en de eigen materialen uit de bibliotheek van de gebruiker. */
 let inProject = new Map<string, Material>();
-let own = new Map<string, Material>();
+let own = MATERIAL_INDEX;
 const byId = (materials: Material[]) => new Map(materials.map((m) => [m.id, m]));
 export const setProjectMaterials = (materials: Material[]) => void (inProject = byId(materials));
 export const setOwnMaterials = (materials: Material[]) => void (own = byId(materials));
 
 /** Haal materiaal op basis van id. Wat in het project staat gaat voor: daar is het mee berekend. */
 export function getMaterialById(id: string): Material | undefined {
-  return inProject.get(id) ?? own.get(id) ?? MATERIAL_INDEX.get(id);
+  return inProject.get(id) ?? own.get(id);
 }
 
 /** Alles wat de gebruiker in een constructie kan kiezen. */
 function choosable(): Material[] {
-  const elsewhere = [...inProject.values()].filter((m) => !own.has(m.id) && !MATERIAL_INDEX.has(m.id));
-  return own.size || elsewhere.length ? [...MATERIALS_DATABASE, ...own.values(), ...elsewhere] : MATERIALS_DATABASE;
+  const available = new Map(own);
+  for (const [id, material] of inProject) {
+    if (own.has(id) || !MATERIAL_INDEX.has(id)) available.set(id, material);
+  }
+  return [...available.values()];
 }
 
 /** Zoek materialen op naam + keywords (case-insensitive substring match). */

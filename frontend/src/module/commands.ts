@@ -2,7 +2,7 @@
 // never changes the one it got, so the screen sees what is different. commands.json says what they take.
 import { roomNumber, type ModelRoom, type ProjectConstruction } from "../components/modeller/types";
 import { modelToIfcx } from "../components/modeller/ifcx-builder";
-import { normalizeProjectConstructionUValue } from "../components/modeller/projectConstructionUtils";
+import { getProjectConstructionUValue, normalizeProjectConstructionUValue } from "../components/modeller/projectConstructionUtils";
 import { host } from "../openaec-kit/host";
 import { newId } from "../openaec-kit/ids";
 import type { Params } from "../openaec-kit/session";
@@ -296,14 +296,21 @@ export const commands: Record<string, Command> = {
     return [withModel(doc, { projectConstructions: all }), { ids }];
   },
   "construction.update": (doc, { id, elements, ...fields }) => {
-    const next = withModel(doc, { projectConstructions: change(doc.model.projectConstructions, id, "construction", (c) => ({ ...changed(c, fields), layers: (fields.layers as ProjectConstruction["layers"] | undefined) ?? c.layers })) });
+    const projectConstructions = change(doc.model.projectConstructions, id, "construction", (c) => {
+      const updated = changed(c, fields);
+      updated.layers ??= [];
+      if (updated.layers.length) delete updated.uValue;
+      return updated;
+    });
+    const next = withModel(doc, { projectConstructions });
     if (!elements) return next;
-    const { name, layers, uValue, materialType, verticalPosition } = next.model.projectConstructions.find((c) => c.id === id)!;
+    const construction = projectConstructions.find((c) => c.id === id)!;
+    const { name, layers, materialType, verticalPosition } = construction;
     return withProject(next, {
       rooms: next.project.rooms.map((r) => (r.constructions.some((c) => c.project_construction_id === id) ? {
         ...r,
         constructions: r.constructions.map((c) => (c.project_construction_id !== id ? c : changed(c, {
-          description: name, material_type: materialType, vertical_position: verticalPosition, layers: layers.length ? structuredClone(layers) : null, u_value: uValue ?? c.u_value,
+          description: name, material_type: materialType, vertical_position: verticalPosition, layers: layers.length ? structuredClone(layers) : null, u_value: getProjectConstructionUValue(construction, c.u_value),
         }))),
       } : r)),
     });

@@ -1,3 +1,5 @@
+import { getProjectConstructionUValue } from "../components/modeller/projectConstructionUtils";
+import { getMaterialById, searchMaterials } from "../lib/materialsDatabase";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -512,3 +514,30 @@ describe("the older formats", () => {
 });
 
 it("a new project is not the same project", () => expect(emptyDocument().id).not.toBe(emptyDocument().id));
+
+describe("project data regressions", () => {
+  it("recalculates the U-value of linked elements for changed layers", async () => {
+    const layers = [{ materialId: "isolatie-kunststof-pir", thickness: 200 }];
+    await run("construction.update", { id: ids.wall, layers, elements: true });
+    const construction = getProject().model.projectConstructions.find((c) => c.id === ids.wall)!;
+    const facade = getProject().project.rooms.flatMap((r) => r.constructions).find((c) => c.id === ids.facade)!;
+    expect(facade.u_value).toBe(getProjectConstructionUValue(construction));
+    expect(facade.u_value).not.toBe(0.21);
+  });
+
+  it("uses changed built-ins and excludes removed ones from new calculations and the picker", async () => {
+    rust.library_read = null;
+    create();
+    try {
+      await run("material.update", { id: "hout-osb", lambda: 0.72 });
+      await run("material.remove", { id: "hout-naaldhout" });
+      expect(getMaterialById("hout-osb")?.lambda).toBe(0.72);
+      expect(searchMaterials("").find(m => m.id === "hout-osb")?.lambda).toBe(0.72);
+      expect(getMaterialById("hout-naaldhout")).toBeUndefined();
+      expect(searchMaterials("").some(m => m.id === "hout-naaldhout")).toBe(false);
+    } finally {
+      await run("material.reset", { id: "hout-osb" });
+      await run("material.reset", { id: "hout-naaldhout" });
+    }
+  });
+});

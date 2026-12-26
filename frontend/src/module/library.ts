@@ -27,7 +27,7 @@ export const onLibrary = (listener: () => void) => { listeners.add(listener); re
 function show(next: Library) {
   library = next;
   loaded = true;
-  setOwnMaterials(next.materials.filter((m) => !m.isBuiltIn));
+  setOwnMaterials(next.materials);
   listeners.forEach((listener) => listener());
 }
 

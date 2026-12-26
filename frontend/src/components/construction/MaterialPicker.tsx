@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { useLibrary } from "../../hooks/useLibrary";
 import { useClickOutside } from "../../hooks/useClickOutside";
 import {
   resolvePatternId,
@@ -58,16 +59,16 @@ export function MaterialPicker({
 
   useClickOutside(ref, onClose);
 
+  const { materials } = useLibrary();
   const filtered = useMemo(() => {
-    const materials = searchMaterials(search);
     const map = new Map<MaterialCategory, Material[]>();
-    for (const mat of materials) {
+    for (const mat of searchMaterials(search)) {
       const list = map.get(mat.category) ?? [];
       list.push(mat);
       map.set(mat.category, list);
     }
     return map;
-  }, [search]);
+  }, [search, materials]);
 
   const handleSelect = useCallback(
     (material: Material) => {

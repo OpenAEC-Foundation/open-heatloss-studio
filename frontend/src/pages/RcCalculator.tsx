@@ -139,7 +139,7 @@ function RcEditor({ sent }: { sent: RefObject<string[]> }) {
   const [saved, setSaved] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
-  const { catalogue: allEntries } = useLibrary();
+  const { catalogue: allEntries, materials } = useLibrary();
   const projectConstructions = useModellerStore((s) => s.projectConstructions);
   const addToast = useToastStore((s) => s.addToast);
 
@@ -192,7 +192,7 @@ function RcEditor({ sent }: { sent: RefObject<string[]> }) {
   }, [editProjectId, projectConstructions]);
 
   // Afgeleide waarden
-  const { position, rcResult, deltaUf, glaserResult, moistureResult, climateUnavailable } = useMemo(() => analyseRc(sheet), [sheet]);
+  const { position, rcResult, deltaUf, glaserResult, moistureResult, climateUnavailable } = useMemo(() => analyseRc(sheet), [sheet, materials]);
 
   // De KNMI-klimaten voor de dropdown.
   const climateOptions = useMemo(() => listClimateOptions(), []);
