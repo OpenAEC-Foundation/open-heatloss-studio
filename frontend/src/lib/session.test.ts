@@ -188,6 +188,17 @@ describe("with a session", () => {
     expect(getState().unsaved).toBe(true);
   });
 
+  it("names the expected nested fields, units and boundary values on invalid input", async () => {
+    await expect(execute("report.window", { path: "window.pdf", window: {} })).rejects.toThrow(/window.*width_mm.*required/);
+    await expect(execute("rcSheet.update", { sheet: { layers: [{ materialId: "hout-osb" }], category: "wanden", materialType: "masonry" } }))
+      .rejects.toThrow(/layers.*thickness.*required/);
+    await expect(execute("project.import", { project: { ...bare("House"), rooms: "kitchen" } })).rejects.toThrow(/rooms.*array/);
+    await expect(execute("model.import", { rooms: [], boundaries: { "R1:0": "garden" } })).rejects.toThrow(/R1:0.*exterior/);
+    await expect(execute("project.import", { project: bare("House"), geometry: {
+      roomPolygons: [{ roomId: "R1", polygon: [[1, 2, 3]] }], constructionGeometries: [], openingGeometries: [],
+    } })).rejects.toThrow(/polygon.*x, y.*metres/);
+  });
+
   it("imports a separate unsaved project without changing the open file or server binding", async () => {
     await show("A", "Before");
     vi.stubGlobal("document", { createElement: () => ({ click: vi.fn() }) });

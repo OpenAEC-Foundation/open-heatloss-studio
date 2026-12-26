@@ -1,6 +1,6 @@
 // What each command does to the document. A command gets the document and gives the new one, and sometimes an answer; it
 // never changes the one it got, so the screen sees what is different. commands.json says what they take.
-import { roomNumber, type ModelRoom, type ProjectConstruction } from "../components/modeller/types";
+import { BOUNDARY_TYPE_LABELS, roomNumber, type ModelRoom, type ProjectConstruction } from "../components/modeller/types";
 import { modelToIfcx } from "../components/modeller/ifcx-builder";
 import { getProjectConstructionUValue, normalizeProjectConstructionUValue } from "../components/modeller/projectConstructionUtils";
 import { host } from "../openaec-kit/host";
@@ -526,6 +526,13 @@ export const commands: Record<string, Command> = {
     });
   },
   "model.import": (doc, { rooms, windows, doors, boundaries }) => {
+    // The shared validators check named fields. The wall map has dynamic keys.
+    for (const [key, value] of Object.entries(boundaries ?? {})) {
+      if (!/^.+:[0-9]+$/.test(key)) throw new Error(`model.import: expected roomId:edgeIndex (such as R1:0), got ${key}.`);
+      if (typeof value !== "string" || !Object.hasOwn(BOUNDARY_TYPE_LABELS, value)) {
+        throw new Error(`model.import: boundaries[${key}] must be one of ${Object.keys(BOUNDARY_TYPE_LABELS).join(", ")}.`);
+      }
+    }
     // The ids in an import are only there to point at each other with; each room gets one of its own.
     const drawn: ModelRoom[] = [];
     const ids = new Map<string, string>();
@@ -568,11 +575,20 @@ export const commands: Record<string, Command> = {
 
   // Another project
   "project.import": (doc, { project, norm, constructions, boundaries, geometry }) => {
+    const imported = (geometry ?? null) as Model["importGeometry"];
+    if (imported) {
+      for (const { polygon } of imported.roomPolygons) {
+        if (polygon.some(point => point.length !== 2)) throw new Error("project.import: each room polygon point must be [x, y] in metres.");
+      }
+      for (const { vertices } of [...imported.constructionGeometries, ...imported.openingGeometries]) {
+        if (vertices.some(point => point.length !== 3)) throw new Error("project.import: each surface vertex must be [x, y, z] in metres.");
+      }
+    }
     const model = {
       ...doc.model,
       ...(constructions ? { projectConstructions: identified(constructions as ProjectConstruction[]) } : {}),
       importedBoundaries: identified((boundaries ?? []) as Model["importedBoundaries"]),
-      importGeometry: (geometry ?? null) as Model["importGeometry"],
+      importGeometry: imported,
     };
     return replaced(doc, project, { model, ...(norm ? { norm: norm as ActiveNorm } : {}) });
   },

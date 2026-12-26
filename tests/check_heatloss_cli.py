@@ -11,6 +11,23 @@ def check(cli, folder):
     source = Path(__file__).resolve().parents[1] / "openaec/everything.ifcx"
     # No display, Node, or access to the user's settings.
     env = {"HOME": str(folder), "XDG_CONFIG_HOME": str(folder), "PATH": ""}
+    # The published list is all a new assistant has. Give each example a fresh
+    # empty session and a separate output directory, including the PDF examples.
+    cli = str(Path(cli).resolve())
+    commands = json.loads(subprocess.check_output([cli, "commands", "--json"], env=env, timeout=30))["commands"]
+    examples = [(c["id"], args) for c in commands for args in c["params"].get("examples", [])]
+    assert examples, "commands --json lost the examples"
+    for index, (command, args) in enumerate(examples):
+        out = folder / f"example-{index}"
+        out.mkdir()
+        if "path" in args:
+            args["path"] = str(out / Path(args["path"]).name)
+        subprocess.run([cli, "run", "--cmd", command + "=" + json.dumps(args)], env=env, cwd=out,
+                       check=True, stdout=subprocess.DEVNULL, timeout=60)
+        if command.startswith("report."):
+            assert Path(args["path"]).read_bytes().startswith(b"%PDF-")
+    print(f"{len(examples)} command examples ran from an empty project")
+
     name = "Huis aan de dijk"
 
     def steps(method):
