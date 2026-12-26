@@ -1,11 +1,14 @@
 // A project with everything in it that the app can make, for the tests and for openaec/everything.ifcx.
 import type { Params } from "../openaec-kit/session";
 
+// One transparent pixel, so the report and the drawing can actually decode the image.
+const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=";
+
 /** The commands that make it, one after the other. `$name` is the id that the command with this name gave. */
 export const everything: [string, Params, string?][] = [
   ["project.update", {
-    name: "Alles in één", project_number: "2026-001", address: "Dorpsstraat 1, Zwijndrecht", client: "OpenAEC", date: "2026-01-31", engineer: "J. Jansen", notes: "Regel 1\nRegel 2 “é €”",
-    cover_image: { data: "iVBORw0KGgo=", media_type: "image/png", filename: "voor.png" }, header_image: { data: "iVBORw0KGgo=", media_type: "image/png" }, footer_image: { data: "iVBORw0KGgo=", media_type: "image/png" },
+    name: "Alles in één", project_number: "2026-001", address: "Dorpsstraat 1, Zwijndrecht", client: "OpenAEC", date: "2026-01-31", engineer: "OpenAEC", notes: "Regel 1\nRegel 2 “é €”",
+    cover_image: { data: png, media_type: "image/png", filename: "voor.png" }, header_image: { data: png, media_type: "image/png" }, footer_image: { data: png, media_type: "image/png" },
     report_style: { margin_top_mm: 20, accent_color_hex: "#d97706" },
   }],
   ["building.update", { building_type: "detached", qv10: 87.5, total_floor_area: 142.3, security_class: "a", built_after_2015: true, c_eff: 50, heating_control_type: "per_zone", has_night_setback: true, warmup_time: 2, building_height: 9.2, num_floors: 3, default_heating_system: "radiator_lt", aggregation_method: "vabi_compat", infiltration_method: "per_exterior_area", frame_u_value: 1.1 }],
@@ -56,7 +59,7 @@ export const everything: [string, Params, string?][] = [
   ["model.assign", { roomId: "$drawn", part: "wall", wallIndex: 1, boundary: "neighbor" }],
   ["model.assign", { roomId: "$drawn", part: "floor", construction: "$wall" }],
   ["model.assign", { roomId: "$drawn", part: "roof", construction: "plat-dak-nieuwbouw" }],
-  ["model.setUnderlay", { dataUrl: "data:image/png;base64,iVBORw0KGgo=", fileName: "plattegrond.png", width: 12000, height: 9000 }],
+  ["model.setUnderlay", { dataUrl: `data:image/png;base64,${png}`, fileName: "plattegrond.png", width: 12000, height: 9000 }],
   ["tojuli.update", { system: { type: "compression_cooling", scop_cooling: 4.6 }, distribution: { efficiency: 0.9 }, emission: { efficiency: 1, regulation_factor: 0.97 }, shading_factor: 0.8, heating_setpoint_c: 20, cooling_setpoint_c: 25, product: "koeling-1" }],
   ["cooling.update", { living_area_m2: 90, dwelling_count: 2, peak_hour: 16 }],
   ["rainwater.update", { rainIntensityLpMinM2: 1.8, systemMode: "uv", uvSystemCapacityLpMin: 1200 }],

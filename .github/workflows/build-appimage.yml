@@ -122,6 +122,9 @@ jobs:
           --change 'report.update={"tojuli":true}'
           --change 'model.addRoom={"name":"Berging","floor":0,"polygon":[{"x":0,"y":0},{"x":2000,"y":0},{"x":2000,"y":2000}]}'
 
+      - name: Calculate, save and export a PDF without a display
+        run: python3 tests/check_heatloss_cli.py target/release/heatloss-cli
+
       - name: Locate built AppImage
         id: locate
         run: |

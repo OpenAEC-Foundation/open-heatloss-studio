@@ -264,6 +264,16 @@ describe("two people who both add something", () => {
 });
 
 describe("the commands", () => {
+  it("keeps every other command available without a window", () => {
+    const needsWindow = list.filter((command) => command.needsApp).map((command) => command.id);
+    expect(needsWindow.sort()).toEqual([
+      "document.select", "app.screenshot",
+      // These still depend on the signed-in web session or the IFC worker in the open app.
+      "server.list", "server.open", "server.save", "server.reload", "server.duplicate", "server.delete",
+      "reconstruction.run", "reconstruction.stop", "reconstruction.export", "reconstruction.compare",
+    ].sort());
+  });
+
   it("are the ones of the list, and every one that changes something is tried here", () => {
     const own = list.filter((c) => !SESSION.test(c.id));
     expect(Object.keys(commands).filter((id) => !SESSION.test(id)).sort()).toEqual(own.map((c) => c.id).sort());
