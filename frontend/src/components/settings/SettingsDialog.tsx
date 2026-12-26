@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { LANGUAGES, changeLanguage } from "../../i18n/config";
-import { getSetting, setSetting } from "../../tauriStore";
+import { LANGUAGES } from "../../i18n/config";
+import { appearance, type Choices } from "../../lib/appearance";
+import type { useAppearance } from "../../hooks/useAppearance";
 import Modal from "../Modal";
 import ThemedSelect from "../ThemedSelect";
 import AiTab from "./AiTab";
@@ -17,65 +18,32 @@ const THEME_OPTIONS = [
 
 const TAB_IDS = ["general", "appearance", "editor", "files", "shortcuts", "plugins", "ai", "about"] as const;
 
-export function applyTheme(theme?: string) {
-  document.documentElement.setAttribute("data-theme", theme || "kolthof");
-}
-
 interface SettingsDialogProps {
   open: boolean;
   onClose: () => void;
-  theme: string;
-  onThemeChange: (theme: string) => void;
+  preferences: ReturnType<typeof useAppearance>;
 }
 
 export default function SettingsDialog({
   open,
   onClose,
-  theme,
-  onThemeChange,
+  preferences,
 }: SettingsDialogProps) {
   const { t } = useTranslation("settings");
   const { t: tCommon } = useTranslation("common");
   const [activeTab, setActiveTab] = useState("general");
 
-  // Draft state — only committed on Save
-  const [draftTheme, setDraftTheme] = useState(theme);
-  const [draftLang, setDraftLang] = useState("auto");
+  const [draft, setDraft] = useState<Choices>({});
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
-
-  // Snapshot of original values when dialog opens, for reverting on Cancel
-  const originalTheme = useRef(theme);
-  const originalLang = useRef("");
-
-  // Reset draft to current values when dialog opens
-  useEffect(() => {
-    if (open) {
-      originalTheme.current = theme;
-      setDraftTheme(theme);
-      getSetting("language", "auto").then((lang) => {
-        originalLang.current = lang;
-        setDraftLang(lang);
-      });
-    }
-  }, [open, theme]);
-
-  // Cancel — discard all draft changes, restore originals
+  const { theme, fontSize, language } = appearance({ ...preferences.local, ...draft }, preferences.launcher);
+  const options = (enabled: boolean) => enabled ? [{ value: "launcher", label: t("launcher") }] : [];
   const handleCancel = () => {
-    setDraftTheme(originalTheme.current);
-    setDraftLang(originalLang.current);
+    setDraft({});
     onClose();
   };
-
-  // Save — commit all draft changes
   const handleSave = () => {
-    onThemeChange(draftTheme);
-    applyTheme(draftTheme);
-    setSetting("theme", draftTheme);
-
-    setSetting("language", draftLang);
-    changeLanguage(draftLang);
-
-    onClose();
+    preferences.save(draft);
+    handleCancel();
   };
 
   // Reset to defaults — resets draft values (still requires Save to apply)
@@ -84,8 +52,7 @@ export default function SettingsDialog({
   };
 
   const handleConfirmReset = () => {
-    setDraftTheme("kolthof");
-    setDraftLang("auto");
+    setDraft({ theme: null, fontSize: null, language: null });
     setConfirmResetOpen(false);
   };
 
@@ -123,10 +90,26 @@ export default function SettingsDialog({
 
         <div className="settings-content">
           {activeTab === "general" && (
-            <GeneralTabContent lang={draftLang} onLangChange={setDraftLang} />
+            <GeneralTabContent lang={language.choice} launcher={options(language.canFollow)}
+              onLangChange={language => setDraft({ ...draft, language })} />
           )}
           {activeTab === "appearance" && (
-            <AppearanceTabContent theme={draftTheme} onThemeSelect={setDraftTheme} />
+            <>
+              <div className="settings-section">
+                <h3>{t("appearance.theme")}</h3>
+                <ThemeDropdown theme={theme.choice} canFollow={theme.canFollow}
+                  onThemeSelect={theme => setDraft({ ...draft, theme })} />
+              </div>
+              <div className="settings-section">
+                <h3>{t("appearance.font")}</h3>
+                <div className="settings-row">
+                  <span className="settings-label">{t("appearance.uiFontSize")}</span>
+                  <ThemedSelect value={fontSize.choice}
+                    options={[...options(fontSize.canFollow), ...["12", "13", "14", "15", "16"].map(value => ({ value, label: value + "px" }))]}
+                    onChange={fontSize => setDraft({ ...draft, fontSize })} />
+                </div>
+              </div>
+            </>
           )}
           {activeTab === "editor" && <EditorTabContent />}
           {activeTab === "files" && <FilesTabContent />}
@@ -162,9 +145,11 @@ export default function SettingsDialog({
 
 function GeneralTabContent({
   lang,
+  launcher,
   onLangChange,
 }: {
   lang: string;
+  launcher: { value: string; label: string }[];
   onLangChange: (value: string) => void;
 }) {
   const { t } = useTranslation("settings");
@@ -177,7 +162,7 @@ function GeneralTabContent({
           <span className="settings-label">{t("general.language")}</span>
           <ThemedSelect
             value={lang}
-            options={LANGUAGES.map((l) => ({ value: l.code, label: l.name }))}
+            options={[...launcher, ...LANGUAGES.map((l) => ({ value: l.code, label: l.name }))]}
             onChange={onLangChange}
             style={{ width: 180 }}
           />
@@ -207,48 +192,13 @@ function GeneralTabContent({
   );
 }
 
-function AppearanceTabContent({
-  theme,
-  onThemeSelect,
-}: {
-  theme: string;
-  onThemeSelect: (value: string) => void;
-}) {
-  const { t } = useTranslation("settings");
-  const [fontSize, setFontSize] = useState("14");
-  return (
-    <>
-      <div className="settings-section">
-        <h3>{t("appearance.theme")}</h3>
-        <ThemeDropdown theme={theme} onThemeSelect={onThemeSelect} />
-      </div>
-
-      <div className="settings-section">
-        <h3>{t("appearance.font")}</h3>
-        <div className="settings-row">
-          <span className="settings-label">{t("appearance.uiFontSize")}</span>
-          <ThemedSelect
-            value={fontSize}
-            options={[
-              { value: "12", label: "12px" },
-              { value: "13", label: "13px" },
-              { value: "14", label: "14px" },
-              { value: "15", label: "15px" },
-              { value: "16", label: "16px" },
-            ]}
-            onChange={setFontSize}
-          />
-        </div>
-      </div>
-    </>
-  );
-}
-
 function ThemeDropdown({
   theme,
+  canFollow,
   onThemeSelect,
 }: {
   theme: string;
+  canFollow: boolean;
   onThemeSelect: (value: string) => void;
 }) {
   const { t } = useTranslation("settings");
@@ -264,8 +214,8 @@ function ThemeDropdown({
     return () => document.removeEventListener("mousedown", handleClick);
   }, [open]);
 
-  // THEME_OPTIONS is a non-empty const array so fallback is always valid
-  const selected = THEME_OPTIONS.find((o) => o.value === theme) ?? THEME_OPTIONS[0]!;
+  const options = canFollow ? [{ value: "launcher", labelKey: "launcher", swatches: [] }, ...THEME_OPTIONS] : THEME_OPTIONS;
+  const selected = options.find((o) => o.value === theme) ?? THEME_OPTIONS[0]!;
 
   const swatchRow = (swatches: string[]) => (
     <div className="theme-dropdown-swatches">
@@ -286,7 +236,7 @@ function ThemeDropdown({
       </button>
       {open && (
         <div className="theme-dropdown-menu">
-          {THEME_OPTIONS.map((opt) => (
+          {options.map((opt) => (
             <button
               key={opt.value}
               className={`theme-dropdown-item${theme === opt.value ? " active" : ""}`}

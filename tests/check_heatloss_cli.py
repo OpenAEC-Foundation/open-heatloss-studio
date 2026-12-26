@@ -11,6 +11,48 @@ def check(cli, folder):
     source = Path(__file__).resolve().parents[1] / "openaec/everything.ifcx"
     # No display, Node, or access to the user's settings.
     env = {"HOME": str(folder), "XDG_CONFIG_HOME": str(folder), "PATH": ""}
+    # The published list is all a new assistant has. Give each example a fresh
+    # empty session and a separate output directory, including the PDF examples.
+    cli = str(Path(cli).resolve())
+    commands = json.loads(subprocess.check_output([cli, "commands", "--json"], env=env, timeout=30))["commands"]
+    examples = [(c["id"], args) for c in commands for args in c["params"].get("examples", [])]
+    assert examples, "commands --json lost the examples"
+    for index, (command, args) in enumerate(examples):
+        out = folder / f"example-{index}"
+        out.mkdir()
+        if "path" in args:
+            args["path"] = str(out / Path(args["path"]).name)
+        subprocess.run([cli, "run", "--cmd", command + "=" + json.dumps(args)], env=env, cwd=out,
+                       check=True, stdout=subprocess.DEVNULL, timeout=60)
+        if command.startswith("report."):
+            assert Path(args["path"]).read_bytes().startswith(b"%PDF-")
+    print(f"{len(examples)} command examples ran from an empty project")
+
+    # Window inputs accepted by the standalone report must also be usable in a project.
+    sample = dict(examples)
+    project = sample["project.import"]
+    window = sample["report.window"]["window"]
+    element = project["project"]["rooms"][0]["constructions"][0]
+    element["uw_breakdown"] = window
+
+    # These files predate the cached results. Opening one is not an edit.
+    ifcx = json.loads(source.read_text(encoding="utf-8"))
+    attr = next(node["attributes"] for node in ifcx["data"] if "openaec::heatloss::uw" in node.get("attributes", {}))
+    attr["openaec::heatloss::uw"] = window
+    for ext, data in [("ifcx", ifcx), ("json", project["project"])]:
+        path = folder / f"legacy-window.{ext}"
+        original = json.dumps(data).encode()
+        path.write_bytes(original)
+        output = subprocess.check_output([cli, "run", "--in", path, "--cmd", "document.inspect", "--cmd", "calculation.run"],
+                                         env=env, cwd=folder, timeout=60)
+        assert not json.loads(output.splitlines()[0])["unsaved"] and path.read_bytes() == original
+
+    del element["u_value"]
+    output = subprocess.check_output([cli, "run", "--cmd", "project.import=" + json.dumps(project),
+                                      "--cmd", "document.inspect", "--cmd", "calculation.run"], env=env, cwd=folder, timeout=60)
+    stored = json.loads(output.splitlines()[1])["rooms"][0]["constructions"][0]
+    assert stored["u_value"] == stored["uw_breakdown"]["u_w"] > 0
+
     name = "Huis aan de dijk"
 
     def steps(method):

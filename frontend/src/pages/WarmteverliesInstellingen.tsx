@@ -167,6 +167,7 @@ export function WarmteverliesInstellingen() {
             )}
             <Input
               id="total_floor_area"
+              min={0}
               label="Gebruiksoppervlak Ag"
               type="number"
               unit="m²"
@@ -180,6 +181,7 @@ export function WarmteverliesInstellingen() {
               <>
                 <Input
                   id="qv10"
+                  min={0}
                   label="Luchtdichtheid qv10 (totaal)"
                   type="number"
                   unit="dm³/s"
@@ -188,6 +190,7 @@ export function WarmteverliesInstellingen() {
                 />
                 <Input
                   id="qv10_spec"
+                  min={0}
                   label="qv10;spec (BENG)"
                   type="number"
                   step={0.01}
@@ -219,6 +222,8 @@ export function WarmteverliesInstellingen() {
                 />
                 <Input
                   id="num_floors"
+                  integer
+                  min={0}
                   label="Aantal verdiepingen"
                   type="number"
                   value={building.num_floors ?? 1}
@@ -226,6 +231,7 @@ export function WarmteverliesInstellingen() {
                 />
                 <Input
                   id="warmup_time"
+                  min={0}
                   label="Opwarmtijd"
                   type="number"
                   unit="uur"
@@ -316,6 +322,7 @@ export function WarmteverliesInstellingen() {
             <div>
               <Input
                 id="frame_u_override"
+                allowEmpty
                 label="U-waarde kozijnen (override)"
                 type="number"
                 unit="W/(m²·K)"
@@ -421,6 +428,7 @@ export function WarmteverliesInstellingen() {
             <div>
               <Input
                 id="c_eff"
+                allowEmpty
                 label="Effectieve warmtecapaciteit c_eff"
                 type="number"
                 unit="Wh/(m³·K)"
@@ -527,6 +535,7 @@ export function WarmteverliesInstellingen() {
               <div>
                 <Input
                   id="supply_temperature"
+                  allowEmpty
                   label="Toevoertemperatuur θ_t"
                   type="number"
                   unit="°C"

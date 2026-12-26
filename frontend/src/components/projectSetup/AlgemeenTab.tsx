@@ -249,6 +249,7 @@ export function AlgemeenTab() {
           <div className="grid grid-cols-2 gap-4">
             <Input
               id="total_floor_area_general"
+              min={0}
               label={t(
                 "projectSetup.fields.gross_floor_area",
                 "Gebruiksoppervlak A_g",
@@ -262,14 +263,12 @@ export function AlgemeenTab() {
             />
             <Input
               id="num_storeys"
+              integer
+              min={0}
               label={t("projectSetup.fields.num_storeys", "Aantal bouwlagen")}
               type="number"
               value={building.num_floors ?? sharedExtra.num_storeys ?? 1}
-              onChange={(e) => {
-                const v = Math.max(1, numVal(e.target.value));
-                updateBuilding({ num_floors: v });
-                updateSharedExtra({ num_storeys: v });
-              }}
+              onChange={(e) => updateBuilding({ num_floors: Math.max(1, numVal(e.target.value)) })}
             />
           </div>
         </Card>
@@ -298,6 +297,8 @@ export function AlgemeenTab() {
             />
             <Input
               id="construction_year"
+              integer
+              allowEmpty
               label={t("projectSetup.fields.construction_year", "Bouwjaar")}
               type="number"
               value={sharedExtra.construction_year ?? ""}
@@ -309,6 +310,7 @@ export function AlgemeenTab() {
             />
             <Input
               id="total_floor_area_general"
+              min={0}
               label={t("projectSetup.fields.gross_floor_area", "Gebruiksoppervlak A_g")}
               type="number"
               unit="m²"
@@ -319,14 +321,12 @@ export function AlgemeenTab() {
             />
             <Input
               id="num_storeys"
+              integer
+              min={0}
               label={t("projectSetup.fields.num_storeys", "Aantal bouwlagen")}
               type="number"
               value={building.num_floors ?? sharedExtra.num_storeys ?? 1}
-              onChange={(e) => {
-                const v = Math.max(1, numVal(e.target.value));
-                updateBuilding({ num_floors: v });
-                updateSharedExtra({ num_storeys: v });
-              }}
+              onChange={(e) => updateBuilding({ num_floors: Math.max(1, numVal(e.target.value)) })}
             />
           </div>
         </Card>

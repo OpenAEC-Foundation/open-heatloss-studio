@@ -7,14 +7,14 @@ import { execute, runCommand } from "../../lib/screenCommands";
 import { useProjectStore } from "../../store/projectStore";
 import { useToastStore } from "../../store/toastStore";
 import i18next from "../../i18n/config";
-import { getSetting } from "../../tauriStore";
+import { useAppearance } from "../../hooks/useAppearance";
 import TitleBar from "../TitleBar";
 import TabBar from "../TabBar";
 import Ribbon from "../ribbon/Ribbon";
 import StatusBar from "../StatusBar";
 import Backstage from "../backstage/Backstage";
 import NormSwitchModal from "../backstage/NormSwitchModal";
-import SettingsDialog, { applyTheme } from "../settings/SettingsDialog";
+import SettingsDialog from "../settings/SettingsDialog";
 import FeedbackDialog from "../feedback/FeedbackDialog";
 import { Sidebar } from "./Sidebar";
 import { NormSwitchContext } from "./NormSwitchContext";
@@ -48,13 +48,9 @@ export function AppShell({ children }: AppShellProps) {
    * blijft niet ondersteund.
    */
   const [normSwitchOpen, setNormSwitchOpen] = useState(false);
-  const [theme, setTheme] = useState("kolthof");
+  const preferences = useAppearance();
 
   useEffect(() => {
-    getSetting("theme", "kolthof").then((saved) => {
-      setTheme(saved);
-      applyTheme(saved);
-    });
     // Show window once content is rendered (avoids white flash on Tauri startup)
     import("@tauri-apps/api/window")
       .then(({ getCurrentWindow }) => getCurrentWindow().show())
@@ -214,8 +210,7 @@ export function AppShell({ children }: AppShellProps) {
       <SettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        theme={theme}
-        onThemeChange={setTheme}
+        preferences={preferences}
       />
       <FeedbackDialog
         open={feedbackOpen}

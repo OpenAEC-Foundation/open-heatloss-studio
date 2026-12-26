@@ -1,3 +1,4 @@
+import { useInlineEdit, useNameEdit, validDecimal } from "../hooks/useInput";
 /**
  * Project Constructions page — manages per-project construction library.
  *
@@ -7,12 +8,8 @@
  */
 import { Pencil } from "lucide-react";
 import {
-  useEffect,
   useMemo,
-  useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
 } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -263,101 +260,12 @@ function ProjectConstructionCard({
 
   const isFrame = pc.category === FRAME_CATEGORY;
 
-  // Local edit state (niet in de store — UI state per card).
-  const [isEditingName, setIsEditingName] = useState(false);
-  const [draftName, setDraftName] = useState(pc.name);
-  const nameInputRef = useRef<HTMLInputElement | null>(null);
-
-  const [isEditingUValue, setIsEditingUValue] = useState(false);
-  const [draftUValue, setDraftUValue] = useState<string>("");
-  const uValueInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Focus + select-all bij openen van edit-mode.
-  useEffect(() => {
-    if (isEditingName && nameInputRef.current) {
-      nameInputRef.current.focus();
-      nameInputRef.current.select();
-    }
-  }, [isEditingName]);
-
-  useEffect(() => {
-    if (isEditingUValue && uValueInputRef.current) {
-      uValueInputRef.current.focus();
-      uValueInputRef.current.select();
-    }
-  }, [isEditingUValue]);
-
-  const startEditName = (e: ReactMouseEvent<HTMLButtonElement>): void => {
-    e.stopPropagation();
-    setDraftName(pc.name);
-    setIsEditingName(true);
-  };
-
-  const cancelEditName = (): void => {
-    setIsEditingName(false);
-    setDraftName(pc.name);
-  };
-
-  const commitEditName = (): void => {
-    const trimmed = draftName.trim();
-    if (trimmed.length === 0 || trimmed === pc.name) {
-      cancelEditName();
-      return;
-    }
-    runCommand("construction.update", { id: pc.id, name: trimmed });
-    setIsEditingName(false);
-  };
-
-  const handleNameKeyDown = (
-    e: ReactKeyboardEvent<HTMLInputElement>,
-  ): void => {
-    e.stopPropagation();
-    if (e.key === "Enter") {
-      e.preventDefault();
-      commitEditName();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      cancelEditName();
-    }
-  };
-
-  const startEditUValue = (e: ReactMouseEvent<HTMLButtonElement>): void => {
-    e.stopPropagation();
-    setDraftUValue(pc.uValue !== undefined ? pc.uValue.toString() : "");
-    setIsEditingUValue(true);
-  };
-
-  const cancelEditUValue = (): void => {
-    setIsEditingUValue(false);
-    setDraftUValue("");
-  };
-
-  const commitEditUValue = (): void => {
-    const parsed = Number(draftUValue);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      cancelEditUValue();
-      return;
-    }
-    if (pc.uValue !== undefined && parsed === pc.uValue) {
-      cancelEditUValue();
-      return;
-    }
-    runCommand("construction.update", { id: pc.id, uValue: parsed, elements: true });
-    setIsEditingUValue(false);
-  };
-
-  const handleUValueKeyDown = (
-    e: ReactKeyboardEvent<HTMLInputElement>,
-  ): void => {
-    e.stopPropagation();
-    if (e.key === "Enter") {
-      e.preventDefault();
-      commitEditUValue();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      cancelEditUValue();
-    }
-  };
+  const rename = useNameEdit(pc.id, pc.name, name => runCommand("construction.update", { id: pc.id, name }));
+  const thermal = useInlineEdit({
+    of: pc.id, shown: String(pc.uValue ?? ""),
+    valid: text => validDecimal(text, { above: 0 }),
+    commit: text => runCommand("construction.update", { id: pc.id, uValue: Number(text.replace(",", ".")), elements: true }),
+  });
 
   const hasLayers = pc.layers.length > 0;
   const rcResult: RcResult | null = hasLayers
@@ -384,14 +292,9 @@ function ProjectConstructionCard({
             <span className="text-xs text-on-surface-muted">
               {isExpanded ? "\u25BC" : "\u25B6"}
             </span>
-            {isEditingName ? (
+            {rename.editing ? (
               <input
-                ref={nameInputRef}
-                type="text"
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                onKeyDown={handleNameKeyDown}
-                onBlur={commitEditName}
+                {...rename.input}
                 onClick={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
                 className={NAME_EDIT_INPUT_CLASS}
@@ -404,7 +307,7 @@ function ProjectConstructionCard({
                 </span>
                 <button
                   type="button"
-                  onClick={startEditName}
+                  onClick={rename.start}
                   className="rounded p-0.5 text-on-surface-muted hover:bg-[var(--oaec-hover)] hover:text-on-surface-secondary"
                   aria-label="Naam bewerken"
                   title="Naam bewerken"
@@ -422,18 +325,12 @@ function ProjectConstructionCard({
                   onClick={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}
                 >
-                  {isEditingUValue ? (
+                  {thermal.editing ? (
                     <>
                       <span>U =</span>
                       <input
-                        ref={uValueInputRef}
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        value={draftUValue}
-                        onChange={(e) => setDraftUValue(e.target.value)}
-                        onKeyDown={handleUValueKeyDown}
-                        onBlur={commitEditUValue}
+                        {...thermal.input}
+                        inputMode="decimal"
                         onClick={(e) => e.stopPropagation()}
                         onMouseDown={(e) => e.stopPropagation()}
                         className={U_VALUE_EDIT_INPUT_CLASS}
@@ -448,7 +345,7 @@ function ProjectConstructionCard({
                       </span>
                       <button
                         type="button"
-                        onClick={startEditUValue}
+                        onClick={thermal.start}
                         className="rounded p-0.5 text-on-surface-muted hover:bg-[var(--oaec-hover)] hover:text-on-surface-secondary"
                         aria-label="U-waarde bewerken"
                         title="U-waarde bewerken"
@@ -620,65 +517,15 @@ function CatalogueEntryCard({
   onCopy: () => void;
 }) {
 
-  // Local edit state (niet in de store — UI state per card).
-  const [isEditingName, setIsEditingName] = useState(false);
-  const [draftName, setDraftName] = useState(entry.name);
-  const nameInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Focus + select-all bij openen van edit-mode.
-  useEffect(() => {
-    if (isEditingName && nameInputRef.current) {
-      nameInputRef.current.focus();
-      nameInputRef.current.select();
-    }
-  }, [isEditingName]);
-
-  const startEditName = (e: ReactMouseEvent<HTMLButtonElement>): void => {
-    e.stopPropagation();
-    setDraftName(entry.name);
-    setIsEditingName(true);
-  };
-
-  const cancelEditName = (): void => {
-    setIsEditingName(false);
-    setDraftName(entry.name);
-  };
-
-  const commitEditName = (): void => {
-    const trimmed = draftName.trim();
-    if (trimmed.length === 0 || trimmed === entry.name) {
-      cancelEditName();
-      return;
-    }
-    runCommand("catalogue.update", { id: entry.id, name: trimmed });
-    setIsEditingName(false);
-  };
-
-  const handleNameKeyDown = (
-    e: ReactKeyboardEvent<HTMLInputElement>,
-  ): void => {
-    e.stopPropagation();
-    if (e.key === "Enter") {
-      e.preventDefault();
-      commitEditName();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      cancelEditName();
-    }
-  };
+  const rename = useNameEdit(entry.id, entry.name, name => runCommand("catalogue.update", { id: entry.id, name }));
 
   return (
     <div className="flex items-center gap-4 rounded border border-[var(--oaec-border)] bg-[var(--oaec-bg-lighter)] px-4 py-3">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          {isEditingName ? (
+          {rename.editing ? (
             <input
-              ref={nameInputRef}
-              type="text"
-              value={draftName}
-              onChange={(e) => setDraftName(e.target.value)}
-              onKeyDown={handleNameKeyDown}
-              onBlur={commitEditName}
+              {...rename.input}
               onClick={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
               className={NAME_EDIT_INPUT_CLASS}
@@ -691,7 +538,7 @@ function CatalogueEntryCard({
               </span>
               <button
                 type="button"
-                onClick={startEditName}
+                onClick={rename.start}
                 className="rounded p-0.5 text-on-surface-muted hover:bg-[var(--oaec-hover)] hover:text-on-surface-secondary"
                 aria-label="Naam bewerken"
                 title="Naam bewerken"

@@ -1,3 +1,4 @@
+import { useDraft } from "../../openaec-kit/useDraft";
 /**
  * Zones-card — beheer van gebouw-zones (`Building.zones`) op de
  * Project-pagina, naast de overige gebouw-brede instellingen
@@ -10,7 +11,7 @@
  *
  * Wijzigen gaat met de opdrachten `zone.*`.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Card } from "../ui/Card";
@@ -150,35 +151,17 @@ function ZoneRow({
   /** True als `name` (trim, case-insensitief) al een ándere zone is. */
   isDuplicateName: (name: string) => boolean;
 }) {
-  const [draft, setDraft] = useState(zone.name);
-
-  // Externe wijziging (undo/redo, import) → draft mee laten lopen.
-  useEffect(() => {
-    setDraft(zone.name);
-  }, [zone.name]);
-
-  const commit = () => {
-    const name = draft.trim();
-    // Leeg, ongewijzigd, óf duplicaat van een andere zone → revert (geen
-    // rename). Zelfde dedup-regel als het toevoeg-pad.
-    if (name === "" || name === zone.name || isDuplicateName(name)) {
-      setDraft(zone.name);
-      return;
-    }
-    onRename(name);
-  };
+  const input = useDraft({
+    of: zone.id, shown: zone.name,
+    valid: raw => !!raw.trim() && !isDuplicateName(raw.trim()),
+    commit: raw => onRename(raw.trim()),
+  });
 
   return (
     <li className="flex items-center gap-2 px-2 py-1.5">
       <input
         type="text"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
-          if (e.key === "Escape") setDraft(zone.name);
-        }}
+        {...input}
         className="flex-1 rounded border border-transparent bg-transparent px-1.5 py-0.5 text-sm text-on-surface hover:border-[var(--oaec-border)] focus:border-primary focus:bg-[var(--oaec-bg-input)] focus:outline-none"
         title="Zone hernoemen"
       />

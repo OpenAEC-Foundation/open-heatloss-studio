@@ -1,6 +1,6 @@
 // What each command does to the document. A command gets the document and gives the new one, and sometimes an answer; it
 // never changes the one it got, so the screen sees what is different. commands.json says what they take.
-import { roomNumber, type ModelRoom, type ProjectConstruction } from "../components/modeller/types";
+import { BOUNDARY_TYPE_LABELS, roomNumber, type ModelRoom, type ProjectConstruction } from "../components/modeller/types";
 import { modelToIfcx } from "../components/modeller/ifcx-builder";
 import { getProjectConstructionUValue, normalizeProjectConstructionUValue } from "../components/modeller/projectConstructionUtils";
 import { host } from "../openaec-kit/host";
@@ -32,6 +32,7 @@ import { missingMaterials } from "./materials";
 import { catalogueCommands, getLibrary, isModified, materialCommands, ready } from "./library";
 import { linkConstructions, normOf, readProject, writeOlder } from "./older";
 import { preview } from "./preview";
+import { completeWindow } from "./window";
 import { constructionReport, exportReport, previewReport, ventilationReport, windowReport } from "./reports";
 
 const params = new Map((list as { id: string; params: { required?: string[] } }[]).map((c) => [c.id, c.params]));
@@ -93,7 +94,12 @@ function withPaths(doc: Doc, kind: string, was: { id: string }[] | null | undefi
   return made.length ? { ...doc, paths: { ...doc.paths, ...Object.fromEntries(made.map(({ id }) => [`${kind}:${id}`, newId()])) } } : doc;
 }
 
-const element = (fields: Params): ConstructionElement => changed({ ...createConstruction(), id: newId() }, fields, ELEMENT);
+function editElement(current: ConstructionElement, fields: Params) {
+  return changed(current, completeWindow(fields, "command"), ELEMENT);
+}
+
+const element = (fields: Params) => editElement({ ...createConstruction(), id: newId() }, fields);
+const DRAWN_DEFAULTS = { function: "custom", height: 2600 } as const;
 
 /** The number a drawn room gets: the floor, and the next one on it. */
 function nextNumber(rooms: ModelRoom[], floor: number): string {
@@ -103,7 +109,7 @@ function nextNumber(rooms: ModelRoom[], floor: number): string {
 
 function addDrawn(doc: Doc, given: Params[]): [Doc, string[]] {
   const rooms = [...doc.model.rooms];
-  for (const fields of given) rooms.push({ function: "custom", height: 2600, number: nextNumber(rooms, Number(fields.floor)), ...fields, id: newId() } as ModelRoom);
+  for (const fields of given) rooms.push({ ...DRAWN_DEFAULTS, number: nextNumber(rooms, Number(fields.floor)), ...fields, id: newId() } as ModelRoom);
   return [withModel(doc, { rooms }), rooms.slice(doc.model.rooms.length).map((r) => r.id)];
 }
 
@@ -175,7 +181,7 @@ function switchNorm(doc: Doc, norm: ActiveNorm): Done {
 
 /** Read the imported project independently of the drawing and identities of any previous tab. */
 function replaced(doc: Doc, raw: unknown, fields: Partial<Doc>): Doc {
-  const project = readProject(raw);
+  const project = readProject(raw, "command");
   const linked = linkConstructions(project, fields.model?.projectConstructions ?? doc.model.projectConstructions, doc.id);
   return {
     ...emptyDocument(doc.id),
@@ -226,6 +232,8 @@ export const commands: Record<string, Command> = {
   "project.update": (doc, fields) => withProject(doc, { info: { ...changed(doc.project.info, fields), name: fields.name === undefined ? doc.project.info.name : text(fields.name ?? "") } }),
   "building.update": (doc, { frame_u_value, ...fields }) => {
     const next = withProject(doc, { building: changed(doc.project.building, fields, BUILDING) });
+    // The V2 export also reads this count from the shared building details.
+    if (fields.num_floors !== undefined) next.sharedExtra = { ...doc.sharedExtra, num_storeys: next.project.building.num_floors ?? null };
     if (frame_u_value === undefined) return next;
     const { frameUValueOverride: _, ...project } = next.project;
     return { ...next, project: typeof frame_u_value === "number" && frame_u_value > 0 ? { ...project, frameUValueOverride: frame_u_value } : project };
@@ -280,7 +288,7 @@ export const commands: Record<string, Command> = {
   "element.update": (doc, params) => {
     const { id, roomId: _, ...fields } = params;
     const { id: inside } = roomOf(doc, params);
-    return withProject(doc, { rooms: change(doc.project.rooms, inside, "room", (r) => ({ ...r, constructions: change(r.constructions, id, "element", (c) => changed(c, fields, ELEMENT)) })) });
+    return withProject(doc, { rooms: change(doc.project.rooms, inside, "room", (r) => ({ ...r, constructions: change(r.constructions, id, "element", (c) => editElement(c, fields)) })) });
   },
   "element.remove": (doc, params) => {
     const { id: inside } = roomOf(doc, params);
@@ -526,11 +534,18 @@ export const commands: Record<string, Command> = {
     });
   },
   "model.import": (doc, { rooms, windows, doors, boundaries }) => {
+    // The shared validators check named fields. The wall map has dynamic keys.
+    for (const [key, value] of Object.entries(boundaries ?? {})) {
+      if (!/^.+:[0-9]+$/.test(key)) throw new Error(`model.import: expected roomId:edgeIndex (such as R1:0), got ${key}.`);
+      if (typeof value !== "string" || !Object.hasOwn(BOUNDARY_TYPE_LABELS, value)) {
+        throw new Error(`model.import: boundaries[${key}] must be one of ${Object.keys(BOUNDARY_TYPE_LABELS).join(", ")}.`);
+      }
+    }
     // The ids in an import are only there to point at each other with; each room gets one of its own.
     const drawn: ModelRoom[] = [];
     const ids = new Map<string, string>();
     for (const { id: old, ...r } of rooms as ModelRoom[]) {
-      const made = { ...r, id: newId(), number: r.number ?? ((old && roomNumber({ id: old })) || nextNumber([...drawn, ...(rooms as ModelRoom[]).filter((o) => o.id)], r.floor)) };
+      const made = { ...r, function: r.function ?? DRAWN_DEFAULTS.function, height: r.height ?? DRAWN_DEFAULTS.height, id: newId(), number: r.number ?? ((old && roomNumber({ id: old })) || nextNumber([...drawn, ...(rooms as ModelRoom[]).filter((o) => o.id)], r.floor)) };
       ids.set(old ?? made.number, made.id);
       drawn.push(made);
     }
@@ -568,11 +583,20 @@ export const commands: Record<string, Command> = {
 
   // Another project
   "project.import": (doc, { project, norm, constructions, boundaries, geometry }) => {
+    const imported = (geometry ?? null) as Model["importGeometry"];
+    if (imported) {
+      for (const { polygon } of imported.roomPolygons) {
+        if (polygon.some(point => point.length !== 2)) throw new Error("project.import: each room polygon point must be [x, y] in metres.");
+      }
+      for (const { vertices } of [...imported.constructionGeometries, ...imported.openingGeometries]) {
+        if (vertices.some(point => point.length !== 3)) throw new Error("project.import: each surface vertex must be [x, y, z] in metres.");
+      }
+    }
     const model = {
       ...doc.model,
-      ...(constructions ? { projectConstructions: identified(constructions as ProjectConstruction[]) } : {}),
+      ...(constructions ? { projectConstructions: identified(constructions as ProjectConstruction[]).map(c => ({ ...c, layers: c.layers ?? [] })) } : {}),
       importedBoundaries: identified((boundaries ?? []) as Model["importedBoundaries"]),
-      importGeometry: (geometry ?? null) as Model["importGeometry"],
+      importGeometry: imported,
     };
     return replaced(doc, project, { model, ...(norm ? { norm: norm as ActiveNorm } : {}) });
   },

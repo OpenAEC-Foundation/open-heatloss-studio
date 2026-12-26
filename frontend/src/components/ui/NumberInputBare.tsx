@@ -10,82 +10,35 @@
  * (waar `.` mid-typing tot een lege intermediate value leidt en de cursor
  * naar de decimaalplek springt).
  */
-import {
-  type FocusEvent,
-  type InputHTMLAttributes,
-  type KeyboardEvent,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useDecimalInput } from "../../hooks/useInput";
+import type { InputHTMLAttributes } from "react";
 
 interface NumberInputBareProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type"> {
+  of: string;
   value: number | string | null | undefined;
   /** Wordt aangeroepen op blur/Enter met de genormaliseerde string-waarde
    *  ("." als decimaalseparator). Empty string betekent leeg veld. */
   onCommit: (value: string) => void;
 }
 
-function normalizeDecimal(raw: string): string {
-  return raw.replace(",", ".");
-}
-
-function isPartialDecimal(raw: string): boolean {
-  if (raw === "") return true;
-  return /^-?(\d+([.,]\d*)?|[.,]\d*|)$/.test(raw);
-}
-
 export function NumberInputBare({
+  of,
   value,
   onCommit,
   onBlur,
   onKeyDown,
   ...rest
 }: NumberInputBareProps) {
-  const initial = value == null || value === "" ? "" : String(value);
-  const [draft, setDraft] = useState<string>(initial);
-  const [editing, setEditing] = useState(false);
-  const lastCommittedRef = useRef<string>(initial);
-
-  useEffect(() => {
-    if (!editing) {
-      const incoming = value == null || value === "" ? "" : String(value);
-      setDraft(incoming);
-      lastCommittedRef.current = incoming;
-    }
-  }, [value, editing]);
-
-  const commit = (rawDraft: string) => {
-    const normalized = normalizeDecimal(rawDraft.trim());
-    if (normalized === lastCommittedRef.current) return;
-    lastCommittedRef.current = normalized;
-    onCommit(normalized);
-  };
-
+  const numeric = useDecimalInput(of, String(value ?? ""), onCommit, { allowEmpty: true, min: rest.min, max: rest.max });
   return (
     <input
       {...rest}
       type="text"
       inputMode="decimal"
-      value={editing ? draft : initial}
-      onFocus={() => setEditing(true)}
-      onChange={(e) => {
-        if (!isPartialDecimal(e.target.value)) return;
-        setDraft(e.target.value);
-      }}
-      onBlur={(e: FocusEvent<HTMLInputElement>) => {
-        setEditing(false);
-        commit(draft);
-        onBlur?.(e);
-      }}
-      onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === "Enter") {
-          commit(draft);
-          (e.currentTarget as HTMLInputElement).blur();
-        }
-        onKeyDown?.(e);
-      }}
+      {...numeric}
+      onBlur={e => { numeric.onBlur(); onBlur?.(e); }}
+      onKeyDown={e => { numeric.onKeyDown(e); onKeyDown?.(e); }}
     />
   );
 }

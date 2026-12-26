@@ -12,6 +12,7 @@ import { DEFAULT_SHARED_EXTRA } from "../types/projectV2";
 import type { VentilationState, VentilationUnitAssignment } from "../types/ventilation";
 import type { ImportGeometry, ModelRoom, WallBoundaryType } from "../components/modeller/types";
 import { emptyDocument, readIsso53Building, type HeatlossDocument, type Result } from "./document";
+import { completeWindow } from "./window";
 import { OWN, schemas } from "./schemas";
 
 type Fields = Record<string, unknown>;
@@ -434,10 +435,10 @@ export function readIfcx(text: string): HeatlossDocument {
       const element = typeof own_ === "string" ? own_ : at.path;
       remember(`element ${id}`, element, at.path);
       const layers = at.attributes[`${OWN}layers`];
-      return [{
+      return [completeWindow({
         ...pointing(fields, { adjacent_room_id: "room", project_construction_id: "construction" }),
         id: element, description: String(at.attributes[NAME] ?? ""), ...(Array.isArray(layers) && { layers: list(layers) }), ...filled({ uw_breakdown: own(at, "uw") }),
-      } as unknown as ConstructionElement];
+      } as unknown as ConstructionElement, "file")];
     });
     const area = node.attributes[AREA];
     const height = node.attributes[HEIGHT];

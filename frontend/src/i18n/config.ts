@@ -1,6 +1,5 @@
 import { initReactI18next } from "react-i18next";
 // LanguageDetector removed — default is NL, user can switch via settings
-import { getSetting } from "../tauriStore";
 import i18next from "./instance";
 
 initReactI18next.init(i18next);
@@ -13,11 +12,6 @@ export const LANGUAGES = [
 
 i18next.on("languageChanged", (lng) => {
   if (typeof document !== "undefined") document.documentElement.setAttribute("lang", lng);
-});
-
-// Load saved language from store on startup
-getSetting("language", "nl").then((lang) => {
-  changeLanguage(lang);
 });
 
 export function changeLanguage(lang: string) {

@@ -84,6 +84,7 @@ export function RoomHeaderCells({
             </button>
           )}
           <EditableCell
+            of={room.id}
             value={room.name}
             onChange={(v) => onUpdate({ name: v })}
             placeholder="Vertreknaam..."
@@ -129,6 +130,7 @@ export function RoomHeaderCells({
       </td>
       <td className="border-r border-[var(--oaec-border-subtle)] px-2 py-1 text-right">
         <EditableCell
+          of={room.id}
           value={thetaI}
           onChange={handleThetaChange}
           type="number"
@@ -138,6 +140,8 @@ export function RoomHeaderCells({
       </td>
       <td className="border-r border-[var(--oaec-border-subtle)] px-2 py-1 text-right">
         <EditableCell
+          of={room.id}
+          min={0}
           value={room.floor_area}
           onChange={(v) => onUpdate({ floor_area: Number(v) || 0 })}
           type="number"
@@ -147,6 +151,8 @@ export function RoomHeaderCells({
       </td>
       <td className="border-r border-[var(--oaec-border-subtle)] px-2 py-1 text-right">
         <EditableCell
+          of={room.id}
+          min={0}
           value={room.height ?? 2.6}
           onChange={(v) => onUpdate({ height: Number(v) || 2.6 })}
           type="number"

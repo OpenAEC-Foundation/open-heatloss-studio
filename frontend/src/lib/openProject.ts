@@ -3,7 +3,7 @@ import i18next from "../i18n/config";
 import { chooseFile } from "../openaec-kit/file";
 import { getProject } from "../module/module";
 import { ThermalExport } from "../module/older";
-import { execute, getState, NotNow } from "./screenCommands";
+import { execute, finishDrag, getState, NotNow } from "./screenCommands";
 import { useRecentFilesStore } from "../store/recentFilesStore";
 import { useToastStore } from "../store/toastStore";
 
@@ -48,6 +48,7 @@ export async function openProject(path?: string): Promise<string | null> {
 /** Save the project in its file, or where the person says. */
 export async function saveProject(saveAs = false): Promise<boolean> {
   try {
+    await finishDrag();
     await execute(saveAs ? "file.saveAs" : "file.save");
   } catch (error) {
     if (!(error instanceof NotNow)) failed("backstage:saveError", error);

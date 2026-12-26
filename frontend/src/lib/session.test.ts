@@ -17,6 +17,7 @@ import { EXAMPLE_ROOMS } from "../components/modeller/exampleData";
 import { useModellerStore } from "../components/modeller/modellerStore";
 import { emptyDocument } from "../module/document";
 import { makeEverything } from "../module/everything";
+import * as heatloss from "../module/module";
 import { getProject, write } from "../module/module";
 import { keepDocuments, keepNow, olderDocuments, resumeDocuments } from "./keepDocuments";
 import { readIfcx, writeIfcx } from "../module/ifcx";
@@ -33,7 +34,7 @@ import { ifcxCopy } from "./ifcxCopy";
 import { exportProjectJson, openedProjectRoute, openProject, saveProject } from "./openProject";
 import { reloadServerProject, saveExistingServerProject, saveNewServerProject, showServerProject } from "./serverProjects";
 import { startHeatloss } from "./startSession";
-import { execute as assistantCommand } from "../openaec-kit/session";
+import { execute as assistantCommand, openText } from "../openaec-kit/session";
 
 const shown = () => useProjectStore.getState();
 const status = () => useSaveStatusStore.getState().status;
@@ -188,6 +189,75 @@ describe("with a session", () => {
     expect(getState().unsaved).toBe(true);
   });
 
+  it("imports a direct U-value as a construction with no layers", async () => {
+    const frame = { name: "Glass", category: "kozijnen_vullingen", materialType: "non_masonry", verticalPosition: "wall", uValue: 1.2 };
+    await execute("project.import", { project: bare("House"), constructions: [frame] });
+    expect(getProject().model.projectConstructions[0]).toMatchObject({ ...frame, layers: [] });
+  });
+
+  it.each(["name", "function", "floor_area", "description", "area", "u_value", "boundary_type", "material_type"])(
+    "refuses to import a project missing %s", async (key) => {
+      const wall = { description: "Wall", area: 8, u_value: 1, boundary_type: "exterior", material_type: "masonry" };
+      const room = { name: "Study", function: "living_room", floor_area: 12, constructions: [wall] };
+      Reflect.deleteProperty(key in room ? room : wall, key);
+      await expect(execute("project.import", { project: { ...bare("House"), rooms: [room] } })).rejects.toThrow(new RegExp(key + " is required"));
+    });
+
+  const uw_breakdown = { width_mm: 1200, height_mm: 1500, frame_width_mm: 70, pane_columns: 1, pane_rows: 1,
+      u_g: 0.6, u_f: 1.1, psi_g: 0.04, psi_g_is_manual: true };
+  it.each(["room.add", "element.add", "element.update", "project.import"])("uses the window result on %s unless a U-value was supplied", async (id) => {
+    const element = { description: "Window", area: 1.8, boundary_type: "exterior", material_type: "non_masonry", uw_breakdown };
+    const room = { id: "R", name: "Study", function: "living_room", floor_area: 12, constructions: [element] };
+    if (id === "project.import") await execute(id, { project: { ...bare("House"), rooms: [room] } });
+    else if (id === "room.add") await execute(id, room);
+    else {
+      await execute("room.add", { id: "R" });
+      if (id === "element.add") await execute(id, { roomId: "R", ...element });
+      else {
+        const added = await execute("element.add", { roomId: "R", u_value: 2 }) as { id: string };
+        await execute(id, { id: added.id, uw_breakdown });
+      }
+    }
+    const stored = getProject().project.rooms[0]!.constructions[0]!.uw_breakdown!;
+    expect(stored.a_g_m2).toBeCloseTo(1.06 * 1.36);
+    expect(stored.a_f_m2).toBeCloseTo(1.8 - 1.06 * 1.36);
+    expect(stored.l_g_m).toBeCloseTo(2 * (1.06 + 1.36));
+    expect(stored.u_w).toBeCloseTo(0.807, 3);
+    const window = getProject().project.rooms[0]!.constructions[0]!;
+    expect(window.u_value).toBe(stored.u_w);
+    if (id === "project.import") expect(getProject().model.projectConstructions[0]?.uValue).toBe(stored.u_w);
+    await execute("element.update", { id: window.id, uw_breakdown: stored, u_value: 0 });
+    expect(getProject().project.rooms[0]!.constructions[0]!.u_value).toBe(0);
+    await execute("element.update", { id: window.id, uw_breakdown: stored });
+    expect(getProject().project.rooms[0]!.constructions[0]!.u_value).toBe(stored.u_w);
+  });
+
+  it.each(["ifcx", "json"])("completes older window inputs on opening %s without making an edit", async kind => {
+    const project = { ...bare("House"), rooms: [{ id: "R", name: "Study", function: "living_room", floor_area: 12,
+      constructions: [{ id: "W", description: "Window", area: 1.8, u_value: 1.1, boundary_type: "exterior", material_type: "non_masonry", uw_breakdown }] }] };
+    const source = JSON.parse(readFileSync("../openaec/everything.ifcx", "utf8"));
+    const at = source.data.find((entry: { attributes?: Record<string, unknown> }) => entry.attributes?.["openaec::heatloss::uw"]).attributes;
+    at["openaec::heatloss::uw"] = uw_breakdown;
+    await openText(JSON.stringify(kind === "json" ? project : source), kind, true);
+    expect(getState()).toMatchObject({ unsaved: false, canUndo: false });
+    const window = getProject().project.rooms.flatMap(r => r.constructions).find(c => c.uw_breakdown)!;
+    expect(window.u_value).toBe(kind === "json" ? 1.1 : 1.05);
+    expect(window.uw_breakdown).toMatchObject({ ...uw_breakdown, u_w: 0.807, l_g_m: 4.84 });
+    expect(window.uw_breakdown!.a_g_m2).toBeCloseTo(1.4416);
+    expect(window.uw_breakdown!.a_f_m2).toBeCloseTo(0.3584);
+  });
+
+  it("names the expected nested fields, units and boundary values on invalid input", async () => {
+    await expect(execute("report.window", { path: "window.pdf", window: {} })).rejects.toThrow(/window.*width_mm.*required/);
+    await expect(execute("rcSheet.update", { sheet: { layers: [{ materialId: "hout-osb" }], category: "wanden", materialType: "masonry" } }))
+      .rejects.toThrow(/layers.*thickness.*required/);
+    await expect(execute("project.import", { project: { ...bare("House"), rooms: "kitchen" } })).rejects.toThrow(/rooms.*array/);
+    await expect(execute("model.import", { rooms: [], boundaries: { "R1:0": "garden" } })).rejects.toThrow(/R1:0.*exterior/);
+    await expect(execute("project.import", { project: bare("House"), geometry: {
+      roomPolygons: [{ roomId: "R1", polygon: [[1, 2, 3]] }], constructionGeometries: [], openingGeometries: [],
+    } })).rejects.toThrow(/polygon.*x, y.*metres/);
+  });
+
   it("imports a separate unsaved project without changing the open file or server binding", async () => {
     await show("A", "Before");
     vi.stubGlobal("document", { createElement: () => ({ click: vi.fn() }) });
@@ -340,11 +410,19 @@ describe("with a session", () => {
     await show("B", "B");
     await execute("project.update", { name: "Changed B" });
     const fetch = answers({ body: { updated_at: "next" } });
-    const switching = assistantCommand("document.select", { index: 0 }, "assistant");
-    // Queue the assistant's switch just ahead of the timer firing for B.
-    await Promise.resolve();
-    const saving = saveExistingServerProject("B");
-    await switching;
+    // Fire the timer for B while the session is opening A, before it publishes
+    // the new front tab. The assistant may have waited for a pending edit first.
+    const open = heatloss.open;
+    let saving: ReturnType<typeof saveExistingServerProject> | undefined;
+    const opening = vi.spyOn(heatloss, "open").mockImplementationOnce((...args) => {
+      saving = saveExistingServerProject("B");
+      return open(...args);
+    });
+    try {
+      await assistantCommand("document.select", { index: 0 }, "assistant");
+    } finally {
+      opening.mockRestore();
+    }
     expect(await saving).toBeNull();
     expect(status()).toBe("idle");
     expect(fetch).not.toHaveBeenCalled();

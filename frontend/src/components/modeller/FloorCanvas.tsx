@@ -7,6 +7,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Stage, Layer, Group, Line, Rect, Text, Shape, Circle, Arrow } from "react-konva";
 import Konva from "konva";
+import { useDraft } from "../../openaec-kit/useDraft";
+import { validDecimal } from "../../hooks/useInput";
+import { setDragged } from "../../lib/screenCommands";
 
 import type { ModelRoom, ModelWindow, ModelDoor, ModellerTool, Point2D, SnapSettings, Selection, WallBoundaryType } from "./types";
 import { pointInPolygon, polygonArea, polygonCenter, getSharedEdges, segmentsShareEdge, computeWallSegments, edgeToSegmentMap } from "./geometry";
@@ -159,7 +162,7 @@ export function FloorCanvas({
   // Split tool: wall Line onClick passes wall info to Stage onClick via this ref
   const splitClickedWallRef = useRef<{ roomId: string; wallIndex: number } | null>(null);
   // Dimension edit overlay
-  const [editingDim, setEditingDim] = useState<{ roomId: string; wallIndex: number; draft: string } | null>(null);
+  const [editingDim, setEditingDim] = useState<{ roomId: string; wallIndex: number } | null>(null);
 
   // Panning
   const isPanningRef = useRef(false);
@@ -698,6 +701,8 @@ export function FloorCanvas({
         ref={stageRef}
         width={size.width}
         height={size.height}
+        onDragStart={(event) => setDragged(event.target)}
+        onDragEnd={() => setDragged(null)}
         onWheel={handleWheel}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
@@ -941,7 +946,7 @@ export function FloorCanvas({
               }} onStartEdit={(wallIndex) => {
                 const seg = segs.find((s) => s.edgeIndices.includes(wallIndex));
                 if (!seg) return;
-                setEditingDim({ roomId: selectedRoomId, wallIndex: seg.edgeIndices[0]!, draft: (seg.length / 1000).toFixed(2) });
+                setEditingDim({ roomId: selectedRoomId, wallIndex: seg.edgeIndices[0]! });
               }} />;
             })()}
 
@@ -1177,7 +1182,8 @@ export function FloorCanvas({
       {/* Dimension edit overlay */}
       {editingDim && (() => {
         const room = rooms.find((r) => r.id === editingDim.roomId);
-        if (!room) return null;
+        const segment = roomSegmentsMap.get(editingDim.roomId)?.find(s => s.edgeIndices[0] === editingDim.wallIndex);
+        if (!room || !segment) return null;
         const a = room.polygon[editingDim.wallIndex]!;
         const b = room.polygon[(editingDim.wallIndex + 1) % room.polygon.length]!;
         const mx = (a.x + b.x) / 2;
@@ -1188,33 +1194,7 @@ export function FloorCanvas({
         const sy = -(my - viewCenter.y) * zoom + size.height / 2;
         return (
           <div className="absolute z-30" style={{ left: sx - 40, top: sy - 14 }}>
-            <input
-              autoFocus
-              value={editingDim.draft}
-              onChange={(e) => setEditingDim({ ...editingDim, draft: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  const newLen = parseFloat(editingDim.draft) * 1000;
-                  if (!isNaN(newLen) && newLen > 100 && room) {
-                    const oldA = room.polygon[editingDim.wallIndex]!;
-                    const oldB = room.polygon[(editingDim.wallIndex + 1) % room.polygon.length]!;
-                    const dx = oldB.x - oldA.x;
-                    const dy = oldB.y - oldA.y;
-                    const oldLen = Math.hypot(dx, dy);
-                    if (oldLen > 0) {
-                      const ux = dx / oldLen;
-                      const uy = dy / oldLen;
-                      const newB = { x: Math.round(oldA.x + ux * newLen), y: Math.round(oldA.y + uy * newLen) };
-                      onMoveVertex(editingDim.roomId, (editingDim.wallIndex + 1) % room.polygon.length, newB.x, newB.y);
-                    }
-                  }
-                  setEditingDim(null);
-                }
-                if (e.key === "Escape") setEditingDim(null);
-              }}
-              onBlur={() => setEditingDim(null)}
-              className="w-20 rounded border border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] px-1.5 py-0.5 text-center text-xs font-mono font-bold text-[var(--theme-accent)] outline-none shadow-lg"
-            />
+            <WallLength room={room} segment={segment} move={onMoveVertex} close={() => setEditingDim(null)} />
           </div>
         );
       })()}
@@ -1341,6 +1321,39 @@ function GridShape({ width, height, viewCenter, zoom }: { width: number; height:
 
         ctx.fillStrokeShape(shape);
       }}
+    />
+  );
+}
+
+function WallLength({ room, segment, move, close }: {
+  room: ModelRoom;
+  segment: WallSegment;
+  move: FloorCanvasProps["onMoveVertex"];
+  close: () => void;
+}) {
+  const edge = segment.edgeIndices[0]!;
+  const vertex = (edge + 1) % room.polygon.length;
+  const a = room.polygon[edge]!;
+  const b = room.polygon[vertex]!;
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  const draft = useDraft({
+    of: JSON.stringify([room.id, edge]),
+    shown: (segment.length / 1000).toFixed(2),
+    valid: text => length > 0 && validDecimal(text) && Number(text.replace(",", ".")) > 0.1,
+    commit: text => {
+      const scale = Number(text.replace(",", ".")) * 1000 / length;
+      move(room.id, vertex, Math.round(a.x + (b.x - a.x) * scale), Math.round(a.y + (b.y - a.y) * scale));
+    },
+  });
+  return (
+    <input
+      autoFocus inputMode="decimal" {...draft}
+      onKeyDown={e => {
+        draft.onKeyDown(e);
+        if (e.key === "Escape" || e.key === "Enter") e.currentTarget.blur();
+      }}
+      onBlur={() => { draft.onBlur(); close(); }}
+      className="w-20 rounded border border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] px-1.5 py-0.5 text-center text-xs font-mono font-bold text-[var(--theme-accent)] outline-none shadow-lg"
     />
   );
 }

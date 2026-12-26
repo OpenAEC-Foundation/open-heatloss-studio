@@ -1,12 +1,9 @@
+import { useNameEdit } from "../hooks/useInput";
 import { Pencil } from "lucide-react";
 import {
   useCallback,
-  useEffect,
   useMemo,
-  useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
 } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -897,18 +894,7 @@ function ConstructionRow({
   const [draft, setDraft] = useState<Partial<CatalogueEntry>>({});
   const navigate = useNavigate();
 
-  // Inline quick-rename state (apart van full edit form).
-  const [isRenamingName, setIsRenamingName] = useState(false);
-  const [draftName, setDraftName] = useState(entry.name);
-  const nameInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Focus + select-all bij openen van rename-mode.
-  useEffect(() => {
-    if (isRenamingName && nameInputRef.current) {
-      nameInputRef.current.focus();
-      nameInputRef.current.select();
-    }
-  }, [isRenamingName]);
+  const rename = useNameEdit(entry.id, entry.name, name => onUpdate({ name }));
 
   const handleStartEdit = useCallback(() => {
     if (entry.layers?.length) {
@@ -934,40 +920,6 @@ function ConstructionRow({
     setDraft({});
     onCancelEdit();
   }, [onCancelEdit]);
-
-  const startRenameName = (e: ReactMouseEvent<HTMLButtonElement>): void => {
-    e.stopPropagation();
-    setDraftName(entry.name);
-    setIsRenamingName(true);
-  };
-
-  const cancelRenameName = (): void => {
-    setIsRenamingName(false);
-    setDraftName(entry.name);
-  };
-
-  const commitRenameName = (): void => {
-    const trimmed = draftName.trim();
-    if (trimmed.length === 0 || trimmed === entry.name) {
-      cancelRenameName();
-      return;
-    }
-    onUpdate({ name: trimmed });
-    setIsRenamingName(false);
-  };
-
-  const handleNameKeyDown = (
-    e: ReactKeyboardEvent<HTMLInputElement>,
-  ): void => {
-    e.stopPropagation();
-    if (e.key === "Enter") {
-      e.preventDefault();
-      commitRenameName();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      cancelRenameName();
-    }
-  };
 
   if (isEditing) {
     return (
@@ -996,14 +948,9 @@ function ConstructionRow({
     <tr className="group border-b border-[var(--oaec-border-subtle)] hover:bg-[var(--oaec-hover)]/50">
       <td className="px-3 py-2.5 font-medium text-on-surface">
         <div className="flex items-center gap-2">
-          {isRenamingName ? (
+          {rename.editing ? (
             <input
-              ref={nameInputRef}
-              type="text"
-              value={draftName}
-              onChange={(e) => setDraftName(e.target.value)}
-              onKeyDown={handleNameKeyDown}
-              onBlur={commitRenameName}
+              {...rename.input}
               onClick={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
               className={NAME_EDIT_INPUT_CLASS}
@@ -1014,7 +961,7 @@ function ConstructionRow({
               <span>{entry.name}</span>
               <button
                 type="button"
-                onClick={startRenameName}
+                onClick={rename.start}
                 className="rounded p-0.5 text-on-surface-muted hover:bg-[var(--oaec-hover)] hover:text-on-surface-secondary"
                 aria-label="Naam bewerken"
                 title="Constructienaam bewerken"

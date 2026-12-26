@@ -306,6 +306,7 @@ export function VentilationPanel() {
           <div>
             <Input
               id="heat_recovery_efficiency_v2"
+              allowEmpty
               label="WTW-rendement"
               type="number"
               unit="%"

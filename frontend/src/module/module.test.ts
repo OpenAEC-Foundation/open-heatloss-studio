@@ -702,3 +702,12 @@ describe("calculation inputs across sessions", () => {
     expect(getProject().project.ventilation.supply_temperature).toBeUndefined();
   });
 });
+
+it("exports a model imported without a height with the usual 2600 mm ceiling", async () => {
+  await run("model.import", { rooms: [{ name: "Room", floor: 0, polygon: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 100 }] }] });
+  await run("model.export", { path: "rooms.ifcx" });
+  const points = JSON.parse(rust.written as string).data.flatMap((entry: any) => Object.values(entry.attributes ?? {}))
+    .find((attr: any) => Array.isArray(attr?.points)).points;
+  expect(points).not.toContain(null);
+  expect(points).toContain(2600);
+});

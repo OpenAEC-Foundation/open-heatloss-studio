@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useInlineEdit } from "../../hooks/useInput";
 import { evaluateNumericInput } from "../../lib/expressionInput";
 
 interface EditableCellProps {
+  of: string;
+  min?: number;
   value: string | number;
   onChange: (value: string) => void;
   type?: "text" | "number";
@@ -18,6 +20,8 @@ interface EditableCellProps {
 }
 
 export function EditableCell({
+  of,
+  min,
   value,
   onChange,
   type = "text",
@@ -26,73 +30,26 @@ export function EditableCell({
   className = "",
   displayFormatter,
 }: EditableCellProps) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(String(value));
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (editing) {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    }
-  }, [editing]);
-
-  useEffect(() => {
-    if (!editing) {
-      setDraft(String(value));
-    }
-  }, [value, editing]);
-
-  const commit = useCallback(() => {
-    setEditing(false);
-
-    if (type === "number") {
-      // Numerieke modus: de draft mag een rekenexpressie zijn (`=1,5*2,6`).
-      const trimmed = draft.trim();
-      if (trimmed === "") {
-        // Leeg veld → behoud het bestaande gedrag (caller maakt er 0 van).
-        if (draft !== String(value)) onChange(draft);
-        return;
-      }
-      const result = evaluateNumericInput(draft);
-      if (result === null) {
-        // Ongeldige, niet-lege expressie → niets wegschrijven, terugvallen
-        // op de oude waarde (zoals cancel()).
-        setDraft(String(value));
-        return;
-      }
-      const resultStr = String(result);
-      if (resultStr !== String(value)) onChange(resultStr);
-      return;
-    }
-
-    if (draft !== String(value)) {
-      onChange(draft);
-    }
-  }, [draft, value, onChange, type]);
-
-  const cancel = useCallback(() => {
-    setEditing(false);
-    setDraft(String(value));
-  }, [value]);
+  const { editing, start, input } = useInlineEdit({
+    of, shown: String(value),
+    valid: raw => {
+      if (type !== "number") return true;
+      const result = evaluateNumericInput(raw);
+      return result !== null && (min === undefined || result >= min);
+    },
+    commit: raw => onChange(type === "number" ? String(evaluateNumericInput(raw)) : raw),
+  });
 
   if (editing) {
     return (
       <input
-        ref={inputRef}
         // Numerieke modus gebruikt een tekst-input zodat operator-tekens
         // (* / + - en haakjes) ingetypt kunnen worden voor rekenexpressies;
         // een <input type="number"> zou die tekens weigeren. inputMode houdt
         // op mobiel het numerieke toetsenbord voorrang.
         type="text"
         inputMode={type === "number" ? "decimal" : "text"}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") commit();
-          if (e.key === "Escape") cancel();
-        }}
+        {...input}
         className={`w-full rounded border border-primary bg-[var(--oaec-bg-input)] px-1.5 py-0.5 text-sm text-on-surface
           outline-none focus:ring-1 focus:ring-primary ${className}`}
       />
@@ -112,7 +69,7 @@ export function EditableCell({
 
   return (
     <span
-      onClick={() => setEditing(true)}
+      onClick={start}
       className={`inline-block w-full cursor-text rounded px-1.5 py-0.5 text-sm
         hover:bg-[var(--oaec-hover)] ${isEmpty ? "text-on-surface-muted" : "text-on-surface"} ${className}`}
     >

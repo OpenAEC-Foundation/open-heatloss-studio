@@ -203,6 +203,8 @@ export function Isso53BuildingFields() {
         </div>
         <Input
           id="isso53_construction_year"
+          integer
+          allowEmpty
           label={t("isso53.building.constructionYear")}
           type="number"
           value={isso53Building.constructionYear ?? ""}
@@ -410,6 +412,7 @@ export function Isso53BuildingFields() {
             <div className="col-span-2">
               <Input
                 id="isso53_heating_up_override"
+                allowEmpty
                 label={t("isso53.building.heatingUpOverride")}
                 type="number"
                 step="0.1"
