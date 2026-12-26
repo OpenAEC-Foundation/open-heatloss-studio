@@ -1,3 +1,4 @@
+// From OpenAEC-Blueprint; scripts/take_over.py there replaces it. Do not change it here.
 // The files of the app: through the backend (src-tauri/src/openaec_agent.rs), or as a download in the browser version.
 // Either way saving changes only what the person changed (crate openaec-file, docs/ifcx.md). The text of a file goes
 // through the app as text: a number in JavaScript loses digits. A file that is not text is `data:;base64,…`.
@@ -126,8 +127,9 @@ export async function readBytes(path: string, assistant: boolean): Promise<Uint8
   return here ?? fromBase64(await invoke<string>("host_read", { path, assistant }));
 }
 
-export async function writeBytes(path: string, kind: string, data: Uint8Array, overwrite: boolean, assistant: boolean): Promise<string> {
-  if (inApp) return invoke<string>("host_write", { path, kind, data: toBase64(data), overwrite, assistant });
+/** `open` are the files of the open documents: only saving writes those, not an export. */
+export async function writeBytes(path: string, kind: string, data: Uint8Array, overwrite: boolean, assistant: boolean, open: string[]): Promise<string> {
+  if (inApp) return invoke<string>("host_write", { path, kind, data: toBase64(data), overwrite, assistant, open });
   download(path, data);
   return path;
 }
