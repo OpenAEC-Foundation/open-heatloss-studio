@@ -22,7 +22,8 @@ export function useDraft({ of, shown, commit, valid }: Field & { of: unknown }) 
   return {
     "data-draft": "",
     value: draft.text ?? shown,
-    onChange: (event: ChangeEvent<Input>) => draft.type(event.target.value),
+    // Also for a control that gives the text itself: `onValueChange={draft.onChange}`.
+    onChange: (typed: ChangeEvent<Input> | string) => draft.type(typeof typed === "string" ? typed : typed.target.value),
     onBlur: () => draft.done(),
     onKeyDown: ({ key, currentTarget }: KeyboardEvent<Input>) => {
       if (key === "Escape") draft.drop();

@@ -59,6 +59,8 @@ export function newDraft(field: () => Field, changed: () => void): Draft {
   let text: string | null = null;
   let waits = false;
   let of: unknown;
+  /** What the document had when the last text was given, until it has something else: that text is still on its way. */
+  let before: string | null = null;
   const drop = () => {
     drafts.delete(draft);
     waits = false;
@@ -84,7 +86,8 @@ export function newDraft(field: () => Field, changed: () => void): Draft {
       const [{ shown, commit, valid }, typed] = [field(), text];
       if (valid && !valid(typed)) return;
       waits = false;
-      if (typed === shown) return drop();
+      if (typed === shown && before !== shown) return drop();
+      before = shown;
       // The field can be about something else by then.
       if (held) return void later.push(() => send(commit, typed));
       return send(commit, typed);
@@ -95,6 +98,7 @@ export function newDraft(field: () => Field, changed: () => void): Draft {
     },
     drop,
     settle() {
+      if (field().shown !== before) before = null;
       if (!waits && text === field().shown) drop();
     },
   };

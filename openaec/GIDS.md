@@ -129,7 +129,7 @@ Chrome, die in het programma zit: de gebruiker heeft geen Node nodig.
    vervalt als er een ander document voor komt. Zelf gemaakte velden gingen hierop in vier apps mis: een getypte waarde was weg, of kwam in een ander
    project. Geef in de opdracht alleen wat er wijzigde, want het document kan nieuwer zijn dan het scherm. Wat `valid` afkeurt, blijft staan zolang
    iemand typt en vervalt als hij het veld verlaat; zet er dus dezelfde grenzen in als in commands.json. Moet er eerst iets worden opgezocht of berekend,
-   doe dat dan in de opdracht zelf. Een schuif geeft zijn opdracht als hij wordt losgelaten:
+   doe dat dan in de opdracht zelf, in de module en niet in een `onCommand` van het venster: op zo'n opdracht wacht een ander tabblad kiezen of opslaan niet. Een getalveld dat alleen tekst teruggeeft, krijgt `onValueChange={height.onChange}`. Een schuif geeft zijn opdracht als hij wordt losgelaten:
    `<input type="range" {...height} onPointerUp={height.onBlur} onKeyUp={height.onBlur} />`. Zonder React: `newDraft` uit `draft.ts`, met
    `data-draft` op het veld. Zonder de gedeelde sessie: `draftsIn` zegt welk document voor staat, `giveDrafts()` geef je zelf vóór elke opdracht en bij
    sluiten, en `dropDrafts()` als er een ander document voor komt. Een venster met een eigen knop *Toepassen* of *Opslaan* heeft dit niet nodig, maar

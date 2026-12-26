@@ -192,20 +192,24 @@ function inTurn<T>(work: () => Promise<T>, by: By = "person"): Promise<T> {
   return done;
 }
 
-/** The commands of drafts (draft.ts) that are still at work, and how many the document did not take: the person heard that. */
-const typed = new Set<Promise<void>>();
+/** The commands of drafts (draft.ts) that are still at work, with whether the window does it, and how many the document did not
+ * take: the person heard that. */
+const typed = new Map<Promise<void>, boolean>();
 let refused = 0;
-function track(command: unknown) {
+function track(command: unknown, inWindow: boolean) {
   const one: Promise<void> = Promise.resolve(command)
     .then(() => {}, () => void refused++)
     .finally(() => typed.delete(one));
-  typed.add(one);
+  typed.set(one, inWindow);
 }
 
+/** The ones that a command of the window waits for: it can come from another one of the window, that waits for it. */
+const inDocument = () => [...typed].flatMap(([one, inWindow]) => (inWindow ? [] : one));
+
 /** Give what the person is still typing, and wait for all that they typed. */
-async function finishDrafts() {
+async function finishDrafts(these = () => [...typed.keys()]) {
   const more = giveDrafts();
-  await Promise.all([...typed, ...more.map((one) => Promise.resolve(one).catch(() => refused++))]);
+  await Promise.all([...these(), ...more.map((one) => Promise.resolve(one).catch(() => refused++))]);
 }
 
 let beforeThis = false;
@@ -578,8 +582,7 @@ export async function execute(id: string, params: Params = {}, by: By = "person"
   const typing = ofDraft();
   giveDrafts();
   const done = give(id, params, by);
-  // A handler can give commands of its own, and those would wait for it.
-  if (typing && !handlers.has(id)) track(done);
+  if (typing) track(done, handlers.has(id));
   return done;
 }
 
@@ -603,7 +606,7 @@ async function give(id: string, params: Params, by: By, file?: string): Promise<
     // The commands before this one come first: the question is about what they leave. An assistant waited for them already.
     for (let seen; !handler && by === "person" && !rightAway && seen !== turn; ) await (seen = turn);
     // A handler works on the document as it is, so with what the person typed.
-    while (handler && !typing && typed.size) await finishDrafts();
+    while (handler && !typing && inDocument().length) await finishDrafts(inDocument);
     if (!handler && moved()) throw new Told("Another document is in front now. Nothing was done.", "tab");
     // What a person has to choose or answer is outside the turn, so nobody waits for that.
     const asked = doc;
