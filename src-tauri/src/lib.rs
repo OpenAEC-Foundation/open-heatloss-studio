@@ -69,6 +69,7 @@ pub fn run() {
             openaec_update::update_check,
             openaec_update::update_prepare,
             openaec_update::update_now,
+            openaec_update::launcher_look,
             commands::calculate,
             commands::calculate_v2,
             commands::import_ifc,

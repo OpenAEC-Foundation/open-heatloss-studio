@@ -2,6 +2,7 @@
   "title": "Settings",
   "resetToDefaults": "Reset to Defaults",
   "resetConfirm": "Are you sure you want to reset all settings to their default values?",
+  "launcher": "As in the launcher",
   "tabs": {
     "general": "General",
     "appearance": "Appearance",
