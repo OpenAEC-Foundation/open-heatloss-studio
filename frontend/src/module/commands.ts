@@ -15,7 +15,6 @@ import {
   LOSSY_51_TO_53_HEATING_KEYS, LOSSY_53_TO_51_HEATING_KEYS, mapHeatingSystem, mapRoom53To51,
 } from "../lib/normSwitch";
 import { buildV2Payload, buildV2PayloadIsso53, splitV2ForStore } from "../lib/projectV2Migration";
-import { calculateUw, fromUwBreakdown } from "../lib/uwCalculation";
 import { createConstruction, createRoom } from "../lib/roomDefaults";
 import type { ConstructionElement, HeatingSystem, Project, Room } from "../types";
 import type { BengResult, EnergyInput } from "../types/beng";
@@ -33,6 +32,7 @@ import { missingMaterials } from "./materials";
 import { catalogueCommands, getLibrary, isModified, materialCommands, ready } from "./library";
 import { linkConstructions, normOf, readProject, writeOlder } from "./older";
 import { preview } from "./preview";
+import { completeWindow } from "./window";
 import { constructionReport, exportReport, previewReport, ventilationReport, windowReport } from "./reports";
 
 const params = new Map((list as { id: string; params: { required?: string[] } }[]).map((c) => [c.id, c.params]));
@@ -94,20 +94,8 @@ function withPaths(doc: Doc, kind: string, was: { id: string }[] | null | undefi
   return made.length ? { ...doc, paths: { ...doc.paths, ...Object.fromEntries(made.map(({ id }) => [`${kind}:${id}`, newId()])) } } : doc;
 }
 
-// Keep supplied window results and derive missing ones as in the report.
-function completeWindow(element: ConstructionElement): ConstructionElement {
-  const w = element.uw_breakdown;
-  if (!w || (w.a_g_m2 != null && w.a_f_m2 != null && w.l_g_m != null && w.u_w != null)) return element;
-  const { geometry, u_w } = calculateUw(fromUwBreakdown(w));
-  return { ...element, uw_breakdown: {
-    ...w, a_g_m2: w.a_g_m2 ?? geometry.a_g_m2, a_f_m2: w.a_f_m2 ?? geometry.a_f_m2,
-    l_g_m: w.l_g_m ?? geometry.l_g_m, u_w: w.u_w ?? u_w,
-  } };
-}
-
 function editElement(current: ConstructionElement, fields: Params) {
-  const next = changed(current, fields, ELEMENT);
-  return fields.uw_breakdown ? completeWindow(next) : next;
+  return changed(current, completeWindow(fields, "command"), ELEMENT);
 }
 
 const element = (fields: Params) => editElement({ ...createConstruction(), id: newId() }, fields);
@@ -193,7 +181,7 @@ function switchNorm(doc: Doc, norm: ActiveNorm): Done {
 
 /** Read the imported project independently of the drawing and identities of any previous tab. */
 function replaced(doc: Doc, raw: unknown, fields: Partial<Doc>): Doc {
-  const project = readProject(raw);
+  const project = readProject(raw, "command");
   const linked = linkConstructions(project, fields.model?.projectConstructions ?? doc.model.projectConstructions, doc.id);
   return {
     ...emptyDocument(doc.id),
@@ -608,10 +596,7 @@ export const commands: Record<string, Command> = {
       importedBoundaries: identified((boundaries ?? []) as Model["importedBoundaries"]),
       importGeometry: imported,
     };
-    const next = replaced(doc, project, { model, ...(norm ? { norm: norm as ActiveNorm } : {}) });
-    return withProject(next, {
-      rooms: next.project.rooms.map(room => ({ ...room, constructions: room.constructions.map(completeWindow) })),
-    });
+    return replaced(doc, project, { model, ...(norm ? { norm: norm as ActiveNorm } : {}) });
   },
   "project.importVabi": async (doc, { path }) => replaced(doc, await host.call("import_vabi", base64(await host.readBytes(text(path)))), { model: emptyModel(), norm: "isso51" }),
   "project.importUniec": async (doc, { path }) => {

@@ -8,6 +8,7 @@ import type { Project, Room } from "../types";
 import { DEFAULT_ISSO53_BUILDING, DEFAULT_SHARED_EXTRA, type ActiveNorm, type SharedExtra } from "../types/projectV2";
 import { readRcDraft } from "../lib/rcDraft";
 import { MATERIALS_DATABASE } from "../lib/materialsDatabase";
+import { completeWindow } from "./window";
 import { emptyDocument, emptyModel, readIsso53Building, readVentilation, stable, withBuildingDefaults, type HeatlossDocument, type Model, type Older, type Result } from "./document";
 
 type Fields = Record<string, unknown>;
@@ -21,7 +22,7 @@ const THERMAL_SOURCES = ["revit-eam", "revit-raycast", "ifc"];
 const object = (value: unknown): Fields | undefined => (value && typeof value === "object" && !Array.isArray(value) ? (value as Fields) : undefined);
 
 /** Check the project of a file, and give it the fields that later versions need. */
-export function readProject(raw: unknown): Project {
+export function readProject(raw: unknown, source: "file" | "command"): Project {
   const obj = object(raw);
   if (!obj) throw new Error("Project data is geen geldig object");
   for (const field of ["building", "climate", "ventilation"]) if (!object(obj[field])) throw new Error(`Verplicht veld '${field}' ontbreekt`);
@@ -36,7 +37,9 @@ export function readProject(raw: unknown): Project {
     building: { ...withBuildingDefaults(building), ...(Array.isArray(zones) && { zones }) },
     rooms: project.rooms.map((room, i) => {
       const id = room.id ?? idFrom(`room ${i}`, room.name ?? "");
-      return { ...room, id, heating_system: room.heating_system ?? system, constructions: (room.constructions ?? []).map((c, j) => ({ ...c, id: c.id ?? idFrom(`element ${j}`, id) })) } as Room;
+      const constructions = (room.constructions ?? []).map((c, j) =>
+        completeWindow({ ...c, id: c.id ?? idFrom(`element ${j}`, id) }, source));
+      return { ...room, id, heating_system: room.heating_system ?? system, constructions } as Room;
     }),
   };
 }
@@ -110,7 +113,7 @@ function fill(id: string, given: Fields, modeller: Fields, older: Older): Heatlo
   const { project: raw, result, norm, isso53, sharedExtra, ventilation, energy, bengGeometry, uniecReference, calculatedFrom, materials, cooling, tojuli, rainwater, ramp, report, ...rest } = given;
   const doc = emptyDocument(id);
   const { model, rest: drawing } = readModel(modeller, id);
-  const project = readProject(raw);
+  const project = readProject(raw, "file");
   // A file from before the constructions of a project: they are made from its elements. In a later one an element without is meant so.
   const linked = modeller.projectConstructions === undefined ? linkConstructions(project, [], id) : { project, constructions: model.projectConstructions };
   doc.project = linked.project;

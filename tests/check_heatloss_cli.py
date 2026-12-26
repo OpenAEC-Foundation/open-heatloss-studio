@@ -31,9 +31,27 @@ def check(cli, folder):
     # Window inputs accepted by the standalone report must also be usable in a project.
     sample = dict(examples)
     project = sample["project.import"]
-    project["project"]["rooms"][0]["constructions"][0]["uw_breakdown"] = sample["report.window"]["window"]
-    subprocess.run([cli, "run", "--cmd", "project.import=" + json.dumps(project), "--cmd", "calculation.run"],
-                   env=env, cwd=folder, check=True, stdout=subprocess.DEVNULL, timeout=60)
+    window = sample["report.window"]["window"]
+    element = project["project"]["rooms"][0]["constructions"][0]
+    element["uw_breakdown"] = window
+
+    # These files predate the cached results. Opening one is not an edit.
+    ifcx = json.loads(source.read_text(encoding="utf-8"))
+    attr = next(node["attributes"] for node in ifcx["data"] if "openaec::heatloss::uw" in node.get("attributes", {}))
+    attr["openaec::heatloss::uw"] = window
+    for ext, data in [("ifcx", ifcx), ("json", project["project"])]:
+        path = folder / f"legacy-window.{ext}"
+        original = json.dumps(data).encode()
+        path.write_bytes(original)
+        output = subprocess.check_output([cli, "run", "--in", path, "--cmd", "document.inspect", "--cmd", "calculation.run"],
+                                         env=env, cwd=folder, timeout=60)
+        assert not json.loads(output.splitlines()[0])["unsaved"] and path.read_bytes() == original
+
+    del element["u_value"]
+    output = subprocess.check_output([cli, "run", "--cmd", "project.import=" + json.dumps(project),
+                                      "--cmd", "document.inspect", "--cmd", "calculation.run"], env=env, cwd=folder, timeout=60)
+    stored = json.loads(output.splitlines()[1])["rooms"][0]["constructions"][0]
+    assert stored["u_value"] == stored["uw_breakdown"]["u_w"] > 0
 
     name = "Huis aan de dijk"
 

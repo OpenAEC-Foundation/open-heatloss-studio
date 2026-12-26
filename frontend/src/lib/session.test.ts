@@ -34,7 +34,7 @@ import { ifcxCopy } from "./ifcxCopy";
 import { exportProjectJson, openedProjectRoute, openProject, saveProject } from "./openProject";
 import { reloadServerProject, saveExistingServerProject, saveNewServerProject, showServerProject } from "./serverProjects";
 import { startHeatloss } from "./startSession";
-import { execute as assistantCommand } from "../openaec-kit/session";
+import { execute as assistantCommand, openText } from "../openaec-kit/session";
 
 const shown = () => useProjectStore.getState();
 const status = () => useSaveStatusStore.getState().status;
@@ -203,10 +203,10 @@ describe("with a session", () => {
       await expect(execute("project.import", { project: { ...bare("House"), rooms: [room] } })).rejects.toThrow(new RegExp(key + " is required"));
     });
 
-  it.each(["room.add", "element.add", "element.update", "project.import"])("fills missing window results on %s", async (id) => {
-    const uw_breakdown = { width_mm: 1200, height_mm: 1500, frame_width_mm: 70, pane_columns: 1, pane_rows: 1,
+  const uw_breakdown = { width_mm: 1200, height_mm: 1500, frame_width_mm: 70, pane_columns: 1, pane_rows: 1,
       u_g: 0.6, u_f: 1.1, psi_g: 0.04, psi_g_is_manual: true };
-    const element = { description: "Window", area: 1.8, u_value: 1, boundary_type: "exterior", material_type: "non_masonry", uw_breakdown };
+  it.each(["room.add", "element.add", "element.update", "project.import"])("uses the window result on %s unless a U-value was supplied", async (id) => {
+    const element = { description: "Window", area: 1.8, boundary_type: "exterior", material_type: "non_masonry", uw_breakdown };
     const room = { id: "R", name: "Study", function: "living_room", floor_area: 12, constructions: [element] };
     if (id === "project.import") await execute(id, { project: { ...bare("House"), rooms: [room] } });
     else if (id === "room.add") await execute(id, room);
@@ -214,7 +214,7 @@ describe("with a session", () => {
       await execute("room.add", { id: "R" });
       if (id === "element.add") await execute(id, { roomId: "R", ...element });
       else {
-        const added = await execute("element.add", { roomId: "R" }) as { id: string };
+        const added = await execute("element.add", { roomId: "R", u_value: 2 }) as { id: string };
         await execute(id, { id: added.id, uw_breakdown });
       }
     }
@@ -222,7 +222,29 @@ describe("with a session", () => {
     expect(stored.a_g_m2).toBeCloseTo(1.06 * 1.36);
     expect(stored.a_f_m2).toBeCloseTo(1.8 - 1.06 * 1.36);
     expect(stored.l_g_m).toBeCloseTo(2 * (1.06 + 1.36));
-    expect(stored.u_w).toBeGreaterThan(0);
+    expect(stored.u_w).toBeCloseTo(0.807, 3);
+    const window = getProject().project.rooms[0]!.constructions[0]!;
+    expect(window.u_value).toBe(stored.u_w);
+    if (id === "project.import") expect(getProject().model.projectConstructions[0]?.uValue).toBe(stored.u_w);
+    await execute("element.update", { id: window.id, uw_breakdown: stored, u_value: 0 });
+    expect(getProject().project.rooms[0]!.constructions[0]!.u_value).toBe(0);
+    await execute("element.update", { id: window.id, uw_breakdown: stored });
+    expect(getProject().project.rooms[0]!.constructions[0]!.u_value).toBe(stored.u_w);
+  });
+
+  it.each(["ifcx", "json"])("completes older window inputs on opening %s without making an edit", async kind => {
+    const project = { ...bare("House"), rooms: [{ id: "R", name: "Study", function: "living_room", floor_area: 12,
+      constructions: [{ id: "W", description: "Window", area: 1.8, u_value: 1.1, boundary_type: "exterior", material_type: "non_masonry", uw_breakdown }] }] };
+    const source = JSON.parse(readFileSync("../openaec/everything.ifcx", "utf8"));
+    const at = source.data.find((entry: { attributes?: Record<string, unknown> }) => entry.attributes?.["openaec::heatloss::uw"]).attributes;
+    at["openaec::heatloss::uw"] = uw_breakdown;
+    await openText(JSON.stringify(kind === "json" ? project : source), kind, true);
+    expect(getState()).toMatchObject({ unsaved: false, canUndo: false });
+    const window = getProject().project.rooms.flatMap(r => r.constructions).find(c => c.uw_breakdown)!;
+    expect(window.u_value).toBe(kind === "json" ? 1.1 : 1.05);
+    expect(window.uw_breakdown).toMatchObject({ ...uw_breakdown, u_w: 0.807, l_g_m: 4.84 });
+    expect(window.uw_breakdown!.a_g_m2).toBeCloseTo(1.4416);
+    expect(window.uw_breakdown!.a_f_m2).toBeCloseTo(0.3584);
   });
 
   it("names the expected nested fields, units and boundary values on invalid input", async () => {
