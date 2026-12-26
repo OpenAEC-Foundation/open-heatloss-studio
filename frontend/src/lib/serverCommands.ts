@@ -1,8 +1,14 @@
 /** The projects on the server, as commands: `server.*` in module/commands.json. They need the open app, where somebody is logged in. */
-import { NotNow, onCommand } from "../openaec-kit/session";
+import { NotNow, onCommand as on } from "../openaec-kit/session";
 import { clearServerBindings, useProjectStore } from "../store/projectStore";
-import { ConflictError, createProject, deleteProject, fetchProject, fetchProjects, SessionExpiredError, type ServerProjectData } from "./backend";
+import { ConflictError, createProject, deleteProject, fetchProject, fetchProjects, isTauri, SessionExpiredError, type ServerProjectData } from "./backend";
 import { openServerProject, reloadServerProject, saveExistingServerProject, saveNewServerProject } from "./serverProjects";
+
+/** The app on a computer has no server, and what it answers there looks like a session that ended. */
+const onCommand: typeof on = (id, handler) => on(id, (...given) => {
+  if (isTauri()) throw new Error("The projects on the server are only in the web version.");
+  return handler(...given);
+});
 
 const inFront = () => {
   const { activeProjectId } = useProjectStore.getState();
