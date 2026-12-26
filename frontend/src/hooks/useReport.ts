@@ -18,6 +18,10 @@ export function useReport(onPreviewReady?: () => void) {
       addToast("Voer eerst een berekening uit voordat je een rapport genereert.", "info");
       return;
     }
+    if (useProjectStore.getState().resultOutdated) {
+      addToast("Bereken het project opnieuw voordat je een rapport genereert.", "info");
+      return;
+    }
     setIsGenerating(true);
     try {
       await work();

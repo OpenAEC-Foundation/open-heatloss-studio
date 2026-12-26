@@ -40,13 +40,12 @@ function fmt2(value: number): string {
 
 export function Results() {
   const navigate = useNavigate();
-  const { project, result } = useProjectStore();
+  const { project, result, resultOutdated } = useProjectStore();
   const norm = useProjectStore((s) => s.norm);
   const isso53Rooms = useProjectStore((s) => s.isso53Rooms);
   const { isGenerating, exportReport } = useReport();
-  const [zoomedChart, setZoomedChart] = useState<"bar" | "donut" | "construction" | null>(null);
 
-  if (!result) {
+  if (!result || resultOutdated) {
     return (
       <div>
         <PageHeader
@@ -60,7 +59,7 @@ export function Results() {
         <div className="p-6">
           <Card>
             <p className="text-center text-sm text-on-surface-muted">
-              Nog geen berekening uitgevoerd. Ga naar Project en klik op Berekenen.
+              {resultOutdated ? "De resultaten zijn mogelijk verouderd." : "Nog geen berekening uitgevoerd."} Ga naar Project en klik op Berekenen.
             </p>
           </Card>
         </div>
@@ -85,8 +84,14 @@ export function Results() {
     );
   }
 
-  // ISSO 51-pad: result is hier gegarandeerd het ProjectResult-shape.
-  const { summary, rooms } = result as ProjectResult;
+  return <Isso51Results project={project} result={result as ProjectResult} />;
+}
+
+function Isso51Results({ project, result }: { project: Project; result: ProjectResult }) {
+  const navigate = useNavigate();
+  const { isGenerating, exportReport } = useReport();
+  const [zoomedChart, setZoomedChart] = useState<"bar" | "donut" | "construction" | null>(null);
+  const { summary, rooms } = result;
 
   // Gebouwtotalen — onafhankelijk van norm (geldt voor zowel ISSO 51 als 53).
   // q_v effectief = som van per-kamer q_v (of BBL-fallback als q_v leeg is).

@@ -405,7 +405,7 @@ describe("the reports", () => {
     expect(made.sections.length).toBeLessThan(count);
     expect(write("ifcx")).toBe(before);
     await run("room.update", { id: ids.living, floor_area: 60 });
-    expect(await run("report.preview", {})).toEqual({ pdf: btoa("%PDF"), resultOutdated: true });
+    await expect(run("report.preview", {})).rejects.toThrow(/calculation.run/);
   });
 
   it("of the ventilation, a construction and a window", async () => {
@@ -525,6 +525,19 @@ describe("project data regressions", () => {
     expect(facade.u_value).not.toBe(0.21);
   });
 
+  it("refuses reports on older results with unknown inputs", async () => {
+    const file = JSON.parse(write("json"));
+    delete file.calculatedFrom;
+    open(JSON.stringify(file), "json");
+    expect(outdated(getProject())).toBe(true);
+    await expect(run("report.export", { path: "old.pdf" })).rejects.toThrow(/calculation.run/);
+  });
+
+  it("refuses to render a result of a different norm", async () => {
+    await run("norm.switch", { norm: "isso53" });
+    await expect(run("report.preview", {})).rejects.toThrow(/calculation.run/);
+  });
+
   it("keeps unknown project fields across older JSON, IFCX and JSON", () => {
     const file = JSON.parse(write("json"));
     file.project.future = { values: [0, false, "x", null] };
@@ -554,5 +567,15 @@ describe("project data regressions", () => {
     await run("project.exportJson", { path: "test.heatloss.json" });
     expect(JSON.parse(String(rust.written))).toMatchObject({ schema: "isso51-project-v1", project: { info: { name: "Alles in één" } }, result: getProject().result });
     expect(write("ifcx")).toBe(before);
+  });
+
+  it("escapes floor area and temperature in HTML preview even for untyped input", async () => {
+    const file = JSON.parse(write("json"));
+    file.project.rooms[0].floor_area = "<area>";
+    file.result.rooms[0].theta_i = "<temp>";
+    open(JSON.stringify(file), "json");
+    const { html } = await run("document.preview", {}) as { html: string };
+    expect(html).not.toMatch(/<(area|temp)>/);
+    expect(html).toContain("&#60;temp&#62;");
   });
 });

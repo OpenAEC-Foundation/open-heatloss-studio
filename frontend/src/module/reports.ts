@@ -29,6 +29,7 @@ async function save(path: unknown, data: Record<string, unknown>): Promise<{ pat
 /** The report of the heat loss. `only` is for this time and does not change the project. */
 async function heatLoss(doc: HeatlossDocument, only: Partial<ReportOptions>): Promise<Record<string, unknown>> {
   if (!doc.result) throw new Error("There is no result yet: calculate first (calculation.run).");
+  if (outdated(doc)) throw new Error("The result may be out of date. Calculate again first (calculation.run).");
   const options = { ...DEFAULT_REPORT, ...doc.report, ...Object.fromEntries(Object.entries(only).filter(([, value]) => value != null)) } as ReportOptions;
   const data = doc.norm === "isso53"
     ? await buildIsso53Report(doc.project, doc.result as Isso53ProjectResult, doc.isso53Building, doc.isso53Rooms, options)
@@ -36,15 +37,12 @@ async function heatLoss(doc: HeatlossDocument, only: Partial<ReportOptions>): Pr
   return { ...data, format: options.pageSize, orientation: options.orientation };
 }
 
-/** Whoever reads the answer has to know that the project was changed after calculating. */
-const warning = (doc: HeatlossDocument) => (outdated(doc) ? { resultOutdated: true } : {});
-
 export async function exportReport(doc: HeatlossDocument, path: unknown, only: Partial<ReportOptions>) {
-  return { ...(await save(path, await heatLoss(doc, only))), ...warning(doc) };
+  return save(path, await heatLoss(doc, only));
 }
 
 export async function previewReport(doc: HeatlossDocument, only: Partial<ReportOptions>) {
-  return { pdf: await pdf(await heatLoss(doc, only)), ...warning(doc) };
+  return { pdf: await pdf(await heatLoss(doc, only)) };
 }
 
 export async function ventilationReport({ project, ventilation }: HeatlossDocument, path: unknown) {

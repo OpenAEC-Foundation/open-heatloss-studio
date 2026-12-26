@@ -44,6 +44,7 @@ export function Rapport() {
   const pdfBlobUrl = useReportStore((s) => s.pdfBlobUrl);
   const generatedAt = useReportStore((s) => s.generatedAt);
   const result = useProjectStore((s) => s.result);
+  const outdated = useProjectStore((s) => s.resultOutdated);
   const project = useProjectStore((s) => s.project);
   const [optionsOpen, setOptionsOpen] = useState(true);
   const [opmaakOpen, setOpmaakOpen] = useState(false);
@@ -346,7 +347,7 @@ export function Rapport() {
                   Nog geen rapport gegenereerd
                 </h2>
                 <p className="mb-4 text-sm text-on-surface-2">
-                  {result
+                  {outdated ? "Bereken het project opnieuw voordat je een rapport genereert." : result
                     ? 'Klik op "Genereren" in de Ribbon hierboven om een PDF-rapport van de berekening te bouwen.'
                     : "Voer eerst een berekening uit (Vertrekken → Berekenen) — daarna kun je hier het rapport genereren."}
                 </p>

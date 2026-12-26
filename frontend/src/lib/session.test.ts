@@ -21,6 +21,7 @@ import { getProject, write } from "../module/module";
 import { keepDocuments, olderDocuments, resumeDocuments } from "./keepDocuments";
 import { readIfcx, writeIfcx } from "../module/ifcx";
 import { execute, getState, snapshot, restore } from "./screenCommands";
+import { useReportStore } from "../store/reportStore";
 import { useProjectStore } from "../store/projectStore";
 import { useSaveStatusStore } from "../store/saveStatusStore";
 import { logoutRedirect } from "./auth";
@@ -172,6 +173,16 @@ describe("with a session", () => {
       expect(getProject().rainwater?.rainIntensityLpMinM2).toBe(7);
       expect(save.mock.calls.at(-1)![0].documents.at(-1)!.now).toContain('"rainIntensityLpMinM2":7');
     } finally { save.mockRestore(); }
+  });
+
+  it("does not display another tab's PDF or a preview from before an edit", async () => {
+    const preview = () => useReportStore.getState();
+    preview().setPdf(new Blob(["old"]));
+    await execute("project.update", { name: "Changed" });
+    expect(preview().pdfBlobUrl).toBeNull();
+    preview().setPdf(new Blob(["another"]));
+    await execute("file.new");
+    expect(preview().pdfBlobUrl).toBeNull();
   });
 
   it("exports a results copy and keeps the original path and dirty status", async () => {

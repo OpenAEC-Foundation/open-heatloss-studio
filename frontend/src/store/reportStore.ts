@@ -22,6 +22,16 @@ export const useReportStore = create<ReportStore>()((set, get) => ({
   },
 }));
 
+// A preview belongs to the project and report options it was generated from.
+useProjectStore.subscribe((now, before) => {
+  const { pdfBlobUrl } = useReportStore.getState();
+  if (pdfBlobUrl && (now.project !== before.project || now.result !== before.result ||
+      now.resultOutdated || now.report !== before.report || now.norm !== before.norm)) {
+    URL.revokeObjectURL(pdfBlobUrl);
+    useReportStore.setState({ pdfBlobUrl: null, generatedAt: null });
+  }
+});
+
 /** Wat de gebruiker koos toen de app het nog zelf bewaarde. Het geldt voor een project waar niets anders in staat. */
 const chosenBefore = ((): Partial<ReportOptions> => {
   try {

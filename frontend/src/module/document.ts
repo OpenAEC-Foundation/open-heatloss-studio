@@ -47,6 +47,7 @@ export interface Older {
   frame?: string;
   /** Fields beside the project that this version does not know. */
   rest?: Record<string, unknown>;
+  project?: Record<string, unknown>;
   modeller?: Record<string, unknown>;
   exportedAt?: string;
 }
@@ -164,7 +165,7 @@ export function stable(value: unknown): string {
 }
 
 /** The result was calculated from something else than what is in the document now. */
-export const outdated = (doc: HeatlossDocument) => doc.result !== null && doc.calculatedFrom !== null && doc.calculatedFrom !== inputHash(doc);
+export const outdated = (doc: HeatlossDocument) => doc.result !== null && (doc.calculatedFrom !== inputHash(doc) || (doc.norm === "isso53") !== ("totalBuildingHeatLoss" in doc.result.summary));
 
 /** The thing with the fields that were given. null takes one away, or brings back the usual value of one that has to be there. */
 export function changed<T extends object>(thing: T, fields: object, usual: object = {}): T {
