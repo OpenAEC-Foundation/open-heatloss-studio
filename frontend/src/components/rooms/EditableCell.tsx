@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useDraftInput } from "../../hooks/usePendingEdit";
+import { useEffect, useRef, useState } from "react";
 import { evaluateNumericInput } from "../../lib/expressionInput";
 
 interface EditableCellProps {
@@ -27,7 +28,14 @@ export function EditableCell({
   displayFormatter,
 }: EditableCellProps) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(String(value));
+  const input = useDraftInput(String(value), onChange, {
+    close: () => setEditing(false),
+    parse: raw => {
+      if (type !== "number" || !raw.trim()) return raw;
+      const result = evaluateNumericInput(raw);
+      return result === null ? null : String(result);
+    },
+  });
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -36,45 +44,6 @@ export function EditableCell({
       inputRef.current?.select();
     }
   }, [editing]);
-
-  useEffect(() => {
-    if (!editing) {
-      setDraft(String(value));
-    }
-  }, [value, editing]);
-
-  const commit = useCallback(() => {
-    setEditing(false);
-
-    if (type === "number") {
-      // Numerieke modus: de draft mag een rekenexpressie zijn (`=1,5*2,6`).
-      const trimmed = draft.trim();
-      if (trimmed === "") {
-        // Leeg veld → behoud het bestaande gedrag (caller maakt er 0 van).
-        if (draft !== String(value)) onChange(draft);
-        return;
-      }
-      const result = evaluateNumericInput(draft);
-      if (result === null) {
-        // Ongeldige, niet-lege expressie → niets wegschrijven, terugvallen
-        // op de oude waarde (zoals cancel()).
-        setDraft(String(value));
-        return;
-      }
-      const resultStr = String(result);
-      if (resultStr !== String(value)) onChange(resultStr);
-      return;
-    }
-
-    if (draft !== String(value)) {
-      onChange(draft);
-    }
-  }, [draft, value, onChange, type]);
-
-  const cancel = useCallback(() => {
-    setEditing(false);
-    setDraft(String(value));
-  }, [value]);
 
   if (editing) {
     return (
@@ -86,14 +55,7 @@ export function EditableCell({
         // op mobiel het numerieke toetsenbord voorrang.
         type="text"
         inputMode={type === "number" ? "decimal" : "text"}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        data-commit-on-blur={draft !== String(value) && (type !== "number" || !draft.trim() || evaluateNumericInput(draft) !== null) || undefined}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") commit();
-          if (e.key === "Escape") cancel();
-        }}
+        {...input}
         className={`w-full rounded border border-primary bg-[var(--oaec-bg-input)] px-1.5 py-0.5 text-sm text-on-surface
           outline-none focus:ring-1 focus:ring-primary ${className}`}
       />

@@ -1,13 +1,5 @@
-import {
-  type ChangeEvent,
-  type FocusEvent,
-  type InputHTMLAttributes,
-  type KeyboardEvent,
-  forwardRef,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useDecimalInput } from "../../hooks/usePendingEdit";
+import { type ChangeEvent, type InputHTMLAttributes, forwardRef } from "react";
 import { Field } from "../../openaec-kit/Field";
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -37,11 +29,6 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
  * `value`-prop blijft een number.
  */
 
-/** Vervang de eerste komma door een punt zodat `Number(...)` deze parst. */
-function normalizeDecimal(raw: string): string {
-  return raw.replace(",", ".");
-}
-
 /**
  * Strip binaire float-representatieruis uit een waarde vóór weergave.
  *
@@ -57,16 +44,6 @@ function stripFloatNoise(value: unknown): string {
     return value == null ? "" : String(value);
   }
   return String(Number(value.toPrecision(12)));
-}
-
-/** Tussentijds-validate: accepteer alleen tekens die in een decimaal getal
- *  passen (incl. een leidend minteken). Voorkomt dat plakwerk of een typo
- *  zoals letters in het veld terechtkomt. */
-function isPartialDecimal(raw: string): boolean {
-  if (raw === "") return true;
-  // Optioneel teken, cijfers, optioneel één separator gevolgd door cijfers.
-  // Sta ook "-", ".", "," los toe als prefix-state tijdens typen.
-  return /^-?(\d+([.,]\d*)?|[.,]\d*|)$/.test(raw);
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
@@ -92,21 +69,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
 
     const isNumeric = type === "number";
 
-    // ────────────────────────────────────────────── draft-state voor numerics
-    // De draft is alleen relevant terwijl het veld focus heeft. Zo blijft het
-    // veld synchroon met externe state-wijzigingen wanneer de gebruiker
-    // ergens anders is.
-    const [draft, setDraft] = useState<string>(() => (value == null ? "" : stripFloatNoise(value)));
-    const [editing, setEditing] = useState(false);
-    const lastCommittedRef = useRef<string>(draft);
-
-    useEffect(() => {
-      if (!editing && isNumeric) {
-        const incoming = value == null || value === "" ? "" : stripFloatNoise(value);
-        setDraft(incoming);
-        lastCommittedRef.current = incoming;
-      }
-    }, [value, editing, isNumeric]);
+    const numeric = useDecimalInput(value == null ? "" : stripFloatNoise(value), text => {
+      const target = { value: text };
+      onChange?.({ target, currentTarget: target } as ChangeEvent<HTMLInputElement>);
+    });
 
     if (!isNumeric) {
       return (
@@ -140,51 +106,6 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       );
     }
 
-    // ─────────────────────────────────────────────────────────── numeric path
-    const commit = (rawDraft: string) => {
-      const normalized = normalizeDecimal(rawDraft.trim());
-      if (normalized === lastCommittedRef.current || !Number.isFinite(Number(normalized))) return;
-      // Onveranderd doorgeven via een synthetisch event-shape; React's
-      // ChangeEvent is een SyntheticEvent en heeft `target.value` als
-      // string, wat alle bestaande callers verwerken via `numVal()`.
-      if (onChange) {
-        const fake = {
-          target: { value: normalized },
-          currentTarget: { value: normalized },
-        } as unknown as ChangeEvent<HTMLInputElement>;
-        onChange(fake);
-      }
-      lastCommittedRef.current = normalized;
-    };
-
-    const handleDraftChange = (e: ChangeEvent<HTMLInputElement>) => {
-      const next = e.target.value;
-      // Negeer ongeldige tussenstanden (bv. plakken van letters). Hiermee
-      // blijft de cursor stabiel: de draft verandert alleen bij geldige
-      // tekens, wat de "schiet naar decimalen"-bug uitsluit.
-      if (!isPartialDecimal(next)) return;
-      setDraft(next);
-    };
-
-    const handleFocus = () => {
-      setEditing(true);
-    };
-
-    const handleBlur = (e: FocusEvent<HTMLInputElement>) => {
-      setEditing(false);
-      commit(draft);
-      onBlur?.(e);
-    };
-
-    const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Enter") {
-        commit(draft);
-        // Forceer dat onChange direct verwerkt wordt voor de bestaande input.
-        (e.currentTarget as HTMLInputElement).blur();
-      }
-      onKeyDown?.(e);
-    };
-
     return (
       <div className="flex flex-col gap-1">
         {label && (
@@ -198,13 +119,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             id={id}
             type="text"
             inputMode="decimal"
-            data-commit-on-blur={draft !== lastCommittedRef.current && Number.isFinite(Number(normalizeDecimal(draft))) || undefined}
-            // Tijdens edit toont draft, anders de externe value als string.
-            value={editing ? draft : value == null || value === "" ? "" : stripFloatNoise(value)}
-            onFocus={handleFocus}
-            onChange={handleDraftChange}
-            onBlur={handleBlur}
-            onKeyDown={handleKeyDown}
+            {...numeric}
+            onBlur={e => { numeric.onBlur(); onBlur?.(e); }}
+            onKeyDown={e => { numeric.onKeyDown(e); onKeyDown?.(e); }}
             className={`w-full rounded-md border-[1.5px] bg-[var(--oaec-bg-input)] px-3 py-2 text-sm text-on-surface
               transition-colors placeholder:text-on-surface-muted
               focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20

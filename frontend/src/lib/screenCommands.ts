@@ -1,5 +1,6 @@
 /** Form patches distinguish clearing a field from leaving it alone. The shared session
  * omits undefined parameters, so make an explicit clear part of the command first. */
+import { commitPendingEdits } from "../hooks/usePendingEdit";
 import { flushSync } from "react-dom";
 import { useProjectStore } from "../store/projectStore";
 import * as session from "../openaec-kit/session";
@@ -16,22 +17,19 @@ export function setDragged(node: typeof dragged) {
   dragged = node;
 }
 
-// Blur and dragend synchronously give their usual commands. Collect only those
+// Pending fields and dragend synchronously give their usual commands. Collect only those
 // commands so the session can wait for them and propagate an error to its caller.
 type Edit = { id: string; params?: session.Params };
 let collecting: Edit[] | null = null;
 
 export async function finishEdits() {
-  const active = typeof document === "undefined" ? null : document.activeElement as HTMLInputElement | null;
-  const field = active?.dataset?.commitOnBlur && !active.validity.badInput ? active : null;
   const drag = dragged;
-  if (!field && !drag) return;
   dragged = null;
   const edits: Edit[] = [];
   collecting = edits;
   try {
     flushSync(() => {
-      field?.blur();
+      commitPendingEdits();
       drag?.stopDrag();
     });
   } finally {

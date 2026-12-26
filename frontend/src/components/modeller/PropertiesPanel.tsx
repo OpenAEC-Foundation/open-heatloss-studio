@@ -1,3 +1,4 @@
+import { useDraftInput } from "../../hooks/usePendingEdit";
 import { useState } from "react";
 
 import type { ModelRoom, ModelWindow, Point2D, Selection, WallBoundaryType } from "./types";
@@ -385,20 +386,16 @@ function Row({ label, value }: { label: string; value: string }) {
 
 function EditableField({ label, value, onChange }: { label: string; value: string; onChange?: (val: string) => void }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value);
+  const input = useDraftInput(value, text => {
+    if (text.trim()) onChange?.(text.trim());
+  }, { close: () => setEditing(false) });
   if (!onChange) return <Row label={label} value={value} />;
   if (editing) {
     return (
       <div className="flex items-center justify-between text-xs">
         <span className="text-on-surface-muted">{label}</span>
         <input
-          data-commit-on-blur={draft !== value || undefined}
-          autoFocus value={draft} onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => { if (draft.trim()) onChange(draft.trim()); setEditing(false); }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") { if (draft.trim()) onChange(draft.trim()); setEditing(false); }
-            if (e.key === "Escape") setEditing(false);
-          }}
+          autoFocus {...input}
           className="w-28 rounded border border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] px-1.5 py-0.5 text-right text-xs text-on-surface outline-none"
         />
       </div>
@@ -407,27 +404,23 @@ function EditableField({ label, value, onChange }: { label: string; value: strin
   return (
     <div className="flex items-center justify-between text-xs">
       <span className="text-on-surface-muted">{label}</span>
-      <button onClick={() => { setDraft(value); setEditing(true); }} className="font-mono text-on-surface hover:text-[var(--theme-accent)] hover:underline">{value}</button>
+      <button onClick={() => setEditing(true)} className="font-mono text-on-surface hover:text-[var(--theme-accent)] hover:underline">{value}</button>
     </div>
   );
 }
 
 function EditableNumberField({ label, value, onChange }: { label: string; value: number; onChange?: (val: number) => void }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(String(value));
+  const input = useDraftInput(String(value), text => {
+    const n = parseInt(text, 10); if (n > 0) onChange?.(n);
+  }, { close: () => setEditing(false) });
   if (!onChange) return <Row label={label} value={String(value)} />;
   if (editing) {
     return (
       <div className="flex items-center justify-between text-xs">
         <span className="text-on-surface-muted">{label}</span>
         <input
-          data-commit-on-blur={draft !== String(value) || undefined}
-          autoFocus type="number" value={draft} onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => { const n = parseInt(draft, 10); if (!isNaN(n) && n > 0) onChange(n); setEditing(false); }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") { const n = parseInt(draft, 10); if (!isNaN(n) && n > 0) onChange(n); setEditing(false); }
-            if (e.key === "Escape") setEditing(false);
-          }}
+          autoFocus type="number" {...input}
           className="w-20 rounded border border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] px-1.5 py-0.5 text-right text-xs text-on-surface outline-none"
         />
       </div>
@@ -436,7 +429,7 @@ function EditableNumberField({ label, value, onChange }: { label: string; value:
   return (
     <div className="flex items-center justify-between text-xs">
       <span className="text-on-surface-muted">{label}</span>
-      <button onClick={() => { setDraft(String(value)); setEditing(true); }} className="font-mono text-on-surface hover:text-[var(--theme-accent)] hover:underline">{value}</button>
+      <button onClick={() => setEditing(true)} className="font-mono text-on-surface hover:text-[var(--theme-accent)] hover:underline">{value}</button>
     </div>
   );
 }
@@ -451,7 +444,10 @@ function ElevationField({ value, fallback, onChange }: {
   onChange?: (val: number | undefined) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value !== undefined ? String(value) : "");
+  const input = useDraftInput(String(value ?? ""), text => {
+    if (!text) onChange?.(undefined);
+    else { const n = parseInt(text, 10); if (!isNaN(n)) onChange?.(n); }
+  }, { close: () => setEditing(false) });
   const display = value !== undefined ? String(value) : `${fallback} (auto)`;
 
   if (!onChange) return <Row label="Peil (mm)" value={display} />;
@@ -464,23 +460,7 @@ function ElevationField({ value, fallback, onChange }: {
           <input
             autoFocus
             type="number"
-            value={draft}
-            data-commit-on-blur={draft !== String(value ?? "") || undefined}
-            placeholder={String(fallback)}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => {
-              if (draft.trim() === "") { onChange(undefined); }
-              else { const n = parseInt(draft, 10); if (!isNaN(n)) onChange(n); }
-              setEditing(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                if (draft.trim() === "") { onChange(undefined); }
-                else { const n = parseInt(draft, 10); if (!isNaN(n)) onChange(n); }
-                setEditing(false);
-              }
-              if (e.key === "Escape") setEditing(false);
-            }}
+            placeholder={String(fallback)} {...input}
             className="w-20 rounded border border-[var(--theme-accent)] bg-[var(--theme-accent-soft)] px-1.5 py-0.5 text-right text-xs text-on-surface outline-none"
           />
           {value !== undefined && (
@@ -501,7 +481,7 @@ function ElevationField({ value, fallback, onChange }: {
     <div className="flex items-center justify-between text-xs">
       <span className="text-on-surface-muted">Peil (mm)</span>
       <button
-        onClick={() => { setDraft(value !== undefined ? String(value) : ""); setEditing(true); }}
+        onClick={() => setEditing(true)}
         className={`font-mono hover:text-[var(--theme-accent)] hover:underline ${value !== undefined ? "text-on-surface" : "text-on-surface-muted"}`}
       >
         {display}

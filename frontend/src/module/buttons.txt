@@ -55,13 +55,7 @@ src/components/modeller/FloorCanvas3D.tsx: (e) => e.stopPropagation() # only the
 src/components/modeller/FloorCanvas3D.tsx: handleClick # only the view
 src/components/modeller/IfcWallTypeReview.tsx: () => toggleSelect(wt.globalId) # what is chosen in the list
 src/components/modeller/IfcWallTypeReview.tsx: handleImport # gives construction.addAll, in pages/Modeller.tsx
-src/components/modeller/PropertiesPanel.tsx: () => { const n = parseInt(draft, 10); if (!isNaN(n) && n > 0) onChange(n); setEditing(false); } # gives what was typed to the component around it
-src/components/modeller/PropertiesPanel.tsx: () => { if (draft.trim() === "") { onChange(undefined); } else { const n = parseInt(draft, 10); if (!isNaN(n)) onChange( # gives what was typed to the component around it
-src/components/modeller/PropertiesPanel.tsx: (e) => { if (e.key === "Enter") { const n = parseInt(draft, 10); if (!isNaN(n) && n > 0) onChange(n); setEditing(false); # gives what was typed to the component around it
-src/components/modeller/PropertiesPanel.tsx: (e) => { if (e.key === "Enter") { if (draft.trim() === "") { onChange(undefined); } else { const n = parseInt(draft, 10) # gives what was typed to the component around it
 src/components/modeller/VentilationBalancePanel.tsx: (e) => e.stopPropagation() # keeps the click here
-src/components/projectSetup/ZonesCard.tsx: (e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); if (e.key === "Escape") setDraft(zone.name # gives what was typed to the component around it
-src/components/projectSetup/ZonesCard.tsx: commit # gives what was typed to the component around it
 src/components/rapport/RapportOpmaakDialog.tsx: () => inputRef.current?.click() # opens a list, a field or a window
 src/components/ribbon/ConstructiesTab.tsx: () => navigate("/constructies") # goes to another page or opens a window
 src/components/ribbon/ConstructiesTab.tsx: () => navigate("/rc") # goes to another page or opens a window
@@ -89,8 +83,6 @@ src/components/rooms/ConstructionPicker.tsx: (e) => e.stopPropagation() # keeps 
 src/components/rooms/ConstructionRow.tsx: (e) => handleSelectConstruction(e.target.value) # gives it to RoomTable, that gives element.add, element.update or room.update
 src/components/rooms/ConstructionRow.tsx: handleApplyLayers # gives it to RoomTable, that gives element.add, element.update or room.update
 src/components/rooms/ConstructionRow.tsx: handleOpenUwCalculator # goes to another page or opens a window
-src/components/rooms/EditableCell.tsx: (e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") cancel(); } # gives what was typed to the component around it
-src/components/rooms/EditableCell.tsx: commit # gives what was typed to the component around it
 src/components/rooms/RoomTable.tsx: (e) => e.stopPropagation() # keeps the click here
 src/components/rooms/RoomTable.tsx: handleOpenPicker # opens a list, a field or a window
 src/components/rooms/RoomTable.tsx: handleSelectProject # gives it to RoomTable, that gives element.add, element.update or room.update
@@ -102,12 +94,6 @@ src/components/settings/AiTab.tsx: copy # copies text
 src/components/settings/SettingsDialog.tsx: handleSave # a setting of the app
 src/components/ui/ChartZoomModal.tsx: (e) => e.stopPropagation() # keeps the click here
 src/components/ui/ConflictDialog.tsx: handleDismiss # hides the message
-src/components/ui/Input.tsx: handleBlur # gives what was typed to the component around it
-src/components/ui/Input.tsx: handleDraftChange # what is typed or shown until it is given to the page
-src/components/ui/Input.tsx: handleKeyDown # gives what was typed to the component around it
-src/components/ui/NumberInputBare.tsx: (e) => { if (!isPartialDecimal(e.target.value)) return; setDraft(e.target.value); } # what is typed or shown until it is given to the page
-src/components/ui/NumberInputBare.tsx: (e: FocusEvent<HTMLInputElement>) => { setEditing(false); commit(draft); onBlur?.(e); } # gives what was typed to the component around it
-src/components/ui/NumberInputBare.tsx: (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") { commit(draft); (e.currentTarget as HTMLInputElement). # gives what was typed to the component around it
 src/components/ui/Toast.tsx: () => removeToast(toast.id) # what is typed or shown until it is given to the page
 src/components/ui/Toast.tsx: () => { toast.action?.onClick(); removeToast(toast.id); } # what is typed or shown until it is given to the page
 src/components/ventilation/UnitsCard.tsx: () => { setForm(unitToForm(u, unit)); setEditingId(u.id); setShowForm(true); } # opens a list, a field or a window
@@ -130,6 +116,7 @@ src/pages/IfcReconstruction.tsx: handleCopyClipboard # copies what is on the scr
 src/pages/Library.tsx: (e) => e.stopPropagation() # keeps a click inside the row
 src/pages/Library.tsx: handleSave # gives material.update and catalogue.update, in the page around the row
 src/pages/Library.tsx: handleStartEdit # opens a list, a field or a window
+src/pages/Library.tsx: rename.start # opens the name field
 src/pages/Modeller.tsx: () => setOrientationMode("north") # the tools and the view of the plan
 src/pages/Modeller.tsx: () => setOrientationMode("orthogonal") # the tools and the view of the plan
 src/pages/Modeller.tsx: () => setViewMode("2d") # the tools and the view of the plan
@@ -142,7 +129,8 @@ src/pages/Modeller.tsx: setTool # the tools and the view of the plan
 src/pages/Modeller.tsx: setVentilationSystem # ventilationBalance.* and ventilationUnit.*, in hooks/useVentilationBalance.ts
 src/pages/ProjectConstructions.tsx: () => navigate(`/rc?editProject=${pc.id}`) # goes to another page or opens a window
 src/pages/ProjectConstructions.tsx: (e) => e.stopPropagation() # keeps the click here
-src/pages/ProjectConstructions.tsx: startEditUValue # opens a list, a field or a window
+src/pages/ProjectConstructions.tsx: rename.start # opens the name field
+src/pages/ProjectConstructions.tsx: thermal.start # opens the U-value field
 src/pages/ProjectSetup.tsx: () => void exportProjectJson() # gives project.exportJson, in lib/openProject.ts
 src/pages/ProjectSetup.tsx: handleCalculate # gives calculation.run, in hooks/useRunCalculation.ts
 src/pages/ProjectSetup.tsx: handleImport # gives file.open, in lib/openProject.ts
