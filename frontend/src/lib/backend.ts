@@ -331,12 +331,12 @@ export async function fetchProjects(): Promise<ProjectSummary[]> {
 export async function createProject(
   name: string,
   projectData: ServerProjectData,
-): Promise<{ id: string; name: string }> {
+): Promise<{ id: string; name: string; updated_at?: string }> {
   const res = await authFetch(`${API_PREFIX}/projects`, {
     method: "POST",
     body: JSON.stringify({ name, project_data: projectData }),
   });
-  return parseResponse<{ id: string; name: string }>(res);
+  return parseResponse<{ id: string; name: string; updated_at?: string }>(res);
 }
 
 /** GET /projects/:id — Load a project. */

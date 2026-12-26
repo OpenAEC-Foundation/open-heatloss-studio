@@ -10,6 +10,7 @@
 import { useSyncExternalStore } from "react";
 
 import { execute, getState, runCommand, subscribe } from "../lib/screenCommands";
+import { useProjectStore } from "../store/projectStore";
 import "./TabBar.css";
 
 /** De kruisjes sluiten elke tab; de opdracht sluit de voorste. */
@@ -21,6 +22,7 @@ async function closeTab(id: string) {
 
 export default function TabBar() {
   const { documents, front } = useSyncExternalStore(subscribe, getState);
+  const pending = useProjectStore((s) => s.pendingServerTabs);
 
   return (
     <div className="tabbar" role="tablist">
@@ -36,7 +38,7 @@ export default function TabBar() {
             onClick={() => runCommand("document.select", { index })}
             title={name}
           >
-            {tab.unsaved && <span className="tabbar-dirty">●</span>}
+            {(tab.unsaved || pending.has(tab.id)) && <span className="tabbar-dirty">●</span>}
             <span className="tabbar-label">{name}</span>
             <button
               type="button"

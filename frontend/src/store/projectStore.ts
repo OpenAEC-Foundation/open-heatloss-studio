@@ -30,6 +30,7 @@ interface ProjectStore extends FromDocument, ServerBinding {
   /** There are changes that are not in the file, or on the server. */
   isDirty: boolean;
   serverDirty: boolean;
+  pendingServerTabs: ReadonlySet<string>;
   currentLocalPath: string | null;
   error: string | null;
   isCalculating: boolean;
@@ -63,6 +64,7 @@ export const useProjectStore = create<ProjectStore>()((set) => ({
   ...NOT_BOUND,
   isDirty: false,
   serverDirty: false,
+  pendingServerTabs: new Set(),
   currentLocalPath: null,
   error: null,
   isCalculating: false,
@@ -109,11 +111,17 @@ function show() {
   // How saving went is about the project that was here before.
   if (session.front !== front) useSaveStatusStore.getState().resetStatus();
   const binding = bindingOf(session.front);
-  const serverDirty = !!binding.activeProjectId && binding.serverSaved !== snapshot().find((d) => d.id === session.front)?.now;
+  const pendingServerTabs = new Set<string>();
+  for (const { id, now } of snapshot()) {
+    const { activeProjectId, serverSaved } = bindingOf(id);
+    if (activeProjectId && serverSaved !== now) pendingServerTabs.add(id);
+  }
+  const serverDirty = session.front !== null && pendingServerTabs.has(session.front);
   useProjectStore.setState({
     ...(doc !== shown && fromDocument(doc)),
     ...binding,
     serverDirty,
+    pendingServerTabs,
     isDirty: session.unsaved || serverDirty,
     currentLocalPath: session.path,
     // A message about one project says nothing about another.

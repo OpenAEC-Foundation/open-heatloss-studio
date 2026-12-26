@@ -224,7 +224,7 @@ describe("with a session", () => {
   it("the server gets everything, and gives it back on another computer", async () => {
     await makeEverything((id, params) => execute(id, params));
     const before = JSON.parse(write("json"));
-    const fetch = answers({ body: { id: "nieuw", name: "x" } });
+    const fetch = answers({ body: { id: "nieuw", name: "x", updated_at: "created" } });
     await saveNewServerProject("x");
     const { project_data } = JSON.parse(String(fetch.mock.calls[0]![1]!.body));
     expect(shown()).toMatchObject({ activeProjectId: "nieuw", isDirty: false });
@@ -253,6 +253,56 @@ describe("with a session", () => {
     await execute("document.select", { index: 0 });
     expect(shown()).toMatchObject({ activeProjectId: "A", serverUpdatedAt: "2026-06-10 10:00:00" });
     expect(status()).toBe("idle");
+  });
+
+  it("asks before closing local copies when the server is behind", async () => {
+    await show("A", "A");
+    await execute("project.update", { name: "Changed" });
+    vi.stubGlobal("document", { createElement: () => ({ click: vi.fn() }) });
+    await execute("file.saveAs", { path: "local.json" });
+    expect(shown().pendingServerTabs.has(getState().front!)).toBe(true);
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("window", { confirm });
+    await expect(execute("file.close")).rejects.toThrow();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(shown().activeProjectId).toBe("A");
+    answers({ body: { updated_at: "revision" } });
+    await saveExistingServerProject("A");
+    expect(shown().pendingServerTabs.size).toBe(0);
+    await execute("file.close");
+    expect(confirm).toHaveBeenCalledOnce();
+  });
+
+  it.each([true, false])("binds the revision on creation, POST includes it = %s", async (included) => {
+    await execute("project.update", { name: "New" });
+    const row = { id: "created", name: "New", updated_at: "first", project_data: JSON.parse(write("json")) };
+    const fetch = answers({ body: included ? row : { id: row.id, name: row.name } }, ...(included ? [] : [{ body: row }]), { status: 409 });
+    await saveNewServerProject("New");
+    expect(shown().serverUpdatedAt).toBe("first");
+    await execute("project.update", { name: "Changed" });
+    await expect(saveExistingServerProject("created")).rejects.toThrow(ConflictError);
+    expect(JSON.parse(String(fetch.mock.calls.at(-1)![1]!.body)).expected_updated_at).toBe("first");
+  });
+
+  it("refuses a revision from a competing edit between POST and GET", async () => {
+    answers({ body: { id: "created", name: "New" } }, { body: { updated_at: "theirs", project_data: bare("Other") } });
+    await expect(saveNewServerProject("New")).rejects.toThrow();
+    expect(shown().activeProjectId).toBeNull();
+  });
+
+  it("keeps retrying a failed rainwater migration without duplicating or losing roofs", async () => {
+    const roofs = [{ name: "A", pitchDeg: 8 }, { name: "B", pitchDeg: 95 }, { name: "C", pitchDeg: 12 }];
+    const items = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => k === "ohs-hwa" ? JSON.stringify({ state: { surfaces: roofs } }) : items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v) });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(moveCalculations()).rejects.toThrow(/pitchDeg/);
+      await restore(snapshot());
+      expect(items.has("ohs-calculations-moved")).toBe(false);
+    }
+    roofs[1]!.pitchDeg = 80;
+    await moveCalculations();
+    expect(getProject().rainwater?.surfaces.map(s => s.name)).toEqual(["A", "B", "C"]);
+    expect(items.has("ohs-calculations-moved")).toBe(true);
   });
 
   it("what changes while it saves is still unsaved", async () => {
@@ -297,7 +347,7 @@ describe("with a session", () => {
     await execute("project.update", { client: "K" });
     await expect(execute("server.save")).rejects.toThrow();
     expect(shown()).toMatchObject({ hasConflict: true, isDirty: true });
-    answers({ body: { id: "D", name: "Ander" } });
+    answers({ body: { id: "D", name: "Ander", updated_at: "created" } });
     expect(await execute("server.save", { name: "Ander" })).toEqual({ id: "D" });
     expect(shown()).toMatchObject({ activeProjectId: "D", isDirty: false });
   });

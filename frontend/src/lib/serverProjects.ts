@@ -12,6 +12,7 @@ import {
   type UpdateProjectResponse,
 } from "./backend";
 import { write } from "../module/module";
+import { stable } from "../module/document";
 import { execute, getState, openText, saveElsewhere, snapshot } from "../openaec-kit/session";
 import { bindingOf, bindServer, clearServerBindings, useProjectStore } from "../store/projectStore";
 import { useSaveStatusStore } from "../store/saveStatusStore";
@@ -71,10 +72,11 @@ export async function saveExistingServerProject(id: string): Promise<UpdateProje
     return await save(async (project_data, doc) => {
       const { activeProjectId, serverUpdatedAt } = bindingOf(doc);
       if (activeProjectId !== id) throw new OtherProject();
+      if (!serverUpdatedAt) throw new ConflictError("De serverversie ontbreekt. Laad het project opnieuw of sla een kopie op.");
       const response = await apiUpdateProject(id, {
         name: useProjectStore.getState().project.info.name || undefined,
         project_data,
-        expected_updated_at: serverUpdatedAt ?? undefined,
+        expected_updated_at: serverUpdatedAt,
       });
       bindServer(doc, { serverUpdatedAt: response.updated_at });
       return response;
@@ -89,7 +91,16 @@ export async function saveExistingServerProject(id: string): Promise<UpdateProje
 export async function saveNewServerProject(name: string): Promise<{ id: string; name: string }> {
   return save(async (data, doc) => {
     const response = await apiCreateProject(name, data);
-    bindServer(doc, { activeProjectId: response.id, serverUpdatedAt: null, hasConflict: false });
+    let revision = response.updated_at;
+    if (!revision) {
+      // Older servers only return the id and name. The GET may already include somebody else's work.
+      const created = await fetchProject(response.id);
+      if (!created.updated_at || created.name !== response.name || stable(created.project_data) !== stable(data)) {
+        throw new Error("De serverversie van het nieuwe project kon niet worden bevestigd. Open het project opnieuw vanaf de server.");
+      }
+      revision = created.updated_at;
+    }
+    bindServer(doc, { activeProjectId: response.id, serverUpdatedAt: revision, hasConflict: false });
     return response;
   });
 }

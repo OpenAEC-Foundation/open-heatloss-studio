@@ -1,9 +1,10 @@
 /** What versions before the commands kept in the browser for the app, and now has another place. localStorage stays as it is. */
 import { loadLibrary } from "../module/library";
+import { changed, stable } from "../module/document";
 import { getProject } from "../module/module";
 import { host } from "../openaec-kit/host";
 import { execute } from "../openaec-kit/session";
-import { DEFAULT_RAINWATER, DEFAULT_RAMP } from "../types/inputs";
+import { DEFAULT_RAINWATER, DEFAULT_RAMP, newRoofSurface } from "../types/inputs";
 import type { HellingbaanInput } from "../types/hellingbaan";
 import type { HwaInput } from "../types/hwa";
 import { keepNow } from "./keepDocuments";
@@ -37,14 +38,38 @@ export async function moveCalculations(): Promise<boolean> {
   const hasSettings = hwa && (hwa.rainIntensityLpMinM2 !== undefined && hwa.rainIntensityLpMinM2 !== DEFAULT_RAINWATER.rainIntensityLpMinM2
     || hwa.systemMode !== undefined && hwa.systemMode !== DEFAULT_RAINWATER.systemMode
     || hwa.uvSystemCapacityLpMin != null && hwa.uvSystemCapacityLpMin !== DEFAULT_RAINWATER.uvSystemCapacityLpMin);
-  if (hwa && (hwa.surfaces?.length || hasSettings) && !getProject().rainwater) {
+  if (hwa && (hwa.surfaces?.length || hasSettings)) {
     const { rainIntensityLpMinM2 = DEFAULT_RAINWATER.rainIntensityLpMinM2, systemMode = DEFAULT_RAINWATER.systemMode, uvSystemCapacityLpMin } = hwa;
-    await execute("rainwater.update", { rainIntensityLpMinM2, systemMode, uvSystemCapacityLpMin });
-    for (const s of hwa.surfaces ?? []) {
-      const { name, areaInputMode, lengthM, widthM, areaM2, pitchDeg, flatRoofFinish, facadeContributionM2, downpipeCount, afschotMmPerM } = s;
-      await execute("rainwater.addSurface", { name, areaInputMode, lengthM, widthM, areaM2, pitchDeg, flatRoofFinish, facadeContributionM2, downpipeCount, afschotMmPerM });
+    const existing = getProject().rainwater;
+    const settings = { rainIntensityLpMinM2, systemMode, uvSystemCapacityLpMin };
+    if (existing && stable({ ...existing, surfaces: [] }) !== stable(changed(DEFAULT_RAINWATER, settings, DEFAULT_RAINWATER))) {
+      throw new Error("De bestaande instellingen voor hemelwater wijken af. De oude berekening is nog niet overgenomen.");
     }
-    moved = true;
+    if (!existing) {
+      await execute("rainwater.update", settings);
+      moved = true;
+    }
+    // A previous attempt can have stopped halfway through the list. Resume only after
+    // checking the roofs already present, never replacing an unrelated calculation.
+    const roofs = hwa.surfaces ?? [];
+    for (const [index, surface] of roofs.entries()) {
+      const { name, areaInputMode, lengthM, widthM, areaM2, pitchDeg, flatRoofFinish, facadeContributionM2, downpipeCount, afschotMmPerM } = surface;
+      const fields = { name, areaInputMode, lengthM, widthM, areaM2, pitchDeg, flatRoofFinish, facadeContributionM2, downpipeCount, afschotMmPerM };
+      const kept = existing?.surfaces[index];
+      if (kept) {
+        const defaults = newRoofSurface(kept.id, index + 1);
+        if (stable(kept) !== stable(changed(defaults, fields, defaults))) {
+          throw new Error(`Dakvlak ${index + 1} wijkt af. De oude hemelwaterberekening is nog niet overgenomen.`);
+        }
+        continue;
+      }
+      try {
+        await execute("rainwater.addSurface", fields);
+        moved = true;
+      } catch (error) {
+        throw new Error(`Dakvlak ${index + 1} (${name ?? ""}) en volgende dakvlakken zijn nog niet overgenomen. ${String(error)}`);
+      }
+    }
   }
   const ramp = stored<HellingbaanInput>("ohs-hellingbaan");
   if (ramp && !getProject().ramp) {
