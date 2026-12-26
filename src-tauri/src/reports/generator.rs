@@ -5,7 +5,7 @@
 
 use openaec_layout::{
     A3, A4, DocTemplate, Flowable, Frame, LayoutContext, Mm, PageBreak, PageTemplate, Paragraph,
-    ParagraphStyle, Pt, Rect, Spacer, shared_font_registry,
+    ParagraphStyle, Pt, Rect, Size, Spacer, shared_font_registry,
 };
 
 use base64::Engine as _;
@@ -55,17 +55,6 @@ pub fn generate_pdf(data: &ReportData) -> Result<Vec<u8>, String> {
         (PaperFormat::A3, Orientation::Landscape) => A3.landscape(),
     };
 
-    // Frame: 15mm horizontal margins, 20mm top, 28mm bottom (total 48mm
-    // vertical — leaves 249mm content height on A4). The brand callback
-    // draws its footer line at page_h − 12mm, so the 28mm bottom gives a
-    // ~16mm safety zone for any flowable that overshoots its declared
-    // wrap height.
-    //
-    // IMPORTANT: `Mm(x).0` returns the raw millimeter value as f32 — NOT
-    // points. Subtracting that from `page_size.X.0` (which IS points)
-    // silently produces nonsense: e.g. `842pt − 48` = 794pt instead of
-    // 706pt, leaving the frame ~30mm too tall and content spilling onto
-    // the running footer. Convert via `.into()` first.
     // Margins (mm) — defaults match the original layout (15 / 20 / 28).
     // Per-project style override clamps to a sensible range so a typo
     // can't produce a frame that's negative-sized or runs off-page.
@@ -74,14 +63,6 @@ pub fn generate_pdf(data: &ReportData) -> Result<Vec<u8>, String> {
     let top_mm = style.margin_top_mm.unwrap_or(20.0).clamp(5.0, 80.0);
     let bottom_mm = style.margin_bottom_mm.unwrap_or(28.0).clamp(5.0, 80.0);
     let h_mm = style.margin_horizontal_mm.unwrap_or(15.0).clamp(5.0, 80.0);
-
-    let frame_x: Pt = Mm(h_mm).into();
-    let frame_y: Pt = Mm(top_mm).into();
-    let h_margin: Pt = Mm(h_mm * 2.0).into();
-    let v_margin: Pt = Mm(top_mm + bottom_mm).into();
-    let frame_w = Pt(page_size.width.0 - h_margin.0);
-    let frame_h = Pt(page_size.height.0 - v_margin.0);
-    let frame = Frame::new(Rect::new(frame_x, frame_y, frame_w, frame_h));
 
     let backcover_present = data.backcover.as_ref().map(|b| b.enabled).unwrap_or(false);
 
@@ -112,6 +93,22 @@ pub fn generate_pdf(data: &ReportData) -> Result<Vec<u8>, String> {
             }
         },
     );
+
+    // Keep the text above the page number, including when a tall logo occupies the footer.
+    let bottom_mm = match &footer_image {
+        Some(image) => bottom_mm.max(Mm::from(image.size(page_size.width).height).0 + 8.0),
+        None => bottom_mm.max(10.0),
+    };
+    let top_mm = top_mm.max(if header_image.is_some() { 21.0 } else { 10.0 });
+    let frame_x: Pt = Mm(h_mm).into();
+    let frame_y: Pt = Mm(top_mm).into();
+    let h_margin: Pt = Mm(h_mm * 2.0).into();
+    let v_margin: Pt = Mm(top_mm + bottom_mm).into();
+    let frame_w = Pt(page_size.width.0 - h_margin.0);
+    let frame_h = Pt(page_size.height.0 - v_margin.0);
+    let frame = Frame::new(Rect::new(frame_x, frame_y, frame_w, frame_h));
+
+    let content_size = Size { width: frame_w, height: frame_h };
 
     let tmpl = PageTemplate::new("content", page_size, frame).with_callback(Box::new(
         brand.page_callback(
@@ -152,7 +149,7 @@ pub fn generate_pdf(data: &ReportData) -> Result<Vec<u8>, String> {
     let estimated_pages =
         estimate_section_pages(&data.sections, frame_h, pre_content_pages);
     let (flowables_v1, section_heading_indices) =
-        build_flowables(data, &brand, Some(&estimated_pages));
+        build_flowables(data, &brand, content_size, Some(&estimated_pages));
 
     // Build a fresh LayoutContext for simulation (same font registry as
     // the real render — that's also why we register fonts above).
@@ -172,7 +169,7 @@ pub fn generate_pdf(data: &ReportData) -> Result<Vec<u8>, String> {
     }
 
     // Pass 2: rebuild with the simulated-real page numbers
-    let (flowables_v2, _) = build_flowables(data, &brand, Some(&section_pages));
+    let (flowables_v2, _) = build_flowables(data, &brand, content_size, Some(&section_pages));
 
     doc.build_to_bytes(flowables_v2)
         .map_err(|e| format!("PDF build failed: {e}"))
@@ -188,6 +185,7 @@ pub fn generate_pdf(data: &ReportData) -> Result<Vec<u8>, String> {
 fn build_flowables(
     data: &ReportData,
     brand: &OhsBrand,
+    content_size: Size,
     section_pages: Option<&[usize]>,
 ) -> (Vec<Box<dyn Flowable>>, Vec<usize>) {
     let mut flowables: Vec<Box<dyn Flowable>> = Vec::new();
@@ -198,7 +196,7 @@ fn build_flowables(
             &data.project,
             data.date.as_deref().unwrap_or(""),
             cover,
-            brand,
+            content_size,
         ));
     }
 
