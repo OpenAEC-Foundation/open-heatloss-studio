@@ -13,10 +13,10 @@ const R_SI: Record<VerticalPosition, number> = {
  * voor stilstaande lucht. Alleen de sterke spouw heeft een vaste Rd van nul.
  */
 export function constructionBoundary<T extends { materialId: string }>(
-  layers: T[], position: VerticalPosition,
+  layers: T[], position: VerticalPosition, materialById = getMaterialById,
 ) {
   const index = layers.findIndex(({ materialId }) => {
-    const mat = getMaterialById(materialId);
+    const mat = materialById(materialId);
     return mat?.category === "spouw" && mat.rdFixed === 0;
   });
   const rSi = R_SI[position];

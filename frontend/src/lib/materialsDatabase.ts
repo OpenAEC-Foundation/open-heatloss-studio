@@ -448,6 +448,9 @@ const byId = (materials: Material[]) => new Map(materials.map((m) => [m.id, m]))
 export const setProjectMaterials = (materials: Material[]) => void (inProject = byId(materials));
 export const setOwnMaterials = (materials: Material[]) => void (own = byId(materials));
 
+/** An import has no project materials of its own yet. Ignore the tab still on screen. */
+export const getLibraryMaterial = (id: string) => own.get(id);
+
 /** Haal materiaal op basis van id. Wat in het project staat gaat voor: daar is het mee berekend. */
 export function getMaterialById(id: string): Material | undefined {
   return inProject.get(id) ?? own.get(id);
@@ -463,10 +466,10 @@ function choosable(): Material[] {
 }
 
 /** Zoek materialen op naam + keywords (case-insensitive substring match). */
-export function searchMaterials(query: string): Material[] {
-  if (!query.trim()) return choosable();
+export function searchMaterials(query: string, materials = choosable()): Material[] {
+  if (!query.trim()) return materials;
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return choosable().filter((m) => {
+  return materials.filter((m) => {
     const haystack = [m.name, ...m.keywords].join(" ").toLowerCase();
     return terms.every((term) => haystack.includes(term));
   });

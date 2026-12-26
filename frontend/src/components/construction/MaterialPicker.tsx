@@ -44,6 +44,7 @@ function HatchPreview({
 }
 
 interface MaterialPickerProps {
+  libraryOnly?: boolean;
   onSelect: (material: Material) => void;
   onClose: () => void;
   anchorRect: DOMRect | null;
@@ -53,6 +54,7 @@ export function MaterialPicker({
   onSelect,
   onClose,
   anchorRect,
+  libraryOnly,
 }: MaterialPickerProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
@@ -62,13 +64,13 @@ export function MaterialPicker({
   const { materials } = useLibrary();
   const filtered = useMemo(() => {
     const map = new Map<MaterialCategory, Material[]>();
-    for (const mat of searchMaterials(search)) {
+    for (const mat of searchMaterials(search, libraryOnly ? materials : undefined)) {
       const list = map.get(mat.category) ?? [];
       list.push(mat);
       map.set(mat.category, list);
     }
     return map;
-  }, [search, materials]);
+  }, [search, materials, libraryOnly]);
 
   const handleSelect = useCallback(
     (material: Material) => {

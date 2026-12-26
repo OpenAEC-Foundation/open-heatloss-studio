@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 
 import type {
-  EnsureProjectConstructionInput,
   ThermalImportFile,
   ThermalImportResult,
   ThermalRoom,
@@ -35,10 +34,10 @@ import {
   applyEditsToProject,
   importCatalogToProjectConstructions,
 } from "../../lib/thermalImport";
-import { calculateRc } from "../../lib/rcCalculation";
-import { newId } from "../../openaec-kit/ids";
+import type { ConstructionElementLayer } from "../../types";
+import { calculateRc, roundUValue } from "../../lib/rcCalculation";
 import { execute } from "../../lib/screenCommands";
-import { useModellerStore } from "../modeller/modellerStore";
+import { getLibraryMaterial } from "../../lib/materialsDatabase";
 
 import { FileUploadStep } from "./FileUploadStep";
 import { RoomImportStep } from "./RoomImportStep";
@@ -75,16 +74,13 @@ export function ThermalImportWizard() {
   // Editable copies of rooms and openings
   const [editedRooms, setEditedRooms] = useState<ThermalRoom[]>([]);
   const [editedOpenings, setEditedOpenings] = useState<ThermalOpening[]>([]);
-  // U-values calculated via LayerEditor in step 3, keyed by CatalogEntry.id.
-  // applyEditsToProject propagates these to every ConstructionElement whose
-  // catalog_ref points at that catalog entry, so a single edit fans out to
-  // all rooms that share that construction.
-  const [catalogUValues, setCatalogUValues] = useState<Map<string, number>>(new Map());
+  const [editedLayers, setEditedLayers] = useState(new Map<string, ConstructionElementLayer[]>());
 
   // Step 1 complete handler: parse file, call backend
   const handleFileAccepted = useCallback(
     async (file: ThermalImportFile) => {
       setImportFile(file);
+      setEditedLayers(new Map());
       setEditedRooms(file.rooms.map((r) => ({ ...r })));
       setEditedOpenings((file.openings ?? []).map((o) => ({ ...o })));
       setError(null);
@@ -127,56 +123,16 @@ export function ThermalImportWizard() {
   const handleFinalImport = useCallback(async () => {
     if (!importResult || !importFile) return;
 
-    // 1. Convert catalog entries to project constructions, or take the one
-    //    that is already there.
-    //    Returns a map from CatalogEntry.id → ProjectConstruction.id. We do
-    //    this BEFORE applyEditsToProject so we can compute Rc/U per
-    //    construction and feed the auto-calculated U-values into the merge.
-    const projectConstructions = [...useModellerStore.getState().projectConstructions];
-    const ensureProjectConstruction = (data: EnsureProjectConstructionInput) => {
-      const existing = projectConstructions.find((c) =>
-        data.catalogueSourceId
-          ? c.catalogueSourceId === data.catalogueSourceId
-          : c.name === data.name && c.category === data.category && c.materialType === data.materialType,
-      );
-      if (existing) return existing.id;
-      const id = newId();
-      projectConstructions.push({ ...data, id });
-      return id;
-    };
-    const refMap = importCatalogToProjectConstructions(
-      importResult.construction_catalog,
-      ensureProjectConstruction,
-    );
+    const catalog = importResult.construction_catalog;
+    const { projectConstructions, refMap } = importCatalogToProjectConstructions(catalog, editedLayers);
 
-    // 2. Auto-compute U-values via calculateRc for every imported catalog
-    //    entry, using the ProjectConstruction just created. User edits from
-    //    the LayerEditor (catalogUValues) win over the auto-values, so the
-    //    workflow stays: user opens LayerEditor → handmatige waarde; anders
-    //    pakt de backend de Rc-berekening uit de geïmporteerde lambdas.
-    const autoUValues = new Map<string, number>();
-    for (const entry of importResult.construction_catalog) {
-      const pcId = refMap.get(entry.id);
-      if (!pcId) continue;
-      const pc = projectConstructions.find((c) => c.id === pcId);
-      if (!pc || pc.layers.length === 0) continue;
-      const rc = calculateRc(
-        pc.layers.map((l) => ({
-          materialId: l.materialId,
-          thickness: l.thickness,
-          stud: l.stud,
-          lambdaOverride: l.lambdaOverride,
-        })),
-        pc.verticalPosition,
-      );
-      if (rc.uValue > 0) {
-        autoUValues.set(entry.id, Math.round(rc.uValue * 1000) / 1000);
-      }
-    }
-
-    // Merge: start with auto values, override with user edits.
-    const mergedUValues = new Map(autoUValues);
-    catalogUValues.forEach((v, k) => mergedUValues.set(k, v));
+    // Use the same layers and material values in the calculation and in the imported project.
+    const mergedUValues = new Map<string, number>();
+    projectConstructions.forEach((pc, index) => {
+      if (!pc.layers.length) return;
+      const rc = calculateRc(pc.layers, pc.verticalPosition, getLibraryMaterial);
+      if (rc.uValue > 0) mergedUValues.set(catalog[index]!.id, roundUValue(rc.uValue));
+    });
 
     // 3. Merge user edits (room types, U-values, LayerEditor results) into the backend-mapped project
     let mergedProject = applyEditsToProject(
@@ -264,15 +220,10 @@ export function ThermalImportWizard() {
       return;
     }
     navigate("/modeller");
-  }, [importResult, importFile, editedRooms, editedOpenings, catalogUValues, navigate]);
+  }, [importResult, importFile, editedRooms, editedOpenings, editedLayers, navigate]);
 
-  // LayerEditor U-value callback — keyed by CatalogEntry.id
-  const handleConstructionUValue = useCallback((catalogId: string, uValue: number) => {
-    setCatalogUValues((prev) => {
-      const next = new Map(prev);
-      next.set(catalogId, uValue);
-      return next;
-    });
+  const handleLayers = useCallback((catalogId: string, layers: ConstructionElementLayer[]) => {
+    setEditedLayers((before) => new Map(before).set(catalogId, layers));
   }, []);
 
   // Navigation
@@ -375,7 +326,8 @@ export function ThermalImportWizard() {
             rooms={editedRooms}
             project={importResult.project}
             catalog={importResult.construction_catalog}
-            onCatalogUValue={handleConstructionUValue}
+            editedLayers={editedLayers}
+            onLayers={handleLayers}
           />
         )}
         {currentStep === 3 && importFile && (

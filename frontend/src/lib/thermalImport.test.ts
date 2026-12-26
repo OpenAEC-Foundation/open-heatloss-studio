@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyEditsToProject } from "./thermalImport";
+import { applyEditsToProject, importCatalogToProjectConstructions } from "./thermalImport";
 import type { ThermalRoom } from "./thermalImport";
 import type { Project, Room } from "../types";
 
@@ -152,4 +152,22 @@ describe("applyEditsToProject — zone-mapping", () => {
     expect(result.building.zones).toBeUndefined();
     expect(result.rooms[0]!.zoneId).toBeUndefined();
   });
+});
+
+it("starts a thermal import with its own constructions even for identical descriptions", () => {
+  const entry = { description: "Wall", used_for: [], total_area_m2: 5, surface_count: 1 };
+  const make = (id: string, thickness_mm: number) => ({ ...entry, id, layers: [{ material: "OSB", thickness_mm, lambda: 0.13 }] });
+  const a = importCatalogToProjectConstructions([make("a", 100)]);
+  const b = importCatalogToProjectConstructions([make("b", 200), make("c", 30)]);
+  expect(b.projectConstructions.map(pc => pc.layers[0]!.thickness)).toEqual([200, 30]);
+  expect(b.refMap.get("b")).not.toBe(a.refMap.get("a"));
+  expect(b.refMap.get("b")).not.toBe(b.refMap.get("c"));
+});
+
+it("keeps the layers edited during import with the construction they describe", () => {
+  const entry = { id: "c", description: "Wall", used_for: [], total_area_m2: 5, surface_count: 1,
+    layers: [{ material: "OSB", thickness_mm: 100 }] };
+  const edited = [{ materialId: "hout-osb", thickness: 200 }];
+  const { projectConstructions } = importCatalogToProjectConstructions([entry], new Map([["c", edited]]));
+  expect(projectConstructions[0]!.layers).toEqual(edited);
 });
