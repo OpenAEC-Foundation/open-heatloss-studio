@@ -9,7 +9,7 @@ import { Button } from "../components/ui/Button";
 import { PageHeader } from "../components/layout/PageHeader";
 import { useAuth } from "../hooks/useAuth";
 import { useProjectStore } from "../store/projectStore";
-import { openProject, saveProject } from "../lib/openProject";
+import { openProject, exportProjectJson } from "../lib/openProject";
 import { execute, NotNow } from "../lib/screenCommands";
 import { useRunCalculation } from "../hooks/useRunCalculation";
 import { useToastStore } from "../store/toastStore";
@@ -64,7 +64,7 @@ export function ProjectSetup() {
             <Button variant="ghost" onClick={handleImport}>
               Importeren
             </Button>
-            <Button variant="ghost" onClick={() => void saveProject(true)}>
+            <Button variant="ghost" onClick={() => void exportProjectJson()}>
               Exporteren
             </Button>
             {auth.isLoggedIn && (

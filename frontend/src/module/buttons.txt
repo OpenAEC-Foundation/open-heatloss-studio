@@ -37,7 +37,7 @@ src/components/import/FileUploadStep.tsx: handleClick # one step of the import; 
 src/components/import/FileUploadStep.tsx: handleDrop # the file goes to the wizard; it gives project.import at the end
 src/components/import/FileUploadStep.tsx: handleFileInput # one step of the import; project.import has the answer of all of them
 src/components/import/OpeningImportStep.tsx: handleUValueChange # one step of the import; project.import has the answer of all of them
-src/components/import/ThermalImportWizard.tsx: handleConstructionUValue # one step of the import; project.import has the answer of all of them
+src/components/import/ThermalImportWizard.tsx: handleLayers # the import wizard collects the layers for project.import
 src/components/import/ThermalImportWizard.tsx: handleFileAccepted # one step of the import; project.import has the answer of all of them
 src/components/layout/AppShell.tsx: clearError # hides the message
 src/components/layout/AppShell.tsx: navigate # goes to another page or opens a window
@@ -71,7 +71,7 @@ src/components/ribbon/ModellerTab.tsx: () => toggleSnapMode(opt.mode) # the tool
 src/components/ribbon/ModellerTab.tsx: (e) => setActiveFloor(Number(e.target.value)) # the tools and the view of the plan
 src/components/ribbon/ModellerTab.tsx: (e) => setSnap({ ...snap, gridSize: Number(e.target.value) }) # the tools and the view of the plan
 src/components/ribbon/ModellerTab.tsx: dispatch("modeller:clear-view") # gives model.clear, in pages/Modeller.tsx
-src/components/ribbon/ModellerTab.tsx: dispatch("modeller:export-json") # gives file.saveAs, in pages/Modeller.tsx
+src/components/ribbon/ModellerTab.tsx: dispatch("modeller:export-json") # gives project.exportJson, in pages/Modeller.tsx
 src/components/ribbon/ModellerTab.tsx: dispatch("modeller:import-dwg") # says that it is not there yet
 src/components/ribbon/ModellerTab.tsx: dispatch("modeller:import-ifc") # chooses an IFC and reads it; model.import has what is in it
 src/components/ribbon/ModellerTab.tsx: dispatch("modeller:import-json") # gives file.open, in pages/Modeller.tsx
@@ -143,7 +143,7 @@ src/pages/Modeller.tsx: setVentilationSystem # ventilationBalance.* and ventilat
 src/pages/ProjectConstructions.tsx: () => navigate(`/rc?editProject=${pc.id}`) # goes to another page or opens a window
 src/pages/ProjectConstructions.tsx: (e) => e.stopPropagation() # keeps the click here
 src/pages/ProjectConstructions.tsx: startEditUValue # opens a list, a field or a window
-src/pages/ProjectSetup.tsx: () => void saveProject(true) # gives file.saveAs, in lib/openProject.ts
+src/pages/ProjectSetup.tsx: () => void exportProjectJson() # gives project.exportJson, in lib/openProject.ts
 src/pages/ProjectSetup.tsx: handleCalculate # gives calculation.run, in hooks/useRunCalculation.ts
 src/pages/ProjectSetup.tsx: handleImport # gives file.open, in lib/openProject.ts
 src/pages/Rapport.tsx: () => fileInputRef.current?.click() # opens the window to choose a picture; project.update has it

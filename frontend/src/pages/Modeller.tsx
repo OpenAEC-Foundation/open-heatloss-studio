@@ -27,7 +27,7 @@ import { useProjectStore } from "../store/projectStore";
 import { useModellerToolStore } from "../store/modellerToolStore";
 import { useAllConstructions } from "../hooks/useAllConstructions";
 import { asProjectConstruction } from "../lib/copyFromCatalogue";
-import { openProject, saveProject } from "../lib/openProject";
+import { openProject, exportProjectJson } from "../lib/openProject";
 import { execute, runCommand } from "../lib/screenCommands";
 import type { VentilationTerminalType } from "../types/ventilation";
 import { defaultBblFunction, deriveOverflowRelations } from "../lib/ventilationBalance";
@@ -492,7 +492,7 @@ export function Modeller() {
     }
   }, [addToast]);
 
-  const handleExportJson = useCallback(() => void saveProject(true), []);
+  const handleExportJson = useCallback(() => void exportProjectJson(), []);
 
   const handleImportJson = useCallback(async () => {
     const route = await openProject();

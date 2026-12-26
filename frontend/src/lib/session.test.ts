@@ -457,3 +457,9 @@ it("the server calculates in a browser, and says when input is missing", async (
   expect(isIncomplete(new Error("Het energie-invoerblok ontbreekt"))).toBe(true);
   expect(isIncomplete(new Error("stuk"))).toBe(false);
 });
+
+it.each(["ProjectSetup", "Modeller"])("%s routes Exporteren to the JSON copy command", (page) => {
+  const screen = readFileSync(`src/pages/${page}.tsx`, "utf8");
+  expect(screen).not.toContain("saveProject(true)");
+  expect(screen).toContain("exportProjectJson()");
+});
