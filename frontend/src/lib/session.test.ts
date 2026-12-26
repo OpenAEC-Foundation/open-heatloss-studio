@@ -18,7 +18,9 @@ import { useModellerStore } from "../components/modeller/modellerStore";
 import { emptyDocument } from "../module/document";
 import { makeEverything } from "../module/everything";
 import { getProject, write } from "../module/module";
-import { execute, getState } from "./screenCommands";
+import { keepDocuments, olderDocuments, resumeDocuments } from "./keepDocuments";
+import { readIfcx, writeIfcx } from "../module/ifcx";
+import { execute, getState, snapshot, restore } from "./screenCommands";
 import { useProjectStore } from "../store/projectStore";
 import { useSaveStatusStore } from "../store/saveStatusStore";
 import { logoutRedirect } from "./auth";
@@ -72,6 +74,38 @@ describe("with a session", () => {
     useSaveStatusStore.getState().resetStatus();
   });
 
+  it("recovers the server revision of the last stored edit after a crash", async () => {
+    await show("A", "A");
+    const save = vi.spyOn(keepDocuments, "save");
+    await execute("project.update", { name: "First" });
+    await vi.waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 2000 });
+    const kept = structuredClone(save.mock.calls.at(-1)![0]);
+    save.mockRestore();
+    await execute("project.update", { name: "Second" });
+    answers({ body: { updated_at: "revision-2" } });
+    await saveExistingServerProject("A");
+    vi.spyOn(keepDocuments, "load").mockResolvedValueOnce(kept);
+    await resumeDocuments();
+    expect(shown()).toMatchObject({ activeProjectId: "A", isDirty: true, serverUpdatedAt: "2026-06-10 10:00:00" });
+    const fetch = answers({ status: 409 });
+    await expect(saveExistingServerProject("A")).rejects.toThrowError(ConflictError);
+    expect(JSON.parse(String(fetch.mock.calls[0]![1]!.body)).expected_updated_at).toBe("2026-06-10 10:00:00");
+  });
+
+  it("saving a local copy does not mark server edits as saved", async () => {
+    await show("A", "A");
+    await execute("project.update", { name: "B" });
+    vi.stubGlobal("document", { createElement: () => ({ click: vi.fn() }) });
+    await execute("file.saveAs", { path: "copy.json" });
+    expect(shown()).toMatchObject({ activeProjectId: "A", isDirty: true, currentLocalPath: "copy.json" });
+    answers({ body: { updated_at: "new" } });
+    await saveExistingServerProject("A");
+    expect(shown().isDirty).toBe(false);
+    await execute("project.update", { name: "C" });
+    await saveExistingServerProject("A");
+    expect(getState().unsaved).toBe(true);
+  });
+
   it("clears ventilation fields when switching D to C without clearing omitted values", async () => {
     await execute("ventilation.update", { system_type: "system_d", has_heat_recovery: true, supply_temperature: 15, heat_recovery_efficiency: 0.8, has_preheating: false });
     await execute("ventilation.update", { system_type: "system_c", has_heat_recovery: false, supply_temperature: undefined, heat_recovery_efficiency: undefined });
@@ -92,6 +126,39 @@ describe("with a session", () => {
     const room = shown().project.rooms.find((r) => r.id === ids.living)!;
     expect(room.constructions[0]?.project_construction_id).toBeUndefined();
     expect(room.supply_air_temperature).toBeUndefined();
+  });
+
+  it.each(["building", "climate", "info", "zones", "ventilation"])("recovers an unnamed project with only %s changes", (field) => {
+    const project = bare("");
+    if (field === "building") project.building.qv10 = 42;
+    if (field === "climate") project.climate.theta_e = -7;
+    if (field === "info") project.info.address = "Street 9";
+    if (field === "zones") project.building.zones = [{ id: "zone", name: "Zone" }];
+    if (field === "ventilation") project.ventilation.system_type = "system_d";
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "isso51-project" ? JSON.stringify({ state: { project } }) : null });
+    expect(olderDocuments()?.documents).toHaveLength(1);
+  });
+
+  it("keeps the example when somebody has drawn openings in it", () => {
+    const roomId = EXAMPLE_ROOMS[0]!.id;
+    const state = { rooms: EXAMPLE_ROOMS, windows: [{ roomId, id: "w" }], doors: [{ roomId, id: "d" }] };
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "isso51-project" ? JSON.stringify({ state: { project: bare("Mine") } }) : key === "isso51-modeller" ? JSON.stringify({ state }) : null });
+    const text = olderDocuments()!.documents[0]!.now;
+    expect(readIfcx(text).model).toMatchObject({ windows: [{ id: "w" }], doors: [{ id: "d" }] });
+  });
+
+  it("only marks older calculations moved after storing their settings without surfaces", async () => {
+    const items = new Map([["ohs-hwa", JSON.stringify({ state: { surfaces: [], rainIntensityLpMinM2: 7 } })]]);
+    vi.stubGlobal("localStorage", { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v) });
+    const save = vi.spyOn(keepDocuments, "save").mockRejectedValueOnce(new Error("storage full"));
+    try {
+      await expect(moveCalculations()).rejects.toThrow("storage full");
+      expect(items.has("ohs-calculations-moved")).toBe(false);
+      await moveCalculations();
+      expect(items.get("ohs-calculations-moved")).toBe("1");
+      expect(getProject().rainwater?.rainIntensityLpMinM2).toBe(7);
+      expect(save.mock.calls.at(-1)![0].documents.at(-1)!.now).toContain('"rainIntensityLpMinM2":7');
+    } finally { save.mockRestore(); }
   });
 
   it.each([

@@ -6,7 +6,7 @@ import { create } from "zustand";
 
 import { emptyDocument, outdated, type HeatlossDocument } from "../module/document";
 import { getProject } from "../module/module";
-import { getState, subscribe } from "../openaec-kit/session";
+import { getState, snapshot, subscribe } from "../openaec-kit/session";
 import { useSaveStatusStore } from "./saveStatusStore";
 
 /** Which project of the server a document is. */
@@ -14,6 +14,8 @@ export interface ServerBinding {
   activeProjectId: string | null;
   serverUpdatedAt: string | null;
   hasConflict: boolean;
+  /** IFCX snapshot acknowledged by the server, independent of the last local save. */
+  serverSaved: string | null;
 }
 
 type FromDocument = Pick<
@@ -27,6 +29,7 @@ interface ProjectStore extends FromDocument, ServerBinding {
   resultOutdated: boolean;
   /** There are changes that are not in the file, or on the server. */
   isDirty: boolean;
+  serverDirty: boolean;
   currentLocalPath: string | null;
   error: string | null;
   isCalculating: boolean;
@@ -34,8 +37,7 @@ interface ProjectStore extends FromDocument, ServerBinding {
   clearError: () => void;
 }
 
-const NOT_BOUND: ServerBinding = { activeProjectId: null, serverUpdatedAt: null, hasConflict: false };
-const BINDINGS = "ohs-server-projects";
+const NOT_BOUND: ServerBinding = { activeProjectId: null, serverUpdatedAt: null, hasConflict: false, serverSaved: null };
 
 const fromDocument = (doc: HeatlossDocument) => ({
   project: doc.project,
@@ -60,6 +62,7 @@ export const useProjectStore = create<ProjectStore>()((set) => ({
   ...fromDocument(emptyDocument("")),
   ...NOT_BOUND,
   isDirty: false,
+  serverDirty: false,
   currentLocalPath: null,
   error: null,
   isCalculating: false,
@@ -68,45 +71,36 @@ export const useProjectStore = create<ProjectStore>()((set) => ({
 }));
 
 /** By the id of the document in the session, which stays the same after a reload. */
-let bindings: Record<string, ServerBinding> = (() => {
-  try {
-    return JSON.parse(localStorage.getItem(BINDINGS) ?? "{}");
-  } catch {
-    return {};
-  }
-})();
+const bindings = new Map<string, ServerBinding>();
+export const bindingOf = (id: string | null): ServerBinding => (id && bindings.get(id)) || NOT_BOUND;
 
-export const bindingOf = (id: string | null): ServerBinding => (id !== null && bindings[id]) || NOT_BOUND;
-
-function keepBindings() {
-  try {
-    localStorage.setItem(BINDINGS, JSON.stringify(bindings));
-  } catch {
-    // Without storage the document is only not bound any more after a reload.
-  }
+// The revision and the document are stored together in IndexedDB. Only the logout marker
+// must change synchronously, even when the browser leaves before the next snapshot.
+const LOGOUT = "ohs-server-logout";
+export function logoutMarker(): string | null {
+  try { return localStorage.getItem(LOGOUT); } catch { return null; }
 }
 
-/** The document is this project of the server from now on. */
 export function bindServer(id: string, binding: Partial<ServerBinding>): void {
-  bindings = { ...bindings, [id]: { ...bindingOf(id), ...binding } };
-  keepBindings();
+  bindings.set(id, { ...bindingOf(id), ...binding });
   show();
 }
 
-/** Another project came in the place of this one, so it is not the one of the server any more. */
+export function restoreBindings(saved: Record<string, ServerBinding>): void {
+  bindings.clear();
+  for (const [id, binding] of Object.entries(saved)) bindings.set(id, binding);
+  show();
+}
+
 export function unbindServer(): void {
   const { front } = getState();
   if (front !== null) bindServer(front, NOT_BOUND);
 }
 
-/**
- * No open document is a project of the server any more. The projects themselves stay. For logging out and an expired session:
- * on a shared computer the next person may not save into the projects of the one before.
- */
 export function clearServerBindings(): void {
-  bindings = {};
+  bindings.clear();
+  try { localStorage.setItem(LOGOUT, String(Date.now())); } catch { /* Storage is disabled. */ }
   useSaveStatusStore.getState().resetStatus();
-  keepBindings();
   show();
 }
 
@@ -119,10 +113,13 @@ function show() {
   const session = getState();
   // How saving went is about the project that was here before.
   if (session.front !== front) useSaveStatusStore.getState().resetStatus();
+  const binding = bindingOf(session.front);
+  const serverDirty = !!binding.activeProjectId && binding.serverSaved !== snapshot().find((d) => d.id === session.front)?.now;
   useProjectStore.setState({
     ...(doc !== shown && fromDocument(doc)),
-    ...bindingOf(session.front),
-    isDirty: session.unsaved,
+    ...binding,
+    serverDirty,
+    isDirty: session.unsaved || serverDirty,
     currentLocalPath: session.path,
     // A message about one project says nothing about another.
     ...(session.front !== front && { error: null }),
@@ -131,4 +128,7 @@ function show() {
   front = session.front;
 }
 
-subscribe(show);
+subscribe(() => {
+  for (const id of bindings.keys()) if (!getState().documents.some((d) => d.id === id)) bindings.delete(id);
+  show();
+});

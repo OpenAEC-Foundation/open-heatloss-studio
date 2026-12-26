@@ -27,7 +27,7 @@ export function useAutoSave(): void {
   const pendingRetryRef = useRef(false);
   const addToast = useToastStore((s) => s.addToast);
 
-  const isDirty = useProjectStore((s) => s.isDirty);
+  const isDirty = useProjectStore((s) => s.serverDirty);
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const project = useProjectStore((s) => s.project);
   const serverUpdatedAt = useProjectStore((s) => s.serverUpdatedAt);
@@ -38,7 +38,7 @@ export function useAutoSave(): void {
   saveRef.current = async () => {
     const state = useProjectStore.getState();
     const id = state.activeProjectId;
-    if (!id || !state.isDirty) return;
+    if (!id || !state.serverDirty) return;
 
     try {
       // Stuurt de volledige envelope (modeller-geometrie, sharedExtra,

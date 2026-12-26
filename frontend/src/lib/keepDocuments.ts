@@ -1,16 +1,19 @@
 /**
- * The open documents are kept in the browser (IndexedDB), so a reload or a crash loses nothing. localStorage, where they were
+ * The open documents are kept in the browser (IndexedDB), so a reload or a crash can restore the last snapshot. localStorage, where they were
  * before, is too small for a project with a drawing under it.
  */
 import { EXAMPLE_ROOMS } from "../components/modeller/exampleData";
 import { writeIfcx } from "../module/ifcx";
 import { fromBrowser } from "../module/older";
 import { execute, getState, restore, snapshot, subscribe, type Snapshot } from "../openaec-kit/session";
-import { bindServer } from "../store/projectStore";
+import { emptyDocument, stable } from "../module/document";
+import { bindingOf, logoutMarker, restoreBindings, useProjectStore, type ServerBinding } from "../store/projectStore";
 
 type Fields = Record<string, unknown>;
 export interface Kept {
   documents: Snapshot;
+  bindings?: Record<string, ServerBinding>;
+  logout?: string | null;
   /** The id of the one in front. */
   front: string | null;
 }
@@ -44,6 +47,27 @@ export const keepDocuments = {
   save: async (kept: Kept) => void (await inStore("readwrite", (store) => store.put(kept, "documents"))),
 };
 
+let waiting: ReturnType<typeof setTimeout> | undefined;
+let writing = Promise.resolve();
+
+/** One transaction for the text, its server revision and the active tab. */
+export function keepNow(): Promise<void> {
+  clearTimeout(waiting);
+  waiting = undefined;
+  const documents = snapshot();
+  const bindings = Object.fromEntries(documents.map(({ id }) => [id, bindingOf(id)] as const).filter(([, binding]) => binding.activeProjectId));
+  const kept = { documents, bindings, logout: logoutMarker(), front: getState().front };
+  const saved = writing.then(() => keepDocuments.save(kept));
+  writing = saved.catch(() => {});
+  return saved;
+}
+
+function scheduleSave() {
+  waiting ??= setTimeout(() => {
+    keepNow().catch((error) => console.warn("The open documents were not kept:", error));
+  }, 300);
+}
+
 /** Show what was open the last time, and keep what is open from now on. */
 export async function resumeDocuments(): Promise<void> {
   const kept = await keepDocuments.load().catch((error) => void console.warn("The open documents were not read:", error));
@@ -51,6 +75,7 @@ export async function resumeDocuments(): Promise<void> {
   for (let n = kept?.documents.length ?? 0; kept && n > 0; n--) {
     try {
       await restore(kept.documents);
+      restoreBindings(kept.logout === logoutMarker() ? kept.bindings ?? {} : {});
       const index = kept.documents.findIndex((d) => d.id === kept.front);
       if (index >= 0) await execute("document.select", { index });
       break;
@@ -60,12 +85,10 @@ export async function resumeDocuments(): Promise<void> {
       kept.documents.unshift(kept.documents.pop()!);
     }
   }
-  let waiting: ReturnType<typeof setTimeout> | undefined;
-  subscribe(() => {
-    waiting ??= setTimeout(() => {
-      waiting = undefined;
-      keepDocuments.save({ documents: snapshot(), front: getState().front }).catch((error) => console.warn("The open documents were not kept:", error));
-    }, 300);
+  subscribe(scheduleSave);
+  useProjectStore.subscribe((now, before) => {
+    if (now.activeProjectId !== before.activeProjectId || now.serverUpdatedAt !== before.serverUpdatedAt ||
+        now.serverSaved !== before.serverSaved || now.hasConflict !== before.hasConflict) scheduleSave();
   });
 }
 
@@ -86,19 +109,20 @@ export function olderDocuments(): Kept | null {
   const drawing = stored("isso51-modeller");
   const tabs = stored("ohs-documents") as { tabs?: { id: string; name: string }[]; activeId?: string; snapshots?: Record<string, { project?: Fields; modeller?: Fields }> } | undefined;
   const documents: Kept["documents"] = [];
+  const bindings: Record<string, ServerBinding> = {};
+  const logout = logoutMarker();
+  const blank = fromBrowser({ project: emptyDocument("").project }, {});
   let front: string | null = null;
   const add = (project: Fields | undefined, modeller: Fields | undefined, name: string, shown: boolean) => {
     if (!project?.project) return;
     try {
       const doc = fromBrowser(project, withoutExample(modeller ?? {}));
-      const { rooms, info } = doc.project;
-      const { model } = doc;
-      // The empty tab that is always there.
-      if (!rooms.length && !info.name && !model.rooms.length && !model.projectConstructions.length && !model.rcDraft && !model.underlay && !doc.energy && !doc.bengGeometry) return;
+      const onServer = typeof project.activeProjectId === "string" && !logout;
+      if (!onServer && stable(doc) === stable({ ...blank, id: doc.id })) return;
       const now = writeIfcx(doc);
-      const onServer = typeof project.activeProjectId === "string";
-      documents.push({ id: doc.id, name: info.name || name, path: null, opened: null, chosen: true, elsewhere: onServer, now, saved: onServer && project.isDirty === false ? now : "" });
-      if (onServer) bindServer(doc.id, { activeProjectId: project.activeProjectId as string, serverUpdatedAt: (project.serverUpdatedAt as string | null) ?? null });
+      const saved = onServer && project.isDirty === false ? now : "";
+      documents.push({ id: doc.id, name: doc.project.info.name || name, path: null, opened: null, chosen: true, elsewhere: onServer, now, saved });
+      if (onServer) bindings[doc.id] = { activeProjectId: project.activeProjectId as string, serverUpdatedAt: (project.serverUpdatedAt as string | null) ?? null, serverSaved: saved, hasConflict: false };
       if (shown) front = doc.id;
     } catch (error) {
       console.warn("A tab of an older version did not open; it is still in localStorage:", error);
@@ -110,11 +134,13 @@ export function olderDocuments(): Kept | null {
     else add(tabs!.snapshots?.[id]?.project, tabs!.snapshots?.[id]?.modeller, name, false);
   }
   if (!tabs?.tabs?.length) add(project, drawing, "", true);
-  return documents.length ? { documents, front } : null;
+  return documents.length ? { documents, front, bindings, logout } : null;
 }
 
-/** That version gave every new project a few example rooms in the drawing, that nobody drew. */
+/** An unchanged example came with every new project. */
 function withoutExample(modeller: Fields): Fields {
-  const same = JSON.stringify(modeller.rooms) === JSON.stringify(EXAMPLE_ROOMS);
-  return same ? { ...modeller, rooms: [], windows: [], doors: [] } : modeller;
+  if (stable(modeller.rooms) !== stable(EXAMPLE_ROOMS)) return modeller;
+  // Any openings, wall assignments or other work on the example need the rooms too.
+  const model = fromBrowser({ project: emptyDocument("").project }, modeller).model;
+  return stable({ ...model, rooms: [] }) === stable(emptyDocument("").model) ? { ...modeller, rooms: [] } : modeller;
 }

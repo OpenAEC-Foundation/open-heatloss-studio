@@ -11,7 +11,8 @@ import {
   type ServerProjectData,
   type UpdateProjectResponse,
 } from "./backend";
-import { execute, getState, openText, saveElsewhere } from "../openaec-kit/session";
+import { write } from "../module/module";
+import { execute, getState, openText, saveElsewhere, snapshot } from "../openaec-kit/session";
 import { bindingOf, bindServer, clearServerBindings, useProjectStore } from "../store/projectStore";
 import { useSaveStatusStore } from "../store/saveStatusStore";
 import type { ProjectResponse } from "../types";
@@ -40,10 +41,16 @@ async function save<T>(work: (data: ServerProjectData, doc: string) => Promise<T
   const mine = () => getState().front === saved;
   useSaveStatusStore.getState().setSaving();
   try {
-    const answer = await saveElsewhere("json", (text, doc) => {
+    const send = async (text: string, doc: string) => {
       saved = doc;
-      return work(JSON.parse(text) as ServerProjectData, doc);
-    });
+      const now = snapshot().find((d) => d.id === doc)!.now;
+      const answer = await work(JSON.parse(text) as ServerProjectData, doc);
+      bindServer(doc, { serverSaved: now });
+      return answer;
+    };
+    // A server save must never mark a local file on disk as up to date.
+    const { path, front } = getState();
+    const answer = path && front ? await send(write("json"), front) : await saveElsewhere("json", send);
     if (mine()) useSaveStatusStore.getState().setSaved();
     return answer;
   } catch (err) {
@@ -95,7 +102,7 @@ export async function showServerProject(id: string, { project_data, result_data,
   const data = project_data as unknown as Record<string, unknown>;
   const whole = data?.schema ? data : { schema: "isso51-project-v1", version: "1.0.0", project: data };
   const doc = await openText(JSON.stringify({ ...whole, result: whole.result ?? result_data }), "json", true);
-  bindServer(doc, { activeProjectId: id, serverUpdatedAt: updated_at ?? null, hasConflict: false });
+  bindServer(doc, { activeProjectId: id, serverUpdatedAt: updated_at ?? null, hasConflict: false, serverSaved: snapshot().find((d) => d.id === doc)!.saved });
 }
 
 const tabOf = (id: string) => getState().documents.findIndex((d) => bindingOf(d.id).activeProjectId === id);

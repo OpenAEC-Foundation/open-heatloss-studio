@@ -6,6 +6,7 @@ import { execute } from "../openaec-kit/session";
 import { DEFAULT_RAINWATER, DEFAULT_RAMP } from "../types/inputs";
 import type { HellingbaanInput } from "../types/hellingbaan";
 import type { HwaInput } from "../types/hwa";
+import { keepNow } from "./keepDocuments";
 import { isTauri } from "./backend";
 import { readStoredLibrary } from "./browserCalls";
 
@@ -31,14 +32,15 @@ const stored = <T>(key: string): T | undefined => {
 /** Put the rainwater drains and the ramp that the app had in the project in front, once. True when there was something. */
 export async function moveCalculations(): Promise<boolean> {
   if (localStorage.getItem(MOVED)) return false;
-  // First: what goes wrong halfway does not go into another project next time.
-  localStorage.setItem(MOVED, "1");
   let moved = false;
   const hwa = stored<HwaInput>("ohs-hwa");
-  if (Array.isArray(hwa?.surfaces) && hwa.surfaces.length && !getProject().rainwater) {
+  const hasSettings = hwa && (hwa.rainIntensityLpMinM2 !== undefined && hwa.rainIntensityLpMinM2 !== DEFAULT_RAINWATER.rainIntensityLpMinM2
+    || hwa.systemMode !== undefined && hwa.systemMode !== DEFAULT_RAINWATER.systemMode
+    || hwa.uvSystemCapacityLpMin != null && hwa.uvSystemCapacityLpMin !== DEFAULT_RAINWATER.uvSystemCapacityLpMin);
+  if (hwa && (hwa.surfaces?.length || hasSettings) && !getProject().rainwater) {
     const { rainIntensityLpMinM2 = DEFAULT_RAINWATER.rainIntensityLpMinM2, systemMode = DEFAULT_RAINWATER.systemMode, uvSystemCapacityLpMin } = hwa;
     await execute("rainwater.update", { rainIntensityLpMinM2, systemMode, uvSystemCapacityLpMin });
-    for (const s of hwa.surfaces) {
+    for (const s of hwa.surfaces ?? []) {
       const { name, areaInputMode, lengthM, widthM, areaM2, pitchDeg, flatRoofFinish, facadeContributionM2, downpipeCount, afschotMmPerM } = s;
       await execute("rainwater.addSurface", { name, areaInputMode, lengthM, widthM, areaM2, pitchDeg, flatRoofFinish, facadeContributionM2, downpipeCount, afschotMmPerM });
     }
@@ -53,6 +55,10 @@ export async function moveCalculations(): Promise<boolean> {
       await execute("ramp.update", { hoogteMm, garageTypeId, metOvergang, breedteMm, hellingOverridePercent });
       moved = true;
     }
+  }
+  if (hwa || ramp) {
+    await keepNow();
+    localStorage.setItem(MOVED, "1");
   }
   return moved;
 }
