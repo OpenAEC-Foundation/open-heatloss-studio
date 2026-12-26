@@ -18,7 +18,7 @@ import { useModellerStore } from "../components/modeller/modellerStore";
 import { emptyDocument } from "../module/document";
 import { makeEverything } from "../module/everything";
 import { getProject, write } from "../module/module";
-import { keepDocuments, olderDocuments, resumeDocuments } from "./keepDocuments";
+import { keepDocuments, keepNow, olderDocuments, resumeDocuments } from "./keepDocuments";
 import { readIfcx, writeIfcx } from "../module/ifcx";
 import { execute, getState, mayClose, snapshot, restore } from "./screenCommands";
 import { useReportStore } from "../store/reportStore";
@@ -75,6 +75,64 @@ describe("with a session", () => {
     while (getState().documents.length) await execute("file.close", { discard: true });
     await execute("file.new");
     useSaveStatusStore.getState().resetStatus();
+  });
+
+  it("protects the recovery copy until a tab opens or the person discards it", async () => {
+    const documents = snapshot();
+    const kept = { documents: documents.map(t => ({ ...t, now: "invalid" })), front: getState().front };
+    const load = vi.spyOn(keepDocuments, "load").mockResolvedValue(kept);
+    const save = vi.spyOn(keepDocuments, "save");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("window", { confirm });
+    try {
+      await resumeDocuments();
+      await execute("project.update", { name: "New" });
+      await expect(keepNow()).rejects.toThrow();
+      expect(save).not.toHaveBeenCalled();
+      confirm.mockReturnValue(true);
+      await resumeDocuments();
+      await keepNow();
+      expect(save).toHaveBeenCalledOnce();
+    } finally {
+      load.mockRestore();
+      save.mockRestore();
+      warn.mockRestore();
+      await resumeDocuments();
+    }
+  });
+
+  it("checks pending server edits after a queued local save", async () => {
+    await show("A", "A");
+    await execute("project.update", { name: "Local" });
+    vi.stubGlobal("document", { createElement: () => ({ click: vi.fn() }) });
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("window", { confirm });
+    const saving = execute("file.saveAs", { path: "local.json" });
+    const closing = execute("file.close");
+    await saving;
+    await expect(closing).rejects.toThrow();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(shown().activeProjectId).toBe("A");
+  });
+
+  it("serializes an update and a server copy of the same document", async () => {
+    await show("A", "A");
+    let finish!: () => void;
+    vi.stubGlobal("fetch", () => new Promise(resolve => {
+      finish = () => resolve({ ok: true, status: 200, headers: { get: () => "application/json" }, json: async () => ({ updated_at: "revision-A" }) });
+    }));
+    const first = saveExistingServerProject("A");
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    await execute("project.update", { name: "B" });
+    const post = answers({ body: { id: "B", name: "B", updated_at: "revision-B" } });
+    const copy = saveNewServerProject("B");
+    await execute("document.inspect", { part: "project" });
+    const startedEarly = post.mock.calls.length;
+    finish();
+    await Promise.all([first, copy]);
+    expect(startedEarly).toBe(0);
+    expect(shown()).toMatchObject({ activeProjectId: "B", serverUpdatedAt: "revision-B", serverDirty: false });
   });
 
   it("can recover another tab when the saved foreground snapshot cannot open", async () => {

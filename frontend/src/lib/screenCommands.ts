@@ -11,14 +11,15 @@ function fields(params: session.Params = {}): session.Params {
 
 // The shared session already asks for edits missing from the local file. A server save
 // may still be pending after a local save. Both close buttons go through this guard.
-function mayRun(id: string, params?: session.Params): boolean {
-  return id !== "file.close" || params?.discard === true || session.getState().unsaved ||
+function mayDropServerEdits(): boolean {
+  return session.getState().unsaved ||
     !useProjectStore.getState().serverDirty ||
     window.confirm("De wijzigingen zijn nog niet op de server opgeslagen. Toch sluiten?");
 }
 
 /** The session asks about local edits. Also check each locally saved copy whose server is behind. */
 export async function mayClose(): Promise<boolean> {
+  await session.execute("document.inspect", { part: "project" });
   const confirmed = new Map<string, string>();
   for (;;) {
     const { pendingServerTabs } = useProjectStore.getState();
@@ -30,16 +31,23 @@ export async function mayClose(): Promise<boolean> {
       await session.execute("document.select", { index: tabs.indexOf(next) });
       continue;
     }
-    if (!mayRun("file.close")) return false;
+    if (!mayDropServerEdits()) return false;
     confirmed.set(next.id, next.now);
   }
 }
 
 export async function execute(id: string, params?: session.Params) {
-  if (!mayRun(id, params)) throw new session.NotNow();
+  if (id === "file.close" && params?.discard !== true) {
+    // Inspect joins the session queue behind pending saves and tab switches.
+    await session.execute("document.inspect", { part: "project" });
+    if (!mayDropServerEdits()) throw new session.NotNow();
+  }
   return session.execute(id, fields(params));
 }
 
 export function runCommand(id: string, params?: session.Params) {
-  if (mayRun(id, params)) session.runCommand(id, fields(params));
+  if (id !== "file.close") return session.runCommand(id, fields(params));
+  void execute(id, params).catch(error => {
+    if (!(error instanceof session.NotNow)) useProjectStore.getState().setError(String(error));
+  });
 }

@@ -15,7 +15,7 @@ import { stable } from "../module/document";
 import { execute, getState, openText, saveElsewhere, snapshot, Told } from "../openaec-kit/session";
 import { bindingOf, bindServer, clearServerBindings, useProjectStore } from "../store/projectStore";
 import { useSaveStatusStore } from "../store/saveStatusStore";
-import type { ProjectResponse } from "../types";
+import type { Project, ProjectResponse } from "../types";
 
 /** The project of the document is another one than was asked. */
 const switched = (err: unknown) => err instanceof Told && err.about === "tab";
@@ -35,6 +35,9 @@ function showFailure(doc: string | null, err: unknown): void {
   }
 }
 
+// All revisions of a tab, including a move to a server copy, must reach the server in order.
+const saving = new Map<string, Promise<unknown>>();
+
 /** Save the document in front to the server with `work`, and show how it goes. */
 async function save<T>(work: (data: ServerProjectData, doc: string) => Promise<T>): Promise<T> {
   let saved: string | null = null;
@@ -43,9 +46,19 @@ async function save<T>(work: (data: ServerProjectData, doc: string) => Promise<T
   try {
     const answer = await saveElsewhere("json", async (text, doc, now) => {
       saved = doc;
-      const response = await work(JSON.parse(text) as ServerProjectData, doc);
-      bindServer(doc, { serverSaved: now });
-      return response;
+      const previous = saving.get(doc);
+      const next = (async () => {
+        if (previous) await previous.catch(() => {});
+        const response = await work(JSON.parse(text) as ServerProjectData, doc);
+        bindServer(doc, { serverSaved: now });
+        return response;
+      })();
+      saving.set(doc, next);
+      try {
+        return await next;
+      } finally {
+        if (saving.get(doc) === next) saving.delete(doc);
+      }
     });
     if (mine()) useSaveStatusStore.getState().setSaved();
     return answer;
@@ -69,7 +82,7 @@ export async function saveExistingServerProject(id: string): Promise<UpdateProje
       if (activeProjectId !== id) throw new Told("Another project is in front now. Nothing was saved.", "tab");
       if (!serverUpdatedAt) throw new ConflictError("De serverversie ontbreekt. Laad het project opnieuw of sla een kopie op.");
       const response = await apiUpdateProject(id, {
-        name: useProjectStore.getState().project.info.name || undefined,
+        name: ("schema" in project_data ? (project_data.project as Project) : project_data).info.name || undefined,
         project_data,
         expected_updated_at: serverUpdatedAt,
       });

@@ -43,17 +43,19 @@ async function inStore<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore
 
 export const keepDocuments = {
   load: async (): Promise<Kept | null> =>
-    ((await inStore("readonly", (store) => store.get("documents")).catch(() => undefined)) as Kept | undefined) ?? olderDocuments(),
+    ((await inStore("readonly", (store) => store.get("documents"))) as Kept | undefined) ?? olderDocuments(),
   save: async (kept: Kept) => void (await inStore("readwrite", (store) => store.put(kept, "documents"))),
 };
 
 let waiting: ReturnType<typeof setTimeout> | undefined;
 let writing = Promise.resolve();
+let protectedBackup = false;
 
 /** One transaction for the text, its server revision and the active tab. */
 export function keepNow(): Promise<void> {
   clearTimeout(waiting);
   waiting = undefined;
+  if (protectedBackup) return Promise.reject(new Error("De vorige herstelkopie is nog niet geopend en blijft bewaard."));
   const documents = snapshot();
   const bindings = Object.fromEntries(documents.map(({ id }) => [id, bindingOf(id)] as const).filter(([, binding]) => binding.activeProjectId));
   const kept = { documents, bindings, logout: logoutMarker(), front: getState().front };
@@ -63,6 +65,7 @@ export function keepNow(): Promise<void> {
 }
 
 function scheduleSave() {
+  if (protectedBackup) return;
   waiting ??= setTimeout(() => {
     keepNow().catch((error) => console.warn("The open documents were not kept:", error));
   }, 300);
@@ -70,8 +73,13 @@ function scheduleSave() {
 
 /** Show what was open the last time, and keep what is open from now on. */
 export async function resumeDocuments(): Promise<void> {
-  const kept = await keepDocuments.load().catch((error) => void console.warn("The open documents were not read:", error));
-  if (kept) {
+  protectedBackup = true;
+  const kept = await keepDocuments.load().catch((error) => {
+    console.warn("The open documents were not read:", error);
+    return undefined;
+  });
+  if (kept !== undefined && !kept?.documents.length) protectedBackup = false;
+  if (kept?.documents.length) {
     // Older backups only recorded the active id. If that tab is unreadable, try the
     // others without changing their order or losing the unreadable snapshot.
     const { documents } = kept;
@@ -84,9 +92,13 @@ export async function resumeDocuments(): Promise<void> {
         console.warn("A kept document did not open:", error);
         continue;
       }
+      protectedBackup = false;
       restoreBindings(kept.logout === logoutMarker() ? kept.bindings ?? {} : {});
       break;
     }
+  }
+  if (protectedBackup) {
+    protectedBackup = !window.confirm("De vorige projecten konden niet worden hersteld. De herstelkopie weggooien? Bij annuleren blijft die bewaard. Sla nieuw werk dan zelf op in een bestand.");
   }
   subscribe(scheduleSave);
   useProjectStore.subscribe((now, before) => {
