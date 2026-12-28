@@ -35,11 +35,11 @@ const config: Config = {
           border: "var(--theme-accent-tint)",
         },
         concrete: "#F5F5F4",
-        "deep-forge": "#36363E",
-        "night-build": "#2A2A32",
+        "deep-forge": "#1C1917",
+        "night-build": "#1C1917",
         "scaffold-gray": "#A1A1AA",
         "signal-orange": "#EA580C",
-        "blueprint-white": "#FAFAF9",
+        "blueprint-white": "#FAF4EA",
 
         /* ═══════════════════════════════════════════════════════
            DOMAIN — Boundary types (via CSS vars)

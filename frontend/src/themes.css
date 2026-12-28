@@ -13,26 +13,26 @@
 :root,
 [data-theme="light"] {
   /* ─── Core palette ─── */
-  --theme-bg: #FAFAF9;
+  --theme-bg: #FAF4EA;
   --theme-bg-lighter: #FFFFFF;
-  --theme-docbar-bg: #F5F5F4;
+  --theme-docbar-bg: #FAF4EA;
   --theme-surface: #FFFFFF;
-  --theme-border: #E7E5E4;
+  --theme-border: #E6D6BE;
   --theme-border-subtle: rgba(214, 211, 209, 0.6);
-  --theme-text: #36363E;
-  --theme-text-secondary: #57534E;
-  --theme-text-muted: #71717A;
-  --theme-text-faint: #A1A1AA;
-  --theme-accent: #D97706;
-  --theme-accent-hover: #EA580C;
-  --theme-accent-text: #FFFFFF;
-  --theme-accent-soft: rgba(217, 119, 6, 0.08);
-  --theme-accent-tint: rgba(217, 119, 6, 0.8);
-  --theme-hover: rgba(217, 119, 6, 0.06);
-  --theme-hover-strong: rgba(217, 119, 6, 0.12);
-  --theme-active: #D97706;
+  --theme-text: #1C1917;
+  --theme-text-secondary: #5C534B;
+  --theme-text-muted: #675D53;
+  --theme-text-faint: #8A7B69;
+  --theme-accent: #F08C0A;
+  --theme-accent-hover: #FF9F1C;
+  --theme-accent-text: #1C1917;
+  --theme-accent-soft: rgba(240, 140, 10, 0.08);
+  --theme-accent-tint: #B45309;
+  --theme-hover: rgba(240, 140, 10, 0.06);
+  --theme-hover-strong: rgba(240, 140, 10, 0.12);
+  --theme-active: #F08C0A;
 
-  --theme-focus-color: #D97706;
+  --theme-focus-color: #B45309;
   --theme-danger-color: #dc2626;
   --theme-danger-hover: #b91c1c;
 
@@ -42,74 +42,74 @@
   --theme-popover-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 
   /* ─── File tab / accent bar ─── */
-  --theme-file-tab-bg: #D97706;
-  --theme-file-tab-hover: #EA580C;
-  --theme-file-tab-text: #FFFFFF;
+  --theme-file-tab-bg: #F08C0A;
+  --theme-file-tab-hover: #FF9F1C;
+  --theme-file-tab-text: #1C1917;
 
   /* ─── Content ─── */
   --theme-content-bg: #FFFFFF;
-  --theme-placeholder-icon: rgba(54, 54, 62, 0.2);
-  --theme-placeholder-heading: rgba(54, 54, 62, 0.35);
-  --theme-placeholder-text: rgba(54, 54, 62, 0.25);
+  --theme-placeholder-icon: rgba(28, 25, 23, 0.2);
+  --theme-placeholder-heading: rgba(28, 25, 23, 0.35);
+  --theme-placeholder-text: rgba(28, 25, 23, 0.25);
 
   /* ─── Ribbon ─── */
-  --theme-ribbon-btn-hover: rgba(217, 119, 6, 0.10);
-  --theme-ribbon-btn-hover-border: rgba(217, 119, 6, 0.30);
-  --theme-ribbon-btn-active-bg: rgba(217, 119, 6, 0.15);
-  --theme-ribbon-btn-active-border: rgba(217, 119, 6, 0.40);
-  --theme-ribbon-btn-active-text: #D97706;
-  --theme-ribbon-icon-active: #D97706;
-  --theme-ribbon-text-hover: #D97706;
-  --theme-ribbon-group-separator: rgba(54, 54, 62, 0.15);
-  --theme-ribbon-group-label: rgba(217, 119, 6, 0.85);
+  --theme-ribbon-btn-hover: rgba(240, 140, 10, 0.10);
+  --theme-ribbon-btn-hover-border: rgba(240, 140, 10, 0.30);
+  --theme-ribbon-btn-active-bg: rgba(240, 140, 10, 0.15);
+  --theme-ribbon-btn-active-border: rgba(240, 140, 10, 0.40);
+  --theme-ribbon-btn-active-text: #B45309;
+  --theme-ribbon-icon-active: #B45309;
+  --theme-ribbon-text-hover: #B45309;
+  --theme-ribbon-group-separator: rgba(28, 25, 23, 0.15);
+  --theme-ribbon-group-label: rgba(180, 83, 9, 0.85);
 
   /* ─── Status bar ─── */
-  --theme-status-bg: #F5F5F4;
-  --theme-status-border: #E7E5E4;
-  --theme-status-text: #57534E;
+  --theme-status-bg: #FAF4EA;
+  --theme-status-border: #E6D6BE;
+  --theme-status-text: #5C534B;
   --theme-status-text-label: rgba(87, 83, 78, 0.75);
-  --theme-status-hover: rgba(54, 54, 62, 0.06);
-  --theme-status-separator: rgba(54, 54, 62, 0.15);
+  --theme-status-hover: rgba(28, 25, 23, 0.06);
+  --theme-status-separator: rgba(28, 25, 23, 0.15);
 
   /* ─── Backstage (File menu) ─── */
-  --theme-backstage-item-shortcut: rgba(54, 54, 62, 0.5);
-  --theme-backstage-item-shortcut-hover: rgba(217, 119, 6, 0.85);
+  --theme-backstage-item-shortcut: rgba(28, 25, 23, 0.5);
+  --theme-backstage-item-shortcut-hover: rgba(240, 140, 10, 0.85);
 
   /* ─── Dialogs ─── */
   --theme-dialog-overlay: rgba(0, 0, 0, 0.30);
   --theme-dialog-bg: #FFFFFF;
-  --theme-dialog-border: rgba(54, 54, 62, 0.15);
-  --theme-dialog-header-bg: #F5F5F4;
-  --theme-dialog-header-text: #D97706;
-  --theme-dialog-sidebar-bg: #F5F5F4;
-  --theme-dialog-sidebar-border: rgba(54, 54, 62, 0.10);
-  --theme-dialog-tab-text: #36363E;
-  --theme-dialog-tab-hover: rgba(217, 119, 6, 0.08);
-  --theme-dialog-tab-hover-text: #D97706;
-  --theme-dialog-tab-active-bg: rgba(217, 119, 6, 0.12);
-  --theme-dialog-tab-active-text: #D97706;
-  --theme-dialog-tab-active-accent: #D97706;
+  --theme-dialog-border: rgba(28, 25, 23, 0.15);
+  --theme-dialog-header-bg: #FAF4EA;
+  --theme-dialog-header-text: #B45309;
+  --theme-dialog-sidebar-bg: #FAF4EA;
+  --theme-dialog-sidebar-border: rgba(28, 25, 23, 0.10);
+  --theme-dialog-tab-text: #1C1917;
+  --theme-dialog-tab-hover: rgba(240, 140, 10, 0.08);
+  --theme-dialog-tab-hover-text: #B45309;
+  --theme-dialog-tab-active-bg: rgba(240, 140, 10, 0.12);
+  --theme-dialog-tab-active-text: #B45309;
+  --theme-dialog-tab-active-accent: #F08C0A;
   --theme-dialog-content-bg: #FFFFFF;
-  --theme-dialog-content-text: #36363E;
-  --theme-dialog-content-secondary: #57534E;
-  --theme-dialog-input-bg: rgba(217, 119, 6, 0.05);
-  --theme-dialog-input-border: rgba(54, 54, 62, 0.20);
-  --theme-dialog-input-text: #36363E;
-  --theme-dialog-btn-bg: #D97706;
+  --theme-dialog-content-text: #1C1917;
+  --theme-dialog-content-secondary: #5C534B;
+  --theme-dialog-input-bg: rgba(240, 140, 10, 0.05);
+  --theme-dialog-input-border: rgba(28, 25, 23, 0.20);
+  --theme-dialog-input-text: #1C1917;
+  --theme-dialog-btn-bg: #F08C0A;
   --theme-dialog-btn-text: #FFFFFF;
-  --theme-dialog-btn-hover: #EA580C;
-  --theme-dialog-section-border: rgba(54, 54, 62, 0.10);
+  --theme-dialog-btn-hover: #FF9F1C;
+  --theme-dialog-section-border: rgba(28, 25, 23, 0.10);
 
   /* ─── Buttons ─── */
-  --theme-btn-primary-bg: #D97706;
+  --theme-btn-primary-bg: #F08C0A;
   --theme-btn-primary-text: #FFFFFF;
-  --theme-btn-primary-border: #D97706;
-  --theme-btn-primary-hover-bg: #EA580C;
+  --theme-btn-primary-border: #F08C0A;
+  --theme-btn-primary-hover-bg: #FF9F1C;
   --theme-btn-primary-hover-text: #FFFFFF;
-  --theme-btn-secondary-bg: rgba(217, 119, 6, 0.08);
-  --theme-btn-secondary-text: #36363E;
-  --theme-btn-secondary-hover-bg: rgba(217, 119, 6, 0.16);
-  --theme-btn-secondary-hover-border: rgba(217, 119, 6, 0.35);
+  --theme-btn-secondary-bg: rgba(240, 140, 10, 0.08);
+  --theme-btn-secondary-text: #1C1917;
+  --theme-btn-secondary-hover-bg: rgba(240, 140, 10, 0.16);
+  --theme-btn-secondary-hover-border: rgba(240, 140, 10, 0.35);
 
   /* ─── Domain: Boundary types ─── */
   --domain-boundary-exterior: #2563eb;
@@ -186,7 +186,7 @@ html[data-theme="light"] {
   --oaec-bg-lighter:     var(--theme-bg-lighter);
   --oaec-bg-surface:     var(--theme-surface);
   --oaec-bg-input:       #FFFFFF;
-  --oaec-bg-canvas:      #F5F5F4;
+  --oaec-bg-canvas:      #FAF4EA;
   --oaec-surface:        #FFFFFF;
   --oaec-text:           var(--theme-text);
   --oaec-text-secondary: var(--theme-text-secondary);
@@ -214,26 +214,26 @@ html[data-theme="light"] {
 
 [data-theme="openaec-forge"] {
   /* ─── Core palette ─── */
-  --theme-bg: #36363E;
-  --theme-bg-lighter: #44444C;
-  --theme-docbar-bg: #2E2E36;
-  --theme-surface: #36363E;
-  --theme-border: rgba(217, 119, 6, 0.25);
-  --theme-border-subtle: rgba(217, 119, 6, 0.15);
-  --theme-text: #FAFAF9;
-  --theme-text-secondary: rgba(250, 250, 249, 0.6);
-  --theme-text-muted: rgba(250, 250, 249, 0.5);
-  --theme-text-faint: rgba(250, 250, 249, 0.4);
-  --theme-accent: #D97706;
-  --theme-accent-hover: #EA580C;
-  --theme-accent-text: #36363E;
-  --theme-accent-soft: rgba(217, 119, 6, 0.08);
-  --theme-accent-tint: rgba(217, 119, 6, 0.8);
-  --theme-hover: rgba(217, 119, 6, 0.1);
-  --theme-hover-strong: rgba(217, 119, 6, 0.18);
-  --theme-active: #D97706;
+  --theme-bg: #1C1917;
+  --theme-bg-lighter: #262220;
+  --theme-docbar-bg: #171412;
+  --theme-surface: #1C1917;
+  --theme-border: rgba(240, 140, 10, 0.25);
+  --theme-border-subtle: rgba(240, 140, 10, 0.15);
+  --theme-text: #EDE4D8;
+  --theme-text-secondary: rgba(237, 228, 216, 0.6);
+  --theme-text-muted: rgba(237, 228, 216, 0.5);
+  --theme-text-faint: rgba(237, 228, 216, 0.4);
+  --theme-accent: #F08C0A;
+  --theme-accent-hover: #FF9F1C;
+  --theme-accent-text: #1C1917;
+  --theme-accent-soft: rgba(240, 140, 10, 0.08);
+  --theme-accent-tint: #FFB547;
+  --theme-hover: rgba(240, 140, 10, 0.1);
+  --theme-hover-strong: rgba(240, 140, 10, 0.18);
+  --theme-active: #F08C0A;
 
-  --theme-focus-color: #D97706;
+  --theme-focus-color: #FFB547;
   --theme-danger-color: #f87171;
   --theme-danger-hover: #ef4444;
 
@@ -243,74 +243,74 @@ html[data-theme="light"] {
   --theme-popover-shadow: 0 8px 24px rgba(0, 0, 0, 0.40);
 
   /* ─── File tab / accent bar ─── */
-  --theme-file-tab-bg: #D97706;
-  --theme-file-tab-hover: #EA580C;
-  --theme-file-tab-text: #36363E;
+  --theme-file-tab-bg: #F08C0A;
+  --theme-file-tab-hover: #FF9F1C;
+  --theme-file-tab-text: #1C1917;
 
   /* ─── Content ─── */
-  --theme-content-bg: #36363E;
-  --theme-placeholder-icon: rgba(217, 119, 6, 0.2);
-  --theme-placeholder-heading: rgba(250, 250, 249, 0.3);
-  --theme-placeholder-text: rgba(250, 250, 249, 0.25);
+  --theme-content-bg: #1C1917;
+  --theme-placeholder-icon: rgba(240, 140, 10, 0.2);
+  --theme-placeholder-heading: rgba(237, 228, 216, 0.3);
+  --theme-placeholder-text: rgba(237, 228, 216, 0.25);
 
   /* ─── Ribbon ─── */
-  --theme-ribbon-btn-hover: rgba(217, 119, 6, 0.15);
-  --theme-ribbon-btn-hover-border: rgba(217, 119, 6, 0.30);
-  --theme-ribbon-btn-active-bg: rgba(217, 119, 6, 0.20);
-  --theme-ribbon-btn-active-border: rgba(217, 119, 6, 0.40);
-  --theme-ribbon-btn-active-text: #D97706;
-  --theme-ribbon-icon-active: #D97706;
-  --theme-ribbon-text-hover: #D97706;
-  --theme-ribbon-group-separator: rgba(250, 250, 249, 0.15);
-  --theme-ribbon-group-label: rgba(217, 119, 6, 0.8);
+  --theme-ribbon-btn-hover: rgba(240, 140, 10, 0.15);
+  --theme-ribbon-btn-hover-border: rgba(240, 140, 10, 0.30);
+  --theme-ribbon-btn-active-bg: rgba(240, 140, 10, 0.20);
+  --theme-ribbon-btn-active-border: rgba(240, 140, 10, 0.40);
+  --theme-ribbon-btn-active-text: #FFB547;
+  --theme-ribbon-icon-active: #FFB547;
+  --theme-ribbon-text-hover: #FFB547;
+  --theme-ribbon-group-separator: rgba(237, 228, 216, 0.15);
+  --theme-ribbon-group-label: rgba(240, 140, 10, 0.8);
 
   /* ─── Status bar ─── */
-  --theme-status-bg: #36363E;
-  --theme-status-border: #27272A;
-  --theme-status-text: #A1A1AA;
+  --theme-status-bg: #1C1917;
+  --theme-status-border: #1C1917;
+  --theme-status-text: #ABA298;
   --theme-status-text-label: rgba(161, 161, 170, 0.7);
-  --theme-status-hover: rgba(250, 250, 249, 0.1);
-  --theme-status-separator: rgba(250, 250, 249, 0.15);
+  --theme-status-hover: rgba(237, 228, 216, 0.1);
+  --theme-status-separator: rgba(237, 228, 216, 0.15);
 
   /* ─── Backstage (File menu) ─── */
-  --theme-backstage-item-shortcut: rgba(250, 250, 249, 0.5);
-  --theme-backstage-item-shortcut-hover: rgba(217, 119, 6, 0.7);
+  --theme-backstage-item-shortcut: rgba(237, 228, 216, 0.5);
+  --theme-backstage-item-shortcut-hover: rgba(240, 140, 10, 0.7);
 
   /* ─── Dialogs ─── */
   --theme-dialog-overlay: rgba(0, 0, 0, 0.55);
-  --theme-dialog-bg: #36363E;
-  --theme-dialog-border: rgba(217, 119, 6, 0.2);
-  --theme-dialog-header-bg: #44444C;
-  --theme-dialog-header-text: #D97706;
-  --theme-dialog-sidebar-bg: #44444C;
-  --theme-dialog-sidebar-border: rgba(217, 119, 6, 0.2);
-  --theme-dialog-tab-text: #FAFAF9;
-  --theme-dialog-tab-hover: rgba(217, 119, 6, 0.1);
-  --theme-dialog-tab-hover-text: #D97706;
-  --theme-dialog-tab-active-bg: rgba(217, 119, 6, 0.15);
-  --theme-dialog-tab-active-text: #D97706;
-  --theme-dialog-tab-active-accent: #D97706;
-  --theme-dialog-content-bg: #36363E;
-  --theme-dialog-content-text: #FAFAF9;
-  --theme-dialog-content-secondary: rgba(250, 250, 249, 0.6);
-  --theme-dialog-input-bg: rgba(217, 119, 6, 0.05);
-  --theme-dialog-input-border: rgba(217, 119, 6, 0.2);
-  --theme-dialog-input-text: #FAFAF9;
-  --theme-dialog-btn-bg: #D97706;
-  --theme-dialog-btn-text: #36363E;
-  --theme-dialog-btn-hover: #EA580C;
-  --theme-dialog-section-border: rgba(217, 119, 6, 0.15);
+  --theme-dialog-bg: #1C1917;
+  --theme-dialog-border: rgba(240, 140, 10, 0.2);
+  --theme-dialog-header-bg: #262220;
+  --theme-dialog-header-text: #FFB547;
+  --theme-dialog-sidebar-bg: #262220;
+  --theme-dialog-sidebar-border: rgba(240, 140, 10, 0.2);
+  --theme-dialog-tab-text: #EDE4D8;
+  --theme-dialog-tab-hover: rgba(240, 140, 10, 0.1);
+  --theme-dialog-tab-hover-text: #FFB547;
+  --theme-dialog-tab-active-bg: rgba(240, 140, 10, 0.15);
+  --theme-dialog-tab-active-text: #FFB547;
+  --theme-dialog-tab-active-accent: #F08C0A;
+  --theme-dialog-content-bg: #1C1917;
+  --theme-dialog-content-text: #EDE4D8;
+  --theme-dialog-content-secondary: rgba(237, 228, 216, 0.6);
+  --theme-dialog-input-bg: rgba(240, 140, 10, 0.05);
+  --theme-dialog-input-border: rgba(240, 140, 10, 0.2);
+  --theme-dialog-input-text: #EDE4D8;
+  --theme-dialog-btn-bg: #F08C0A;
+  --theme-dialog-btn-text: #1C1917;
+  --theme-dialog-btn-hover: #FF9F1C;
+  --theme-dialog-section-border: rgba(240, 140, 10, 0.15);
 
   /* ─── Buttons ─── */
-  --theme-btn-primary-bg: #D97706;
-  --theme-btn-primary-text: #36363E;
-  --theme-btn-primary-border: #D97706;
-  --theme-btn-primary-hover-bg: #EA580C;
-  --theme-btn-primary-hover-text: #36363E;
-  --theme-btn-secondary-bg: rgba(217, 119, 6, 0.1);
-  --theme-btn-secondary-text: #FAFAF9;
-  --theme-btn-secondary-hover-bg: rgba(217, 119, 6, 0.2);
-  --theme-btn-secondary-hover-border: rgba(217, 119, 6, 0.3);
+  --theme-btn-primary-bg: #F08C0A;
+  --theme-btn-primary-text: #1C1917;
+  --theme-btn-primary-border: #F08C0A;
+  --theme-btn-primary-hover-bg: #FF9F1C;
+  --theme-btn-primary-hover-text: #1C1917;
+  --theme-btn-secondary-bg: rgba(240, 140, 10, 0.1);
+  --theme-btn-secondary-text: #EDE4D8;
+  --theme-btn-secondary-hover-bg: rgba(240, 140, 10, 0.2);
+  --theme-btn-secondary-hover-border: rgba(240, 140, 10, 0.3);
 
   /* ─── Domain: Boundary types ─── */
   --domain-boundary-exterior: #3b82f6;
@@ -379,26 +379,26 @@ html[data-theme="light"] {
 [data-theme="openaec"] {
   color-scheme: dark;
   /* ─── Core palette ─── */
-  --theme-bg: #27272A;
-  --theme-bg-lighter: #36363E;
+  --theme-bg: #1C1917;
+  --theme-bg-lighter: #1C1917;
   --theme-docbar-bg: #1C1917;
-  --theme-surface: #27272A;
-  --theme-border: rgba(217, 119, 6, 0.2);
-  --theme-border-subtle: rgba(217, 119, 6, 0.15);
-  --theme-text: #FAFAF9;
-  --theme-text-secondary: rgba(250, 250, 249, 0.6);
-  --theme-text-muted: rgba(250, 250, 249, 0.5);
-  --theme-text-faint: rgba(250, 250, 249, 0.4);
-  --theme-accent: #D97706;
-  --theme-accent-hover: #EA580C;
-  --theme-accent-text: #27272A;
-  --theme-accent-soft: rgba(217, 119, 6, 0.05);
-  --theme-accent-tint: rgba(217, 119, 6, 0.8);
-  --theme-hover: rgba(217, 119, 6, 0.1);
-  --theme-hover-strong: rgba(217, 119, 6, 0.15);
-  --theme-active: #D97706;
+  --theme-surface: #1C1917;
+  --theme-border: rgba(240, 140, 10, 0.2);
+  --theme-border-subtle: rgba(240, 140, 10, 0.15);
+  --theme-text: #EDE4D8;
+  --theme-text-secondary: rgba(237, 228, 216, 0.6);
+  --theme-text-muted: rgba(237, 228, 216, 0.5);
+  --theme-text-faint: rgba(237, 228, 216, 0.4);
+  --theme-accent: #F08C0A;
+  --theme-accent-hover: #FF9F1C;
+  --theme-accent-text: #1C1917;
+  --theme-accent-soft: rgba(240, 140, 10, 0.05);
+  --theme-accent-tint: #FFB547;
+  --theme-hover: rgba(240, 140, 10, 0.1);
+  --theme-hover-strong: rgba(240, 140, 10, 0.15);
+  --theme-active: #F08C0A;
 
-  --theme-focus-color: #D97706;
+  --theme-focus-color: #FFB547;
   --theme-danger-color: #f87171;
   --theme-danger-hover: #ef4444;
 
@@ -408,74 +408,74 @@ html[data-theme="light"] {
   --theme-popover-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 
   /* ─── File tab / accent bar ─── */
-  --theme-file-tab-bg: #D97706;
-  --theme-file-tab-hover: #EA580C;
-  --theme-file-tab-text: #27272A;
+  --theme-file-tab-bg: #F08C0A;
+  --theme-file-tab-hover: #FF9F1C;
+  --theme-file-tab-text: #1C1917;
 
   /* ─── Content ─── */
   --theme-content-bg: #ffffff;
-  --theme-placeholder-icon: rgba(217, 119, 6, 0.2);
-  --theme-placeholder-heading: rgba(250, 250, 249, 0.3);
-  --theme-placeholder-text: rgba(250, 250, 249, 0.25);
+  --theme-placeholder-icon: rgba(240, 140, 10, 0.2);
+  --theme-placeholder-heading: rgba(237, 228, 216, 0.3);
+  --theme-placeholder-text: rgba(237, 228, 216, 0.25);
 
   /* ─── Ribbon ─── */
-  --theme-ribbon-btn-hover: rgba(217, 119, 6, 0.15);
-  --theme-ribbon-btn-hover-border: rgba(217, 119, 6, 0.30);
-  --theme-ribbon-btn-active-bg: rgba(217, 119, 6, 0.20);
-  --theme-ribbon-btn-active-border: rgba(217, 119, 6, 0.40);
-  --theme-ribbon-btn-active-text: #D97706;
-  --theme-ribbon-icon-active: #D97706;
-  --theme-ribbon-text-hover: #D97706;
-  --theme-ribbon-group-separator: rgba(217, 119, 6, 0.25);
-  --theme-ribbon-group-label: rgba(217, 119, 6, 0.8);
+  --theme-ribbon-btn-hover: rgba(240, 140, 10, 0.15);
+  --theme-ribbon-btn-hover-border: rgba(240, 140, 10, 0.30);
+  --theme-ribbon-btn-active-bg: rgba(240, 140, 10, 0.20);
+  --theme-ribbon-btn-active-border: rgba(240, 140, 10, 0.40);
+  --theme-ribbon-btn-active-text: #FFB547;
+  --theme-ribbon-icon-active: #FFB547;
+  --theme-ribbon-text-hover: #FFB547;
+  --theme-ribbon-group-separator: rgba(240, 140, 10, 0.25);
+  --theme-ribbon-group-label: rgba(240, 140, 10, 0.8);
 
   /* ─── Status bar ─── */
-  --theme-status-bg: #27272A;
+  --theme-status-bg: #1C1917;
   --theme-status-border: #1C1917;
-  --theme-status-text: #A1A1AA;
+  --theme-status-text: #ABA298;
   --theme-status-text-label: rgba(161, 161, 170, 0.7);
-  --theme-status-hover: rgba(250, 250, 249, 0.1);
-  --theme-status-separator: rgba(250, 250, 249, 0.15);
+  --theme-status-hover: rgba(237, 228, 216, 0.1);
+  --theme-status-separator: rgba(237, 228, 216, 0.15);
 
   /* ─── Backstage (File menu) ─── */
-  --theme-backstage-item-shortcut: rgba(250, 250, 249, 0.5);
-  --theme-backstage-item-shortcut-hover: rgba(217, 119, 6, 0.7);
+  --theme-backstage-item-shortcut: rgba(237, 228, 216, 0.5);
+  --theme-backstage-item-shortcut-hover: rgba(240, 140, 10, 0.7);
 
   /* ─── Dialogs ─── */
   --theme-dialog-overlay: rgba(0, 0, 0, 0.60);
-  --theme-dialog-bg: #27272A;
-  --theme-dialog-border: rgba(217, 119, 6, 0.2);
-  --theme-dialog-header-bg: #36363E;
-  --theme-dialog-header-text: #D97706;
-  --theme-dialog-sidebar-bg: #36363E;
-  --theme-dialog-sidebar-border: rgba(217, 119, 6, 0.2);
-  --theme-dialog-tab-text: #FAFAF9;
-  --theme-dialog-tab-hover: rgba(217, 119, 6, 0.1);
-  --theme-dialog-tab-hover-text: #D97706;
-  --theme-dialog-tab-active-bg: rgba(217, 119, 6, 0.15);
-  --theme-dialog-tab-active-text: #D97706;
-  --theme-dialog-tab-active-accent: #D97706;
-  --theme-dialog-content-bg: #27272A;
-  --theme-dialog-content-text: #FAFAF9;
-  --theme-dialog-content-secondary: rgba(250, 250, 249, 0.6);
-  --theme-dialog-input-bg: rgba(217, 119, 6, 0.05);
-  --theme-dialog-input-border: rgba(217, 119, 6, 0.2);
-  --theme-dialog-input-text: #FAFAF9;
-  --theme-dialog-btn-bg: #D97706;
-  --theme-dialog-btn-text: #27272A;
-  --theme-dialog-btn-hover: #EA580C;
-  --theme-dialog-section-border: rgba(217, 119, 6, 0.15);
+  --theme-dialog-bg: #1C1917;
+  --theme-dialog-border: rgba(240, 140, 10, 0.2);
+  --theme-dialog-header-bg: #1C1917;
+  --theme-dialog-header-text: #FFB547;
+  --theme-dialog-sidebar-bg: #1C1917;
+  --theme-dialog-sidebar-border: rgba(240, 140, 10, 0.2);
+  --theme-dialog-tab-text: #EDE4D8;
+  --theme-dialog-tab-hover: rgba(240, 140, 10, 0.1);
+  --theme-dialog-tab-hover-text: #FFB547;
+  --theme-dialog-tab-active-bg: rgba(240, 140, 10, 0.15);
+  --theme-dialog-tab-active-text: #FFB547;
+  --theme-dialog-tab-active-accent: #F08C0A;
+  --theme-dialog-content-bg: #1C1917;
+  --theme-dialog-content-text: #EDE4D8;
+  --theme-dialog-content-secondary: rgba(237, 228, 216, 0.6);
+  --theme-dialog-input-bg: rgba(240, 140, 10, 0.05);
+  --theme-dialog-input-border: rgba(240, 140, 10, 0.2);
+  --theme-dialog-input-text: #EDE4D8;
+  --theme-dialog-btn-bg: #F08C0A;
+  --theme-dialog-btn-text: #1C1917;
+  --theme-dialog-btn-hover: #FF9F1C;
+  --theme-dialog-section-border: rgba(240, 140, 10, 0.15);
 
   /* ─── Buttons ─── */
-  --theme-btn-primary-bg: #D97706;
-  --theme-btn-primary-text: #27272A;
-  --theme-btn-primary-border: #D97706;
-  --theme-btn-primary-hover-bg: #EA580C;
-  --theme-btn-primary-hover-text: #27272A;
-  --theme-btn-secondary-bg: rgba(217, 119, 6, 0.1);
-  --theme-btn-secondary-text: #FAFAF9;
-  --theme-btn-secondary-hover-bg: rgba(217, 119, 6, 0.2);
-  --theme-btn-secondary-hover-border: rgba(217, 119, 6, 0.3);
+  --theme-btn-primary-bg: #F08C0A;
+  --theme-btn-primary-text: #1C1917;
+  --theme-btn-primary-border: #F08C0A;
+  --theme-btn-primary-hover-bg: #FF9F1C;
+  --theme-btn-primary-hover-text: #1C1917;
+  --theme-btn-secondary-bg: rgba(240, 140, 10, 0.1);
+  --theme-btn-secondary-text: #EDE4D8;
+  --theme-btn-secondary-hover-bg: rgba(240, 140, 10, 0.2);
+  --theme-btn-secondary-hover-border: rgba(240, 140, 10, 0.3);
 
   /* ─── Domain tokens (zelfde als forge — content area is altijd wit) ─── */
 

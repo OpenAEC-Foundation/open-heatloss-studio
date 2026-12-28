@@ -68,7 +68,7 @@
 
 .norm-choice-btn-primary {
   background: var(--theme-accent);
-  color: #ffffff;
+  color: var(--theme-accent-text);
   border-color: var(--theme-accent);
 }
 
