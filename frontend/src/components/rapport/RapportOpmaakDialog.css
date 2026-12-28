@@ -55,7 +55,7 @@
 .rapport-opmaak-drop:hover {
   background: var(--theme-hover, rgba(127, 127, 127, 0.06));
   border-color: var(--theme-accent, currentColor);
-  color: var(--theme-accent, inherit);
+  color: var(--theme-accent-tint, var(--theme-accent, inherit));
 }
 
 .rapport-opmaak-image-block {

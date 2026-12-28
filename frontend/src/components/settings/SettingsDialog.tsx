@@ -11,9 +11,9 @@ import "./SettingsDialog.css";
 
 const THEME_OPTIONS = [
   { value: "kolthof",       labelKey: "appearance.kolthof", swatches: ["#0D6862", "#0FA08D", "#B0EAE2", "#F4F8F7"] },
-  { value: "light",         labelKey: "appearance.light", swatches: ["#FAFAF9", "#D97706", "#36363E", "#EA580C"] },
-  { value: "openaec-forge", labelKey: "appearance.forge", swatches: ["#36363E", "#D97706", "#FAFAF9", "#EA580C"] },
-  { value: "openaec",       labelKey: "appearance.dark",  swatches: ["#27272A", "#D97706", "#FAFAF9", "#EA580C"] },
+  { value: "light",         labelKey: "appearance.light", swatches: ["#FAF4EA", "#F08C0A", "#1C1917", "#FF9F1C"] },
+  { value: "openaec-forge", labelKey: "appearance.forge", swatches: ["#1C1917", "#F08C0A", "#EDE4D8", "#FF9F1C"] },
+  { value: "openaec",       labelKey: "appearance.dark",  swatches: ["#171412", "#F08C0A", "#EDE4D8", "#FF9F1C"] },
 ];
 
 const TAB_IDS = ["general", "appearance", "editor", "files", "shortcuts", "plugins", "ai", "about"] as const;

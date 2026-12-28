@@ -96,8 +96,8 @@ export class AppErrorBoundary extends Component<
       alignItems: "center",
       justifyContent: "center",
       padding: "2rem",
-      background: "var(--theme-bg, #36363E)",
-      color: "var(--theme-text, #FAFAF9)",
+      background: "var(--theme-bg, #1C1917)",
+      color: "var(--theme-text, #EDE4D8)",
       fontFamily: "system-ui, -apple-system, sans-serif",
     };
 
@@ -105,7 +105,7 @@ export class AppErrorBoundary extends Component<
       maxWidth: "560px",
       width: "100%",
       padding: "2rem",
-      background: "var(--theme-bg-lighter, #44444C)",
+      background: "var(--theme-bg-lighter, #262220)",
       border: "1px solid var(--theme-border, rgba(217, 119, 6, 0.25))",
       borderRadius: "8px",
       boxShadow: "var(--theme-dialog-shadow, 0 4px 16px rgba(0, 0, 0, 0.35))",
@@ -131,8 +131,8 @@ export class AppErrorBoundary extends Component<
 
     const primaryButtonStyle: React.CSSProperties = {
       padding: "0.6rem 1.2rem",
-      background: "var(--theme-accent, #D97706)",
-      color: "var(--theme-accent-text, #36363E)",
+      background: "var(--theme-accent, #F08C0A)",
+      color: "var(--theme-accent-text)",
       border: "none",
       borderRadius: "4px",
       fontSize: "0.95rem",
@@ -143,7 +143,7 @@ export class AppErrorBoundary extends Component<
     const secondaryButtonStyle: React.CSSProperties = {
       padding: "0.6rem 1.2rem",
       background: "transparent",
-      color: "var(--theme-text, #FAFAF9)",
+      color: "var(--theme-text, #EDE4D8)",
       border: "1px solid var(--theme-border, rgba(217, 119, 6, 0.25))",
       borderRadius: "4px",
       fontSize: "0.95rem",

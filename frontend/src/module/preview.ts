@@ -24,7 +24,7 @@ export function preview(doc: HeatlossDocument): string {
   const lines = project.rooms.map((room) => {
     const row = found.get(room.id);
     const cells = row
-      ? `<td>${safe(row.theta)}</td><td>${watt(row.transmission)}</td><td>${watt(row.air)}</td><td>${watt(row.heatingUp)}</td><td><b>${watt(row.total)}</b></td><td style="width:160px"><div style="height:10px;background:#d97706;width:${Math.max(0, Math.round((row.total / most) * 160))}px"></div></td>`
+      ? `<td>${safe(row.theta)}</td><td>${watt(row.transmission)}</td><td>${watt(row.air)}</td><td>${watt(row.heatingUp)}</td><td><b>${watt(row.total)}</b></td><td style="width:160px"><div style="height:10px;background:#F08C0A;width:${Math.max(0, Math.round((row.total / most) * 160))}px"></div></td>`
       : '<td colspan="6">niet berekend</td>';
     return `<tr><td style="text-align:left">${safe(room.name)}</td><td>${safe(room.floor_area)}</td>${cells}</tr>`;
   });

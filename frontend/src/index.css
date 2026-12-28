@@ -7,7 +7,7 @@
 
 @layer base {
   :root {
-    --gradient-amber: linear-gradient(90deg, #D97706 0%, #F59E0B 40%, #EA580C 100%);
+    --gradient-amber: linear-gradient(90deg, #F08C0A 0%, #FF9F1C 40%, #FF9F1C 100%);
     --topbar-height: 56px;
     --sidebar-width: 260px;
   }
@@ -20,7 +20,7 @@
   }
 
   [data-theme="openaec"] {
-    --gradient-amber: linear-gradient(90deg, #F59E0B 0%, #D97706 40%, #EA580C 100%);
+    --gradient-amber: linear-gradient(90deg, #FF9F1C 0%, #F08C0A 40%, #FF9F1C 100%);
   }
 
   [data-theme="kolthof"] {
@@ -76,11 +76,11 @@
      thema: petrol/teal in kolthof, amber in de oude thema's). */
   .oa-accent-tab-active {
     border-color: var(--theme-accent);
-    color: var(--theme-accent);
+    color: var(--theme-accent-tint);
   }
 
   .oa-accent-link {
-    color: var(--theme-accent);
+    color: var(--theme-accent-tint);
   }
 
   .oa-accent-link:hover {
@@ -89,7 +89,7 @@
 
   .oa-accent-chip {
     background-color: var(--theme-accent-soft);
-    color: var(--theme-accent);
+    color: var(--theme-accent-tint);
   }
 
   .oa-accent-chip:hover {
