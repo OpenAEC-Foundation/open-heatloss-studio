@@ -54,14 +54,15 @@ async function openFile() {
 
 /**
  * The files of the Installer for the session. It knows a file by an id, so the path here is that id with the name: two files
- * with the same name stay two files. A path without one is new, and then the Installer asks for a place.
+ * with the same name stay two files. A path without one is new, and then the Installer asks for a place. Only a UUID is an
+ * id: the name of a project can have a `/` too ("Kerkstraat 12/14"), and the Installer refuses that in the name of a file.
  */
 export const installerFiles: Elsewhere = {
   open: (kinds) => (hasInstallerOpen() && kinds.includes("ifcenergy") ? openFile() : undefined),
   async write(path, text) {
-    const at = path.indexOf("/");
-    const id = at < 0 ? newId() : path.slice(0, at);
-    const name = await saveInInstaller(id, path.slice(at + 1), text, at < 0);
+    const known = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/(.*)$/i.exec(path);
+    const id = known?.[1] ?? newId();
+    const name = await saveInInstaller(id, known?.[2] ?? path.replace(/[\\/:]/g, "-"), text, !known);
     return name && `${id}/${name}`;
   },
 };

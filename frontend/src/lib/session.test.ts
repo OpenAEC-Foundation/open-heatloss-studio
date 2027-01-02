@@ -646,16 +646,17 @@ it("in the Installer its files are used, also in more than one tab, and cancelli
     expect(saves[0]).toMatchObject({ suggested: "Woning.ifcenergy", saveAs: true });
     expect(getState().unsaved).toBe(false);
 
-    for (opened of ["een", "twee"]) expect(await openProject()).toBe("/rooms");
+    const [a, b] = ["6f1c0f0e-0000-4000-8000-00000000000a", "6f1c0f0e-0000-4000-8000-00000000000b"];
+    for (opened of [a!, b!]) expect(await openProject()).toBe("/rooms");
     const [een, twee] = getState().documents.slice(-2);
-    expect([een!.path, twee!.path]).toEqual(["een/zelfde.ifcenergy", "twee/zelfde.ifcenergy"]);
+    expect([een!.path, twee!.path]).toEqual([`${a}/zelfde.ifcenergy`, `${b}/zelfde.ifcenergy`]);
     await execute("project.update", { client: "K" });
     cancel = true;
     expect(await saveProject()).toBe(false);
     expect(getState().unsaved).toBe(true);
     cancel = false;
     expect(await saveProject()).toBe(true);
-    expect(saves.at(-1)).toMatchObject({ id: "twee", saveAs: false });
+    expect(saves.at(-1)).toMatchObject({ id: b, saveAs: false });
   } finally {
     port1.close();
     port2.close();
@@ -667,14 +668,15 @@ it("a new project is an .ifcx in an Installer that takes those, and an older fil
   vi.stubGlobal("window", { parent });
   vi.stubGlobal("fetch", async () => new Response(readFileSync("src/openaec-kit/openaec-file.wasm")));
   const { port1, port2 } = new MessageChannel();
-  const saves: { suggested: string; json: string; saveAs: boolean }[] = [];
+  const saves: { id: string; suggested: string; json: string; saveAs: boolean }[] = [];
   const installer = (formats?: unknown) =>
     acceptInstallerChannel({ data: { type: "openaec.heatloss.save.v1", open: true, formats }, source: parent, ports: [port1], origin: "http://tauri.localhost" } as unknown as MessageEvent);
   try {
     let name = "";
+    const id = "6f1c0f0e-0000-4000-8000-00000000000c";
     port2.onmessage = ({ data, ports }) => {
       if (data.action !== "open") saves.push(data);
-      ports[0]!.postMessage(data.action === "open" ? { opened: { id: name, name, json: saves[0]!.json } } : { name: data.suggested });
+      ports[0]!.postMessage(data.action === "open" ? { opened: { id, name, json: saves[0]!.json } } : { name: data.suggested });
       ports[0]!.close();
     };
     installer(["ifcx", "ifcenergy", "json"]);
@@ -691,6 +693,20 @@ it("a new project is an .ifcx in an Installer that takes those, and an older fil
     }
     expect(await saveProject(true)).toBe(true);
     expect(saves.at(-1)).toMatchObject({ suggested: "oud.ifcx", saveAs: true });
+
+    // Two projects at one address: each is a new file, and saving again goes to its own.
+    const ids: string[] = [];
+    for (const number of ["14", "16"]) {
+      await execute("file.new");
+      await execute("project.update", { name: `Fase 2: Kerkstraat 12/${number}` });
+      expect(await saveProject()).toBe(true);
+      expect(saves.at(-1)).toMatchObject({ suggested: `Fase 2- Kerkstraat 12-${number}.ifcx`, saveAs: true });
+      ids.push(saves.at(-1)!.id);
+      await execute("project.update", { client: number });
+      expect(await saveProject()).toBe(true);
+      expect(saves.at(-1)).toMatchObject({ id: ids.at(-1), saveAs: false });
+    }
+    expect(new Set(ids).size).toBe(2);
 
     // An older Installer does not say what it takes, and something that is not for this app does not count.
     for (const formats of [undefined, "ifcx", ["docx", 1]]) {
