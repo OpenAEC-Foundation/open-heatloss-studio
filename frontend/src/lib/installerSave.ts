@@ -4,6 +4,7 @@ import { newId } from "../openaec-kit/ids";
 // The Installer hands a private channel to its Heatloss frame after load.
 // No local path, access token or project content travels via window.broadcast.
 let canOpen = false;
+let formats: string[] = [];
 let channel: MessagePort | undefined;
 
 export function acceptInstallerChannel(event: MessageEvent) {
@@ -13,6 +14,7 @@ export function acceptInstallerChannel(event: MessageEvent) {
   if (channel !== event.ports[0]) channel?.close();
   channel = event.ports[0];
   canOpen = event.data.open === true;
+  formats = Array.isArray(event.data.formats) ? event.data.formats : [];
 }
 
 if (typeof window !== "undefined" && window.addEventListener) {
@@ -21,6 +23,13 @@ if (typeof window !== "undefined" && window.addEventListener) {
 
 export function hasInstallerSave() {
   return !!channel;
+}
+
+/** The kinds of this app that the Installer takes, the one for a new project first. An Installer up to 2026.53.1 does not say
+ * so, and refuses an `.ifcx`. */
+export function installerKinds(ours: string[]): string[] {
+  const both = formats.filter((kind) => ours.includes(kind));
+  return both.length ? both : ["ifcenergy", "json"];
 }
 
 /** null means the native dialog was cancelled. Never download a duplicate. */

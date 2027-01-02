@@ -11,7 +11,7 @@ import { startReconstructionCommands } from "../store/reconstructionStore";
 import { useToastStore } from "../store/toastStore";
 import { isTauri } from "./backend";
 import { browserCall } from "./browserCalls";
-import { hasInstallerSave, installerFiles } from "./installerSave";
+import { hasInstallerSave, installerFiles, installerKinds } from "./installerSave";
 import { resumeDocuments } from "./keepDocuments";
 import { moveCalculations, startLibrary } from "./olderStorage";
 import { finishDrag, mayClose } from "./screenCommands";
@@ -25,9 +25,8 @@ export async function startHeatloss(): Promise<void> {
   await startSession({
     commands: commands as Command[],
     module,
-    // The OpenAEC Installer only takes files whose name ends in .ifcenergy.
     get kinds() {
-      return hasInstallerSave() ? ["ifcenergy", "json"] : KINDS;
+      return hasInstallerSave() ? installerKinds(KINDS) : KINDS;
     },
     tabs: true,
     before: finishDrag,
