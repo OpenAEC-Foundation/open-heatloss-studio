@@ -4,6 +4,7 @@ import { newId } from "../openaec-kit/ids";
 // The Installer hands a private channel to its Heatloss frame after load.
 // No local path, access token or project content travels via window.broadcast.
 let canOpen = false;
+let formats: string[] = [];
 let channel: MessagePort | undefined;
 
 export function acceptInstallerChannel(event: MessageEvent) {
@@ -13,6 +14,7 @@ export function acceptInstallerChannel(event: MessageEvent) {
   if (channel !== event.ports[0]) channel?.close();
   channel = event.ports[0];
   canOpen = event.data.open === true;
+  formats = Array.isArray(event.data.formats) ? event.data.formats : [];
 }
 
 if (typeof window !== "undefined" && window.addEventListener) {
@@ -21,6 +23,13 @@ if (typeof window !== "undefined" && window.addEventListener) {
 
 export function hasInstallerSave() {
   return !!channel;
+}
+
+/** The kinds of this app that the Installer takes, the one for a new project first. An Installer up to 2026.53.1 does not say
+ * so, and refuses an `.ifcx`. */
+export function installerKinds(ours: string[]): string[] {
+  const both = formats.filter((kind) => ours.includes(kind));
+  return both.length ? both : ["ifcenergy", "json"];
 }
 
 /** null means the native dialog was cancelled. Never download a duplicate. */
@@ -45,14 +54,15 @@ async function openFile() {
 
 /**
  * The files of the Installer for the session. It knows a file by an id, so the path here is that id with the name: two files
- * with the same name stay two files. A path without one is new, and then the Installer asks for a place.
+ * with the same name stay two files. A path without one is new, and then the Installer asks for a place. Only a UUID is an
+ * id: the name of a project can have a `/` too ("Kerkstraat 12/14"), and the Installer refuses that in the name of a file.
  */
 export const installerFiles: Elsewhere = {
   open: (kinds) => (hasInstallerOpen() && kinds.includes("ifcenergy") ? openFile() : undefined),
   async write(path, text) {
-    const at = path.indexOf("/");
-    const id = at < 0 ? newId() : path.slice(0, at);
-    const name = await saveInInstaller(id, path.slice(at + 1), text, at < 0);
+    const known = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/(.*)$/i.exec(path);
+    const id = known?.[1] ?? newId();
+    const name = await saveInInstaller(id, known?.[2] ?? path.replace(/[\\/:]/g, "-"), text, !known);
     return name && `${id}/${name}`;
   },
 };
